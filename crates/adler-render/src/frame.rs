@@ -5,6 +5,7 @@ use crate::buffer::HostBuffer;
 use crate::gpu::Gpu;
 
 const INITIAL_INSTANCE_BYTES: u64 = 64 * 1024;
+const INITIAL_STAGING_BYTES: u64 = 64 * 1024;
 
 pub(crate) struct Frame {
     pool: vk::CommandPool,
@@ -17,7 +18,7 @@ pub(crate) struct Frame {
 }
 
 impl Frame {
-    pub(crate) fn new(gpu: &Gpu, staging_bytes: u64) -> Result<Self, Error> {
+    pub(crate) fn new(gpu: &Gpu) -> Result<Self, Error> {
         let device = &gpu.device;
         let pool = unsafe {
             device.create_command_pool(
@@ -58,7 +59,11 @@ impl Frame {
                 INITIAL_INSTANCE_BYTES,
                 vk::BufferUsageFlags::VERTEX_BUFFER,
             )?,
-            staging: HostBuffer::new(gpu, staging_bytes, vk::BufferUsageFlags::TRANSFER_SRC)?,
+            staging: HostBuffer::new(
+                gpu,
+                INITIAL_STAGING_BYTES,
+                vk::BufferUsageFlags::TRANSFER_SRC,
+            )?,
         })
     }
 

@@ -1,12 +1,44 @@
 use adler::taffy::prelude::*;
-use adler::{App, AppOptions, Border, Color, Element, Scene, TextStyle, Visual};
+use adler::{App, AppOptions, Border, Color, Element, Event, Scene, TextStyle, Visual, syms};
 
 fn main() -> Result<(), adler::Error> {
     let surface = Color::hex(0x18181c);
     let raised = Color::hex(0x26262c);
+    let raised_hover = Color::hex(0x2e2e35);
+    let outline = Border {
+        width: 1.0,
+        color: Color::hex(0x3a3a42),
+    };
     let ink = Color::hex(0xf2f2f5);
     let quiet = Color::hex(0x9a9aa3);
     let accent = Color::hex(0x5b8cff);
+
+    let idle = Visual {
+        background: raised,
+        border: outline,
+        radius: 12.0,
+    };
+    let hovered = Visual {
+        background: raised_hover,
+        ..idle
+    };
+    let pressed = Visual {
+        background: Color::hex(0x34343c),
+        ..idle
+    };
+    let selected = Visual {
+        background: accent,
+        border: Border::default(),
+        radius: 12.0,
+    };
+    let selected_hover = Visual {
+        background: Color::hex(0x6b97ff),
+        ..selected
+    };
+    let selected_pressed = Visual {
+        background: Color::hex(0x4f7fef),
+        ..selected
+    };
 
     let mut scene = Scene::new(
         Style {
@@ -45,47 +77,39 @@ fn main() -> Result<(), adler::Error> {
             ..Default::default()
         }),
     );
-    for (label, filled) in [("Files", true), ("Terminal", false), ("Settings", false)] {
-        let visual = if filled {
-            Visual {
-                background: accent,
-                radius: 12.0,
-                ..Default::default()
-            }
-        } else {
-            Visual {
-                background: raised,
-                border: Border {
-                    width: 1.0,
-                    color: Color::hex(0x3a3a42),
-                },
-                radius: 12.0,
-            }
-        };
-        scene.add(
-            row,
-            Element::new(Style {
-                padding: Rect {
-                    left: length(18.0),
-                    right: length(18.0),
-                    top: length(10.0),
-                    bottom: length(10.0),
-                },
-                ..Default::default()
-            })
-            .visual(visual)
-            .text(
-                label,
-                TextStyle {
-                    size: 15.0,
-                    weight: 500.0,
-                },
-                ink,
-            ),
-        );
-    }
+    let buttons: Vec<_> = ["Files", "Terminal", "Settings"]
+        .into_iter()
+        .map(|label| {
+            scene.add(
+                row,
+                Element::new(Style {
+                    padding: Rect {
+                        left: length(18.0),
+                        right: length(18.0),
+                        top: length(10.0),
+                        bottom: length(10.0),
+                    },
+                    ..Default::default()
+                })
+                .visual(idle)
+                .hover(hovered)
+                .pressed(pressed)
+                .text(
+                    label,
+                    TextStyle {
+                        size: 15.0,
+                        weight: 500.0,
+                    },
+                    ink,
+                ),
+            )
+        })
+        .collect();
+    scene.set_visual(buttons[0], selected);
+    scene.set_states(buttons[0], Some(selected_hover), Some(selected_pressed));
 
-    scene.add(
+    let mut typed = String::from("Type here");
+    let card = scene.add(
         root,
         Element::new(Style {
             padding: length(16.0),
@@ -101,7 +125,7 @@ fn main() -> Result<(), adler::Error> {
             ..Default::default()
         })
         .text(
-            "Vulkan squircles and text, laid out with Taffy and shaped with Parley.",
+            typed.clone(),
             TextStyle {
                 size: 14.0,
                 weight: 400.0,
@@ -119,5 +143,25 @@ fn main() -> Result<(), adler::Error> {
         },
         scene,
     )?
-    .run()
+    .run(move |scene, event| match event {
+        Event::Click(clicked) => {
+            for &button in &buttons {
+                if button == clicked {
+                    scene.set_visual(button, selected);
+                    scene.set_states(button, Some(selected_hover), Some(selected_pressed));
+                } else {
+                    scene.set_visual(button, idle);
+                    scene.set_states(button, Some(hovered), Some(pressed));
+                }
+            }
+        }
+        Event::Key(key) => {
+            if key.keysym == syms::BackSpace {
+                typed.pop();
+            } else if let Some(character) = key.text.filter(|character| !character.is_control()) {
+                typed.push(character);
+            }
+            scene.set_text(card, &typed);
+        }
+    })
 }

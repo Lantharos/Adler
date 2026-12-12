@@ -28,9 +28,17 @@ pub struct ElementText {
     pub(crate) color: Color,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct States {
+    pub(crate) hover: Option<Visual>,
+    pub(crate) pressed: Option<Visual>,
+    pub(crate) interactive: bool,
+}
+
 pub struct Element {
     pub(crate) layout: Style,
     pub(crate) visual: Visual,
+    pub(crate) states: States,
     pub(crate) text: Option<ElementText>,
 }
 
@@ -39,12 +47,28 @@ impl Element {
         Self {
             layout,
             visual: Visual::default(),
+            states: States::default(),
             text: None,
         }
     }
 
     pub fn visual(mut self, visual: Visual) -> Self {
         self.visual = visual;
+        self
+    }
+
+    pub fn hover(mut self, visual: Visual) -> Self {
+        self.states.hover = Some(visual);
+        self.interactive()
+    }
+
+    pub fn pressed(mut self, visual: Visual) -> Self {
+        self.states.pressed = Some(visual);
+        self.interactive()
+    }
+
+    pub fn interactive(mut self) -> Self {
+        self.states.interactive = true;
         self
     }
 

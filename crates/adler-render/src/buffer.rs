@@ -52,15 +52,18 @@ impl HostBuffer {
         })
     }
 
-    pub(crate) fn write(&mut self, gpu: &Gpu, bytes: &[u8]) -> Result<(), Error> {
-        let needed = bytes.len() as u64;
+    pub(crate) fn reserve(&mut self, gpu: &Gpu, needed: u64) -> Result<(), Error> {
         if needed > self.capacity {
-            let grown = needed.next_power_of_two();
             let usage = self.usage;
             self.destroy(gpu);
-            *self = Self::new(gpu, grown, usage)?;
+            *self = Self::new(gpu, needed.next_power_of_two(), usage)?;
         }
-        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), self.mapped, bytes.len()) };
+        Ok(())
+    }
+
+    pub(crate) fn write(&mut self, gpu: &Gpu, bytes: &[u8]) -> Result<(), Error> {
+        self.reserve(gpu, bytes.len() as u64)?;
+        self.write_at(0, bytes);
         Ok(())
     }
 

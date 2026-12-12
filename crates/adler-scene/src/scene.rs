@@ -1,7 +1,7 @@
 use adler_text::{GlyphAtlas, TextLayout, TextStyle, TextSystem};
 use taffy::{AvailableSpace, NodeId, Size, Style, TaffyTree};
 
-use crate::element::{Element, ElementText};
+use crate::element::{Element, ElementText, States};
 use crate::{Color, DisplayList, Visual};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,6 +16,7 @@ pub(crate) struct Text {
 
 pub(crate) struct NodeData {
     pub(crate) visual: Visual,
+    pub(crate) states: States,
     pub(crate) text: Option<Text>,
 }
 
@@ -23,6 +24,8 @@ pub struct Scene {
     pub(crate) tree: TaffyTree<NodeData>,
     pub(crate) root: NodeId,
     text_nodes: Vec<NodeId>,
+    pub(crate) hovered: Option<NodeId>,
+    pub(crate) pressed: Option<NodeId>,
     size: (f32, f32),
     needs_layout: bool,
     changed: bool,
@@ -32,12 +35,21 @@ impl Scene {
     pub fn new(layout: Style, visual: Visual) -> Self {
         let mut tree = TaffyTree::new();
         let root = tree
-            .new_leaf_with_context(layout, NodeData { visual, text: None })
+            .new_leaf_with_context(
+                layout,
+                NodeData {
+                    visual,
+                    states: States::default(),
+                    text: None,
+                },
+            )
             .expect("a fresh tree accepts its root");
         Self {
             tree,
             root,
             text_nodes: Vec::new(),
+            hovered: None,
+            pressed: None,
             size: (0.0, 0.0),
             needs_layout: true,
             changed: true,
@@ -68,6 +80,7 @@ impl Scene {
                 element.layout,
                 NodeData {
                     visual: element.visual,
+                    states: element.states,
                     text,
                 },
             )
@@ -104,6 +117,10 @@ impl Scene {
                 .expect("node belongs to this scene");
             self.needs_layout = true;
         }
+    }
+
+    pub(crate) fn mark_changed(&mut self) {
+        self.changed = true;
     }
 
     pub fn take_changed(&mut self) -> bool {

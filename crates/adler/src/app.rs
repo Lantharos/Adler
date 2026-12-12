@@ -1,11 +1,16 @@
 use adler_render::Renderer;
-use adler_scene::Scene;
+use adler_scene::{Node, Scene};
 use adler_text::{GlyphAtlas, TextSystem};
-use adler_wayland::{Window, WindowOptions};
+use adler_wayland::{InputEvent, Key, PointerButton, Window, WindowOptions};
 
 use crate::Error;
 
 const ATLAS_SIZE: u32 = 2048;
+
+pub enum Event {
+    Click(Node),
+    Key(Key),
+}
 
 pub struct AppOptions {
     pub title: String,
@@ -45,7 +50,7 @@ impl App {
         })
     }
 
-    pub fn run(mut self) -> Result<(), Error> {
+    pub fn run(mut self, mut handle: impl FnMut(&mut Scene, Event)) -> Result<(), Error> {
         let mut frame_pending = false;
         let mut needs_redraw = true;
         loop {
@@ -60,6 +65,11 @@ impl App {
                 self.renderer.resize(self.window.physical_size());
                 needs_redraw = true;
             }
+            for input in changes.input {
+                if let Some(event) = self.input(input) {
+                    handle(&mut self.scene, event);
+                }
+            }
             needs_redraw |= self.scene.take_changed();
             if needs_redraw && !frame_pending {
                 self.draw()?;
@@ -67,6 +77,24 @@ impl App {
                 frame_pending = true;
             }
         }
+    }
+
+    fn input(&mut self, input: InputEvent) -> Option<Event> {
+        match input {
+            InputEvent::PointerMoved { x, y } => self.scene.pointer_moved(x, y),
+            InputEvent::PointerLeft => self.scene.pointer_left(),
+            InputEvent::PointerButton {
+                button: PointerButton::Primary,
+                pressed,
+            } => {
+                return self.scene.pointer_button(pressed).map(Event::Click);
+            }
+            InputEvent::KeyPressed(key) => return Some(Event::Key(key)),
+            InputEvent::PointerButton { .. }
+            | InputEvent::Scroll { .. }
+            | InputEvent::KeyReleased(_) => {}
+        }
+        None
     }
 
     fn draw(&mut self) -> Result<(), Error> {

@@ -7,7 +7,14 @@ use wayland_protocols::wp::fractional_scale::v1::client::{
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
+use wayland_client::protocol::{wl_keyboard, wl_pointer};
+use wayland_protocols::wp::cursor_shape::v1::client::{
+    wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1,
+};
+
 use crate::Changes;
+use crate::input::{CursorShape, InputEvent};
+use crate::keyboard::Keyboard;
 
 pub(crate) const SCALE_DENOMINATOR: u32 = 120;
 
@@ -17,16 +24,35 @@ pub(crate) struct State {
     pub(crate) pending_size: (u32, u32),
     pub(crate) scale: u32,
     pub(crate) changes: Changes,
+    pub(crate) input: Vec<InputEvent>,
+    pub(crate) keyboard: Keyboard,
+    pub(crate) keyboard_proxy: Option<wl_keyboard::WlKeyboard>,
+    pub(crate) pointer: Option<wl_pointer::WlPointer>,
+    pub(crate) cursor_shapes: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
+    pub(crate) cursor_device: Option<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1>,
+    pub(crate) cursor: CursorShape,
+    pub(crate) enter_serial: Option<u32>,
 }
 
 impl State {
-    pub(crate) fn new(size: (u32, u32)) -> Self {
+    pub(crate) fn new(
+        size: (u32, u32),
+        cursor_shapes: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
+    ) -> Self {
         Self {
             configured: false,
             size,
             pending_size: size,
             scale: SCALE_DENOMINATOR,
             changes: Changes::default(),
+            input: Vec::new(),
+            keyboard: Keyboard::default(),
+            keyboard_proxy: None,
+            pointer: None,
+            cursor_shapes,
+            cursor_device: None,
+            cursor: CursorShape::Default,
+            enter_serial: None,
         }
     }
 }

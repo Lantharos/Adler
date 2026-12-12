@@ -85,10 +85,10 @@ impl AtlasTexture {
         cmd: vk::CommandBuffer,
         staging: &mut HostBuffer,
         atlas: &mut GlyphAtlas,
-    ) {
+    ) -> Result<(), Error> {
         let dirty = atlas.take_dirty();
         if self.ready && dirty.is_none() {
-            return;
+            return Ok(());
         }
         let from = if self.ready {
             vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
@@ -110,6 +110,7 @@ impl AtlasTexture {
             ),
         );
         if let Some(rect) = dirty {
+            staging.reserve(gpu, u64::from(rect.width) * u64::from(rect.height))?;
             let pixels = atlas.pixels();
             let width = rect.width as usize;
             for row in 0..rect.height as usize {
@@ -158,6 +159,7 @@ impl AtlasTexture {
             ),
         );
         self.ready = true;
+        Ok(())
     }
 
     fn transition(

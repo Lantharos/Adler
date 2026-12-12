@@ -36,9 +36,8 @@ impl Renderer {
         let swapchain = Swapchain::new(&gpu, surface, size, vk::SwapchainKHR::null())?;
         let pipelines = Pipelines::new(&gpu, swapchain.format)?;
         let atlas = AtlasTexture::new(&gpu, atlas_size)?;
-        let staging_bytes = u64::from(atlas_size) * u64::from(atlas_size);
         let frames = (0..FRAMES_IN_FLIGHT)
-            .map(|_| Frame::new(&gpu, staging_bytes))
+            .map(|_| Frame::new(&gpu))
             .collect::<Result<_, _>>()?;
         Ok(Self {
             gpu,
@@ -105,7 +104,7 @@ impl Renderer {
             .write(&self.gpu, bytemuck::cast_slice(&list.glyphs))?;
         frame.begin(&self.gpu)?;
         self.atlas
-            .record_upload(&self.gpu, frame.cmd, &mut frame.staging, atlas);
+            .record_upload(&self.gpu, frame.cmd, &mut frame.staging, atlas)?;
         let frame = &self.frames[self.current];
         self.record_draw(frame, index as usize, list, clear);
 

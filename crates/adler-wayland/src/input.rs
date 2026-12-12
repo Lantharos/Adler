@@ -1,0 +1,66 @@
+use kbvm::Keysym;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PointerButton {
+    Primary,
+    Secondary,
+    Middle,
+    Other(u32),
+}
+
+impl PointerButton {
+    pub(crate) fn from_evdev(code: u32) -> Self {
+        match code {
+            0x110 => Self::Primary,
+            0x111 => Self::Secondary,
+            0x112 => Self::Middle,
+            other => Self::Other(other),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Modifiers {
+    pub shift: bool,
+    pub ctrl: bool,
+    pub alt: bool,
+    pub logo: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Key {
+    pub keysym: Keysym,
+    pub text: Option<char>,
+    pub modifiers: Modifiers,
+    pub repeat: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum InputEvent {
+    PointerMoved {
+        x: f32,
+        y: f32,
+    },
+    PointerLeft,
+    PointerButton {
+        button: PointerButton,
+        pressed: bool,
+    },
+    Scroll {
+        dx: f32,
+        dy: f32,
+    },
+    KeyPressed(Key),
+    KeyReleased(Key),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CursorShape {
+    #[default]
+    Default,
+    Text,
+    Grab,
+    Grabbing,
+    ColumnResize,
+    RowResize,
+}

@@ -1,6 +1,7 @@
 mod color;
 mod display;
 mod element;
+mod interaction;
 mod paint;
 mod scene;
 
