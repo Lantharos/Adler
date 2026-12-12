@@ -14,6 +14,7 @@ pub struct Visual {
     pub background: Color,
     pub border: Border,
     pub radius: f32,
+    pub glass: bool,
 }
 
 impl Visual {

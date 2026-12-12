@@ -7,6 +7,7 @@ use wayland_client::backend::WaylandError;
 use wayland_client::globals::registry_queue_init;
 use wayland_client::protocol::{wl_compositor, wl_seat, wl_surface};
 use wayland_client::{Connection, EventQueue};
+use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_manager_v1;
 use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_manager_v1;
 use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1, wp_fractional_scale_v1,
@@ -17,6 +18,8 @@ use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 use crate::Error;
+use crate::glass::protocol::kestrel_glass_manager_v1;
+use crate::glass::{Glass, GlassMaterial};
 use crate::input::{CursorShape, InputEvent};
 use crate::present::{Buffers, Dmabuf};
 use crate::state::{SCALE_DENOMINATOR, State};
@@ -33,12 +36,13 @@ pub struct Changes {
     pub resized: bool,
     pub frame: bool,
     pub close: bool,
+    pub material: bool,
     pub input: Vec<InputEvent>,
 }
 
 impl Changes {
     fn is_empty(&self) -> bool {
-        !self.resized && !self.frame && !self.close && self.input.is_empty()
+        !self.resized && !self.frame && !self.close && !self.material && self.input.is_empty()
     }
 }
 
@@ -46,7 +50,9 @@ pub struct Window {
     connection: Connection,
     queue: EventQueue<State>,
     state: State,
+    compositor: wl_compositor::WlCompositor,
     surface: wl_surface::WlSurface,
+    glass: Option<Glass>,
     viewport: wp_viewport::WpViewport,
     buffers: Buffers,
     main_device: u64,
@@ -73,12 +79,21 @@ impl Window {
         let dmabuf: zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1 = globals.bind(&qh, 4..=5, ())?;
         let syncobj: wp_linux_drm_syncobj_manager_v1::WpLinuxDrmSyncobjManagerV1 =
             globals.bind(&qh, 1..=1, ())?;
+        let effects: Option<ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1> =
+            globals.bind(&qh, 1..=1, ()).ok();
+        let kestrel_glass: Option<kestrel_glass_manager_v1::KestrelGlassManagerV1> =
+            globals.bind(&qh, 1..=1, ()).ok();
 
         let surface = compositor.create_surface(&qh, ());
         let viewport = viewporter.get_viewport(&surface, &qh, ());
         let fractional_scale = scales.get_fractional_scale(&surface, &qh, ());
         dmabuf.get_surface_feedback(&surface, &qh, ());
         let surface_sync = syncobj.get_surface(&surface, &qh, ());
+        let glass = effects.map(|effects| {
+            let effect = effects.get_background_effect(&surface, &qh, ());
+            let glass = kestrel_glass.map(|manager| manager.get_glass(&surface, &qh, ()));
+            Glass::new(effect, glass)
+        });
         let xdg_surface = wm_base.get_xdg_surface(&surface, &qh, ());
         let toplevel = xdg_surface.get_toplevel(&qh, ());
         toplevel.set_title(options.title);
@@ -95,7 +110,9 @@ impl Window {
             connection,
             queue,
             state,
+            compositor,
             surface,
+            glass,
             viewport,
             buffers: Buffers::new(dmabuf, syncobj, surface_sync),
             main_device: formats.main_device,
@@ -167,6 +184,16 @@ impl Window {
         if self.state.cursor != cursor {
             self.state.cursor = cursor;
             self.state.apply_cursor();
+        }
+    }
+
+    pub fn glass_material(&self) -> GlassMaterial {
+        self.state.glass_material
+    }
+
+    pub fn set_glass(&mut self, rects: &[[i32; 4]]) {
+        if let Some(glass) = &mut self.glass {
+            glass.set_region(rects, &self.compositor, &self.queue.handle());
         }
     }
 

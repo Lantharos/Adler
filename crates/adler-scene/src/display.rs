@@ -38,6 +38,7 @@ pub struct DisplayList {
     pub glyphs: Vec<GlyphQuad>,
     pub batches: Vec<Batch>,
     pub damage: Vec<Region>,
+    pub glass: Vec<[i32; 4]>,
 }
 
 impl DisplayList {

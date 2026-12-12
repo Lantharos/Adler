@@ -25,6 +25,7 @@ export interface Style extends Surface {
   justify?: Align;
   borderWidth?: number;
   radius?: number;
+  glass?: boolean;
   color?: string;
   fontSize?: number;
   fontWeight?: number;

@@ -29,6 +29,7 @@ pub struct Scene {
     pub(crate) hovered: Option<NodeId>,
     pub(crate) pressed: Option<NodeId>,
     damage: DamageTracker,
+    pub(crate) glass_tint: bool,
     size: (f32, f32),
     pub(crate) needs_layout: bool,
     changed: bool,
@@ -55,6 +56,7 @@ impl Scene {
             hovered: None,
             pressed: None,
             damage: DamageTracker::default(),
+            glass_tint: true,
             size: (0.0, 0.0),
             needs_layout: true,
             changed: true,
@@ -63,6 +65,13 @@ impl Scene {
 
     pub fn root(&self) -> Node {
         Node(self.root)
+    }
+
+    pub fn set_glass_tint(&mut self, tint: bool) {
+        if self.glass_tint != tint {
+            self.glass_tint = tint;
+            self.changed = true;
+        }
     }
 
     pub(crate) fn mark_changed(&mut self) {

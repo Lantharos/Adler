@@ -17,6 +17,7 @@ fn main() -> Result<(), adler::Error> {
         background: raised,
         border: outline,
         radius: 12.0,
+        ..Default::default()
     };
     let hovered = Visual {
         background: raised_hover,
@@ -30,6 +31,7 @@ fn main() -> Result<(), adler::Error> {
         background: accent,
         border: Border::default(),
         radius: 12.0,
+        ..Default::default()
     };
     let selected_hover = Visual {
         background: Color::hex(0x6b97ff),

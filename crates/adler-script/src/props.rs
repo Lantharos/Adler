@@ -97,6 +97,7 @@ impl Props {
                 color: read.color("borderColor").unwrap_or_default(),
             },
             radius: read.number("radius").unwrap_or(0.0),
+            glass: read.boolean("glass"),
         };
         let hover = read.surface("hover", visual);
         let pressed = read.surface("pressed", visual);

@@ -53,6 +53,7 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
     "grow-0": { grow: 0 },
     "shrink-0": { shrink: 0 },
     border: { borderWidth: 1 },
+    glass: { glass: true },
   };
   if (utility in fixed) {
     Object.assign(style, fixed[utility]);

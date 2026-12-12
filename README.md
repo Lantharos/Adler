@@ -11,7 +11,7 @@ Adler is a framework for native desktop shells and apps. Interfaces are laid out
 | `adler-render` | The Vulkan renderer, which redraws only what changed |
 | `adler-wayland` | Wayland windows, input and buffer sharing |
 
-Interfaces are written in TSX with signals, using `@lantharos/adler` from `packages/adler`. Static `class` names are compiled from Tailwind at build time.
+Interfaces are written in TSX with signals, using `@lantharos/adler` from `packages/adler`. Static `class` names are compiled from Tailwind at build time, and `glass` blurs what is behind a node where the compositor offers it.
 
 ## Try it
 

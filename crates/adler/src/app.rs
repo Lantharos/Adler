@@ -1,7 +1,7 @@
 use adler_render::{NewTarget, Presentation, Renderer};
 use adler_scene::{Node, Scene};
 use adler_text::{GlyphAtlas, TextSystem};
-use adler_wayland::{Dmabuf, InputEvent, Key, PointerButton, Window, WindowOptions};
+use adler_wayland::{Dmabuf, GlassMaterial, InputEvent, Key, PointerButton, Window, WindowOptions};
 
 use crate::Error;
 
@@ -61,6 +61,10 @@ impl App {
             if changes.frame {
                 frame_pending = false;
             }
+            if changes.material {
+                let tint = self.window.glass_material() == GlassMaterial::Luca;
+                self.scene.set_glass_tint(tint);
+            }
             if changes.resized {
                 self.renderer.resize(self.window.physical_size())?;
                 needs_redraw = true;
@@ -101,6 +105,7 @@ impl App {
         self.scene
             .compute(width as f32, height as f32, &mut self.text);
         let list = self.scene.paint(self.window.scale(), &mut self.atlas);
+        self.window.set_glass(&list.glass);
         let presentation = self.renderer.render(&list, &mut self.atlas, [0.0; 4])?;
         for id in self.renderer.take_retired() {
             self.window.remove_buffer(id);

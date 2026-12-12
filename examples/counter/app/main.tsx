@@ -9,7 +9,7 @@ function Counter() {
   });
 
   return (
-    <view class="flex flex-col gap-5 p-6 w-full h-full bg-surface text-ink">
+    <view class="flex flex-col gap-5 p-6 w-full h-full glass bg-surface/70 text-ink">
       <view class="text-3xl font-semibold">{() => count()}</view>
       <view class="text-sm text-quiet">{parity}</view>
       <view class="flex gap-3">
