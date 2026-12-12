@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "examples/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Lantharos/Adler"
+
+[workspace.dependencies]
+adler = { path = "crates/adler" }
+adler-render = { path = "crates/adler-render" }
+adler-scene = { path = "crates/adler-scene" }
+adler-text = { path = "crates/adler-text" }
+adler-wayland = { path = "crates/adler-wayland" }
+ash = { git = "https://github.com/ash-rs/ash" }
+bytemuck = { version = "1.25", features = ["derive"] }
+naga = { version = "31", features = ["wgsl-in", "spv-out"] }
+parley = { version = "0.14", features = ["bytemuck"] }
+swash = "0.2"
+taffy = "0.16"
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

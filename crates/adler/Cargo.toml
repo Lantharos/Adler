@@ -1,0 +1,17 @@
+[package]
+name = "adler"
+description = "A framework for native desktop shells and apps"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+adler-render.workspace = true
+adler-scene.workspace = true
+adler-text.workspace = true
+adler-wayland.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,61 @@
+use bytemuck::{Pod, Zeroable};
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct Quad {
+    pub rect: [f32; 4],
+    pub color: [f32; 4],
+    pub border_color: [f32; 4],
+    pub shape: [f32; 4],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct GlyphQuad {
+    pub rect: [f32; 4],
+    pub uv: [f32; 4],
+    pub color: [f32; 4],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BatchKind {
+    Quads,
+    Glyphs,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Batch {
+    pub kind: BatchKind,
+    pub start: u32,
+    pub count: u32,
+}
+
+#[derive(Default)]
+pub struct DisplayList {
+    pub quads: Vec<Quad>,
+    pub glyphs: Vec<GlyphQuad>,
+    pub batches: Vec<Batch>,
+}
+
+impl DisplayList {
+    pub(crate) fn push_quad(&mut self, quad: Quad) {
+        self.extend(BatchKind::Quads, self.quads.len());
+        self.quads.push(quad);
+    }
+
+    pub(crate) fn push_glyph(&mut self, glyph: GlyphQuad) {
+        self.extend(BatchKind::Glyphs, self.glyphs.len());
+        self.glyphs.push(glyph);
+    }
+
+    fn extend(&mut self, kind: BatchKind, start: usize) {
+        match self.batches.last_mut() {
+            Some(batch) if batch.kind == kind => batch.count += 1,
+            _ => self.batches.push(Batch {
+                kind,
+                start: start as u32,
+                count: 1,
+            }),
+        }
+    }
+}
