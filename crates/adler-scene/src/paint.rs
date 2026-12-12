@@ -5,7 +5,9 @@ use crate::damage::DamageTracker;
 use crate::interaction::{Group, Pointer};
 use crate::motion::{Affine, Motions, Pose, Tint, bounds};
 use crate::typography::ResolvedTypography;
-use crate::{Color, DisplayList, Fit, GlassArea, GlyphQuad, Image, ImageQuad, Quad, Scene, Visual};
+use crate::{
+    Color, DisplayList, Fit, GlassArea, GlyphQuad, ImageQuad, Picture, Quad, Scene, Visual,
+};
 
 const DEEPEST_PRESS: f32 = 0.96;
 const PRESS_DEPTH: f32 = 4.0;
@@ -41,11 +43,13 @@ impl Drawn {
     }
 }
 
+const UNTINTED: [f32; 4] = [-1.0; 4];
+
 impl Painter<'_> {
     fn image(
         &mut self,
-        image: &Image,
-        fit: Fit,
+        Picture { image, fit, .. }: &Picture,
+        tint: Option<Color>,
         [x, y, width, height]: [f32; 4],
         radius: f32,
         drawn: &Drawn,
@@ -53,6 +57,7 @@ impl Painter<'_> {
         let scale = self.scale;
         let box_aspect = width / height.max(1.0);
         let image_aspect = image.width as f32 / image.height.max(1) as f32;
+        let tint = tint.map_or(UNTINTED, Color::premultiplied);
         let (rect, uv) = match fit {
             Fit::Cover if image_aspect > box_aspect => {
                 let visible = box_aspect / image_aspect;
@@ -95,6 +100,7 @@ impl Painter<'_> {
                     cos,
                     sin,
                 ],
+                tint,
             },
         );
     }
@@ -213,8 +219,15 @@ impl Painter<'_> {
             });
         }
 
-        if let Some((image, fit)) = &data.image {
-            self.image(image, *fit, rect, visual.radius, &drawn);
+        if let Some(picture) = &data.image {
+            let tint = visual.tint.or(picture.tint).map(|tint| {
+                if data.states.variants.styled() {
+                    self.motions.fade(id, Tint::Image, tint)
+                } else {
+                    tint
+                }
+            });
+            self.image(picture, tint, rect, visual.radius, &drawn);
         }
 
         if let Some(text_layout) = data.text.as_ref().and_then(|text| text.layout.as_ref()) {

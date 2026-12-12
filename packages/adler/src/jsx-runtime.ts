@@ -41,6 +41,7 @@ export interface DecorationProps {
   class?: string;
   style?: Style | (() => Style);
   toplevel: number;
+  onMenu?: (x: number, y: number) => void;
   children?: Child;
 }
 
@@ -102,9 +103,10 @@ function popup(props: PopupProps): AdlerNode {
 
 function decoration(props: DecorationProps): AdlerNode {
   const id = host.create();
-  const { style, toplevel, children } = props;
+  const { style, toplevel, onMenu, children } = props;
   host.decoration(id, toplevel);
   applyStyle(id, style);
+  if (onMenu) host.handle(id, "menu", onMenu);
   adopt(id, children);
   return { id };
 }

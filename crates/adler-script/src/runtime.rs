@@ -81,6 +81,20 @@ impl Script {
         })
     }
 
+    pub fn menu(&mut self, node: Node, (x, y): (f32, f32)) -> Result<(), Error> {
+        let Some(&id) = self.ids.get(&node) else {
+            return Ok(());
+        };
+        self.call("dispatch", |scope| {
+            vec![
+                v8::Integer::new_from_unsigned(scope, id).into(),
+                v8::String::new(scope, "menu").expect("short").into(),
+                v8::Number::new(scope, f64::from(x)).into(),
+                v8::Number::new(scope, f64::from(y)).into(),
+            ]
+        })
+    }
+
     pub fn dismissed(&mut self, node: Node) -> Result<(), Error> {
         let Some(&id) = self.ids.get(&node) else {
             return Ok(());
@@ -159,6 +173,8 @@ impl Script {
                         ("activated", toplevel.activated),
                         ("minimized", toplevel.minimized),
                         ("decorated", toplevel.decorated),
+                        ("maximized", toplevel.maximized),
+                        ("alwaysOnTop", toplevel.always_on_top),
                     ] {
                         let value = v8::Boolean::new(scope, value).into();
                         set(scope, field, value);

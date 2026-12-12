@@ -18,9 +18,29 @@ pub struct Toplevel {
     pub id: u32,
     pub title: String,
     pub app_id: String,
+    pub state: WindowState,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WindowState {
     pub activated: bool,
     pub minimized: bool,
     pub decorated: bool,
+    pub maximized: bool,
+    pub always_on_top: bool,
+}
+
+impl From<kestrel_toplevel_control_v1::State> for WindowState {
+    fn from(flags: kestrel_toplevel_control_v1::State) -> Self {
+        use kestrel_toplevel_control_v1::State as Flag;
+        Self {
+            activated: flags.contains(Flag::Activated),
+            minimized: flags.contains(Flag::Minimized),
+            decorated: flags.contains(Flag::Decorated),
+            maximized: flags.contains(Flag::Maximized),
+            always_on_top: flags.contains(Flag::AlwaysOnTop),
+        }
+    }
 }
 
 pub(crate) struct Entry {
@@ -83,6 +103,12 @@ impl Toplevels {
     pub(crate) fn minimize(&self, id: u32) {
         if let Some(control) = self.control(id) {
             control.minimize();
+        }
+    }
+
+    pub(crate) fn set_always_on_top(&self, id: u32, on: bool) {
+        if let Some(control) = self.control(id) {
+            control.set_always_on_top(u32::from(on));
         }
     }
 
@@ -213,20 +239,11 @@ impl Dispatch<KestrelToplevelControlV1, ExtForeignToplevelHandleV1> for State {
         else {
             return;
         };
-        entry.pending.activated = flags.contains(kestrel_toplevel_control_v1::State::Activated);
-        entry.pending.minimized = flags.contains(kestrel_toplevel_control_v1::State::Minimized);
-        entry.pending.decorated = flags.contains(kestrel_toplevel_control_v1::State::Decorated);
+        entry.pending.state = WindowState::from(flags);
         if let Some(shown) = &mut entry.shown
-            && (shown.activated, shown.minimized, shown.decorated)
-                != (
-                    entry.pending.activated,
-                    entry.pending.minimized,
-                    entry.pending.decorated,
-                )
+            && shown.state != entry.pending.state
         {
-            shown.activated = entry.pending.activated;
-            shown.minimized = entry.pending.minimized;
-            shown.decorated = entry.pending.decorated;
+            shown.state = entry.pending.state;
             state.changes.toplevels = true;
         }
     }

@@ -12,7 +12,7 @@ use crate::motion::{Affine, Motions, Resize};
 use crate::paint::{Painter, Placement};
 use crate::popup::Anchored;
 use crate::typography::ResolvedTypography;
-use crate::{DisplayList, Fit, Image, Motion, Typography, Visual};
+use crate::{DisplayList, Motion, Picture, Typography, Visual};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Node(pub(crate) NodeId);
@@ -27,7 +27,7 @@ pub(crate) struct NodeData {
     pub(crate) states: States,
     pub(crate) typography: Typography,
     pub(crate) text: Option<Text>,
-    pub(crate) image: Option<(Image, Fit)>,
+    pub(crate) image: Option<Picture>,
     pub(crate) motion: Motion,
 }
 

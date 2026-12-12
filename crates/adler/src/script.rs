@@ -50,6 +50,7 @@ pub fn run_script(
                 }
                 Event::Click(node) => script.click(node)?,
                 Event::Dismissed(node) => script.dismissed(node)?,
+                Event::Menu(node, at) => script.menu(node, at)?,
                 Event::Key(key) => script.key(script_key(&key, true))?,
                 Event::KeyReleased(key) => script.key(script_key(&key, false))?,
                 Event::Scroll(delta) => script.scroll(delta)?,
@@ -63,6 +64,7 @@ pub fn run_script(
                 Request::Activate(id) => window.activate_toplevel(id),
                 Request::Minimize(id) => window.minimize_toplevel(id),
                 Request::ToggleMaximized(id) => window.toggle_maximized(id),
+                Request::SetAlwaysOnTop(id, on) => window.set_always_on_top(id, on),
                 Request::Close(id) => window.close_toplevel(id),
                 Request::Post(topic, json) => {
                     for feed in &mut feeds {
@@ -108,9 +110,11 @@ fn toplevels(listed: &[adler_wayland::Toplevel]) -> Vec<Toplevel<'_>> {
             id: toplevel.id,
             title: &toplevel.title,
             app_id: &toplevel.app_id,
-            activated: toplevel.activated,
-            minimized: toplevel.minimized,
-            decorated: toplevel.decorated,
+            activated: toplevel.state.activated,
+            minimized: toplevel.state.minimized,
+            decorated: toplevel.state.decorated,
+            maximized: toplevel.state.maximized,
+            always_on_top: toplevel.state.always_on_top,
         })
         .collect()
 }

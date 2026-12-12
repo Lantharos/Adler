@@ -43,6 +43,7 @@ function applySurface(surface: Surface, utility: string, theme: Theme, name: str
   const [prefix, value] = split(utility);
   if (prefix === "bg") surface.background = color(value, theme, name);
   else if (prefix === "border") surface.borderColor = color(value, theme, name);
+  else if (prefix === "tint") surface.tint = color(value, theme, name);
   else throw new Error(`"${name}" can only change colors, transforms or opacity`);
 }
 
@@ -143,6 +144,9 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
       return;
     case "bg":
       style.background = color(value, theme, name);
+      return;
+    case "tint":
+      style.tint = color(value, theme, name);
       return;
     case "font":
       style.fontWeight = lookup(fontWeights, value, name);

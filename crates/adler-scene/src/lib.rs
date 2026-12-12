@@ -18,7 +18,7 @@ pub use display::{Batch, BatchKind, DisplayList, GlassArea, GlyphQuad, ImageQuad
 pub use image::{Fit, Image};
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
-pub use element::{Border, Element, Transform, Variants, Visual};
+pub use element::{Border, Element, Picture, Transform, Variants, Visual};
 pub use motion::{Motion, Spring};
 pub use popup::{Align, Popup, PopupPlacement, Side};
 pub use region::Region;

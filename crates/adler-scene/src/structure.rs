@@ -2,7 +2,7 @@ use taffy::{NodeId, Style};
 
 use crate::element::ElementText;
 use crate::scene::{NodeData, Text};
-use crate::{Element, Fit, Image, Motion, Node, Scene, Typography, Visual};
+use crate::{Element, Motion, Node, Picture, Scene, Typography, Visual};
 
 impl Scene {
     pub fn create(&mut self, element: Element) -> Node {
@@ -103,7 +103,7 @@ impl Scene {
         self.touch_layout(node.0);
     }
 
-    pub fn set_image(&mut self, node: Node, image: Option<(Image, Fit)>) {
+    pub fn set_image(&mut self, node: Node, image: Option<Picture>) {
         let data = self.data_mut(node);
         if data.image != image {
             data.image = image;

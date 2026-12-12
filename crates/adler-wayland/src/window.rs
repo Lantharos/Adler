@@ -218,8 +218,10 @@ impl Window {
         };
         let popup = xdg_surface.get_popup(parent_surface, &placed, &qh, id);
         placed.destroy();
-        if parent == SurfaceId::MAIN {
-            self.role.hold(&popup);
+        match self.decoration(parent) {
+            Some((decoration, _)) => decoration.get_popup(&popup),
+            None if parent == SurfaceId::MAIN => self.role.hold(&popup),
+            None => {}
         }
         popup.grab(&self.globals.seat, self.state.last_serial);
         pane.surface.commit();
@@ -373,6 +375,12 @@ impl Window {
     pub fn minimize_toplevel(&self, id: u32) {
         if let Some(toplevels) = &self.state.toplevels {
             toplevels.minimize(id);
+        }
+    }
+
+    pub fn set_always_on_top(&self, id: u32, on: bool) {
+        if let Some(toplevels) = &self.state.toplevels {
+            toplevels.set_always_on_top(id, on);
         }
     }
 

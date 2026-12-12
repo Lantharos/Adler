@@ -196,6 +196,7 @@ fn main() -> Result<(), adler::Error> {
         }
         Event::Toplevels
         | Event::Dismissed(_)
+        | Event::Menu(..)
         | Event::KeyReleased(_)
         | Event::Scroll(_)
         | Event::Ready(_)

@@ -49,6 +49,7 @@ struct Place {
 pub(crate) enum Tint {
     Background,
     Border,
+    Image,
 }
 
 pub(crate) struct Motions {

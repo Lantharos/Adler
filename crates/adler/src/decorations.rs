@@ -4,7 +4,7 @@ use adler_scene::Node;
 use adler_wayland::SurfaceId;
 
 use crate::Error;
-use crate::app::{App, Kind, Shown};
+use crate::app::{App, Event, Kind, Shown};
 
 const DRAG_THRESHOLD: f32 = 8.0;
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
@@ -62,6 +62,12 @@ impl App {
             self.bar.last_tap = None;
             self.window.move_by_decoration(surface);
         }
+    }
+
+    pub(crate) fn bar_menu(&mut self) -> Option<Event> {
+        let (surface, x, y) = self.bar.position?;
+        self.decorates(surface)
+            .then(|| Event::Menu(self.surfaces[&surface].root, (x, y)))
     }
 
     pub(crate) fn bar_button(&mut self, pressed: bool) {

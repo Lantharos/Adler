@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use adler_scene::{Color, Fit, Image, Node, Scene};
+use adler_scene::{Color, Fit, Image, Node, Picture, Scene};
 
 const SVG_SIZE: u32 = 256;
 
@@ -12,6 +12,8 @@ pub struct Toplevel<'a> {
     pub activated: bool,
     pub minimized: bool,
     pub decorated: bool,
+    pub maximized: bool,
+    pub always_on_top: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,6 +21,7 @@ pub enum Request {
     Activate(u32),
     Minimize(u32),
     ToggleMaximized(u32),
+    SetAlwaysOnTop(u32, bool),
     Close(u32),
     Post(String, String),
 }
@@ -29,7 +32,6 @@ pub(crate) struct Requests(pub(crate) Vec<Request>);
 #[derive(Default)]
 pub(crate) struct Images {
     loaded: HashMap<String, Option<Image>>,
-    tinted: HashMap<(String, [u32; 4]), Image>,
 }
 
 impl Images {
@@ -46,19 +48,6 @@ impl Images {
             .clone()
     }
 
-    fn tinted(&mut self, source: &str, tint: Color) -> Option<Image> {
-        let key = (
-            source.to_owned(),
-            [tint.r, tint.g, tint.b, tint.a].map(f32::to_bits),
-        );
-        if let Some(image) = self.tinted.get(&key) {
-            return Some(image.clone());
-        }
-        let image = self.load(source)?.tinted(tint);
-        self.tinted.insert(key, image.clone());
-        Some(image)
-    }
-
     pub(crate) fn apply(
         &mut self,
         scene: &mut Scene,
@@ -67,12 +56,11 @@ impl Images {
         fit: Fit,
         tint: Option<Color>,
     ) {
-        let image = match (source.is_empty(), tint) {
-            (true, _) => None,
-            (false, Some(tint)) => self.tinted(source, tint),
-            (false, None) => self.load(source),
-        };
-        scene.set_image(node, image.map(|image| (image, fit)));
+        let picture = (!source.is_empty())
+            .then(|| self.load(source))
+            .flatten()
+            .map(|image| Picture { image, fit, tint });
+        scene.set_image(node, picture);
     }
 }
 
@@ -89,6 +77,8 @@ pub(crate) fn decode_request(action: &str, id: u32) -> Option<Request> {
         "activate" => Some(Request::Activate(id)),
         "minimize" => Some(Request::Minimize(id)),
         "maximize" => Some(Request::ToggleMaximized(id)),
+        "alwaysOnTop" => Some(Request::SetAlwaysOnTop(id, true)),
+        "notAlwaysOnTop" => Some(Request::SetAlwaysOnTop(id, false)),
         "close" => Some(Request::Close(id)),
         _ => None,
     }

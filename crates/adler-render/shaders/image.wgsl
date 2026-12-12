@@ -12,6 +12,7 @@ struct ImageIn {
     @location(0) rect: vec4<f32>,
     @location(1) uv: vec4<f32>,
     @location(2) shape: vec4<f32>,
+    @location(3) tint: vec4<f32>,
 }
 
 struct ImageOut {
@@ -21,6 +22,7 @@ struct ImageOut {
     @location(2) uv: vec2<f32>,
     @location(3) radius: f32,
     @location(4) opacity: f32,
+    @location(5) tint: vec4<f32>,
 }
 
 const CORNER_REACH: f32 = 1.8666667;
@@ -43,6 +45,7 @@ fn vs_main(@builtin(vertex_index) index: u32, image: ImageIn) -> ImageOut {
     out.uv = image.uv.xy + corner * image.uv.zw;
     out.radius = image.shape.x;
     out.opacity = image.shape.y;
+    out.tint = image.tint;
     return out;
 }
 
@@ -65,5 +68,7 @@ fn squircle_distance(p: vec2<f32>, half_size: vec2<f32>, radius: f32) -> f32 {
 @fragment
 fn fs_main(image: ImageOut) -> @location(0) vec4<f32> {
     let coverage = clamp(0.5 - squircle_distance(image.local, image.half_size, image.radius), 0.0, 1.0);
-    return textureSample(picture, picture_sampler, image.uv) * coverage * image.opacity;
+    let sampled = textureSample(picture, picture_sampler, image.uv);
+    let color = select(image.tint * sampled.a, sampled, image.tint.r < 0.0);
+    return color * coverage * image.opacity;
 }

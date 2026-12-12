@@ -16,7 +16,7 @@ export function tone(color: Color): string {
   return typeof color === "string" ? color : color[scheme()];
 }
 
-const SURFACE_COLORS = ["background", "borderColor"] as const;
+const SURFACE_COLORS = ["background", "borderColor", "tint"] as const;
 const VARIANTS = ["hover", "pressed", "groupHover", "groupPressed", "starting"] as const;
 
 function surfaceToned(surface: Surface | undefined): boolean {

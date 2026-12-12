@@ -37,6 +37,7 @@ pub struct Visual {
     pub transform: Transform,
     pub opacity: f32,
     pub squeeze: bool,
+    pub tint: Option<Color>,
 }
 
 impl Default for Visual {
@@ -49,6 +50,7 @@ impl Default for Visual {
             transform: Transform::default(),
             opacity: 1.0,
             squeeze: false,
+            tint: None,
         }
     }
 }
@@ -101,7 +103,14 @@ pub struct Element {
     pub(crate) visual: Visual,
     pub(crate) states: States,
     pub(crate) text: Option<ElementText>,
-    pub(crate) image: Option<(Image, Fit)>,
+    pub(crate) image: Option<Picture>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Picture {
+    pub image: Image,
+    pub fit: Fit,
+    pub tint: Option<Color>,
 }
 
 impl Element {
@@ -116,7 +125,11 @@ impl Element {
     }
 
     pub fn image(mut self, image: Image, fit: Fit) -> Self {
-        self.image = Some((image, fit));
+        self.image = Some(Picture {
+            image,
+            fit,
+            tint: None,
+        });
         self
     }
 

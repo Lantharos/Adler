@@ -114,6 +114,7 @@ impl Props {
             },
             radius: read.number("radius").unwrap_or(0.0),
             glass: read.boolean("glass"),
+            tint: read.color("tint"),
             ..Visual::default()
         };
         let visual = read.moved(visual);
@@ -246,6 +247,7 @@ impl<'s> Reader<'_, 's, '_> {
                 color: nested.color("borderColor").unwrap_or(base.border.color),
                 ..base.border
             },
+            tint: nested.color("tint").or(base.tint),
             ..base
         };
         Some(nested.moved(visual))

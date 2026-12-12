@@ -41,9 +41,11 @@ export interface Toplevel {
   activated: boolean;
   minimized: boolean;
   decorated: boolean;
+  maximized: boolean;
+  alwaysOnTop: boolean;
 }
 
-export type ToplevelAction = "activate" | "minimize" | "maximize" | "close";
+export type ToplevelAction = "activate" | "minimize" | "maximize" | "alwaysOnTop" | "notAlwaysOnTop" | "close";
 
 interface Native {
   flush(ops: unknown[]): void;
@@ -62,7 +64,7 @@ interface Native {
 
 declare global {
   var adler: Native & {
-    dispatch(node: number, event: string): void;
+    dispatch(node: number, event: string, ...args: number[]): void;
     key(key: Key): void;
     scroll(delta: number): void;
     toplevels(toplevels: Toplevel[]): void;
@@ -74,7 +76,8 @@ declare global {
 let ops: unknown[] = [];
 let scheduled = false;
 let nextId = 1;
-const handlers = new Map<number, Map<string, () => void>>();
+type Handler = (...args: number[]) => void;
+const handlers = new Map<number, Map<string, Handler>>();
 const children = new Map<number, number[]>();
 const parents = new Map<number, number>();
 const keyListeners = new Set<(key: Key) => void>();
@@ -82,7 +85,7 @@ const releaseListeners = new Set<(key: Key) => void>();
 const scrollListeners = new Set<(delta: number) => void>();
 
 globalThis.console = { log: (...parts: unknown[]) => adler.log(parts.map(String).join(" ")) } as Console;
-adler.dispatch = (node, event) => handlers.get(node)?.get(event)?.();
+adler.dispatch = (node, event, ...args) => handlers.get(node)?.get(event)?.(...args);
 adler.key = (key) => (key.pressed ? keyListeners : releaseListeners).forEach((listener) => listener(key));
 adler.scroll = (delta) => scrollListeners.forEach((listener) => listener(delta));
 
@@ -159,12 +162,13 @@ export const host = {
   mount(id: number) {
     push(Op.Mount, id);
   },
-  on(id: number, event: string, handler: () => void) {
+  on(id: number, event: string, handler: Handler) {
+    if (!handlers.has(id)) push(Op.Listen, id);
+    host.handle(id, event, handler);
+  },
+  handle(id: number, event: string, handler: Handler) {
     let events = handlers.get(id);
-    if (!events) {
-      handlers.set(id, (events = new Map()));
-      push(Op.Listen, id);
-    }
+    if (!events) handlers.set(id, (events = new Map()));
     events.set(event, handler);
   },
   onKey(listener: (key: Key) => void): () => void {

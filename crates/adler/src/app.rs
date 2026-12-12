@@ -16,6 +16,7 @@ const ATLAS_SIZE: u32 = 2048;
 pub enum Event {
     Click(Node),
     Dismissed(Node),
+    Menu(Node, (f32, f32)),
     Key(Key),
     KeyReleased(Key),
     Toplevels,
@@ -222,6 +223,10 @@ impl App {
                 self.bar_button(pressed);
                 return self.scene.pointer_button(pressed).map(Event::Click);
             }
+            InputEvent::PointerButton {
+                button: PointerButton::Secondary,
+                pressed: true,
+            } => return self.bar_menu(),
             InputEvent::KeyPressed(key) => return Some(Event::Key(key)),
             InputEvent::KeyReleased(key) => return Some(Event::KeyReleased(key)),
             InputEvent::Scroll { dy, .. } => return Some(Event::Scroll(dy)),

@@ -32,6 +32,7 @@ pub struct ImageQuad {
     pub rect: [f32; 4],
     pub uv: [f32; 4],
     pub shape: [f32; 4],
+    pub tint: [f32; 4],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

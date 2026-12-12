@@ -6,6 +6,7 @@ export type Align = "start" | "center" | "end" | "stretch" | "between" | "around
 export interface Surface {
   background?: Color;
   borderColor?: Color;
+  tint?: Color;
   x?: number;
   y?: number;
   scale?: number;
