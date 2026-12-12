@@ -6,7 +6,7 @@ use naga::valid::{Capabilities, ValidationFlags, Validator};
 
 fn main() {
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
-    for name in ["quad", "glyph"] {
+    for name in ["quad", "glyph", "image"] {
         let path = format!("shaders/{name}.wgsl");
         println!("cargo::rerun-if-changed={path}");
         let source = fs::read_to_string(&path).expect("shader source is readable");

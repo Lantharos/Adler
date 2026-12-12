@@ -5,7 +5,7 @@ use crate::damage::DamageTracker;
 use crate::element::States;
 use crate::paint::Painter;
 use crate::typography::ResolvedTypography;
-use crate::{DisplayList, Typography, Visual};
+use crate::{DisplayList, Fit, Image, Typography, Visual};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Node(pub(crate) NodeId);
@@ -20,6 +20,7 @@ pub(crate) struct NodeData {
     pub(crate) states: States,
     pub(crate) typography: Typography,
     pub(crate) text: Option<Text>,
+    pub(crate) image: Option<(Image, Fit)>,
 }
 
 pub struct Scene {
@@ -46,6 +47,7 @@ impl Scene {
                     states: States::default(),
                     typography: Typography::default(),
                     text: None,
+                    image: None,
                 },
             )
             .expect("a fresh tree accepts its root");

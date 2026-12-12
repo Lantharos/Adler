@@ -9,6 +9,7 @@ const enum Op {
   Remove = 5,
   Mount = 6,
   Listen = 7,
+  Image = 8,
 }
 
 export interface Key {
@@ -20,15 +21,29 @@ export interface Key {
   logo: boolean;
 }
 
+export interface Toplevel {
+  id: number;
+  title: string;
+  appId: string;
+  name: string;
+  icon: string;
+  activated: boolean;
+  minimized: boolean;
+}
+
+export type ToplevelAction = "activate" | "minimize" | "close";
+
 interface Native {
   flush(ops: unknown[]): void;
   log(message: string): void;
+  toplevel(id: number, action: ToplevelAction): void;
 }
 
 declare global {
   var adler: Native & {
     dispatch(node: number, event: string): void;
     key(key: Key): void;
+    toplevels(toplevels: Toplevel[]): void;
   };
 }
 
@@ -101,6 +116,9 @@ export const host = {
       siblings.splice(siblings.indexOf(id), 1);
     }
     forget(id);
+  },
+  image(id: number, source: string, fit: "cover" | "contain") {
+    push(Op.Image, id, source, fit);
   },
   mount(id: number) {
     push(Op.Mount, id);

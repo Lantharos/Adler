@@ -1,3 +1,5 @@
+use adler_scene::Fit;
+
 use crate::props::Props;
 
 pub(crate) enum Op {
@@ -9,6 +11,7 @@ pub(crate) enum Op {
     Remove(u32),
     Mount(u32),
     Listen(u32),
+    Image(u32, String, Fit),
 }
 
 #[derive(Default)]
@@ -39,6 +42,14 @@ pub(crate) fn decode<'s>(
             5 => Op::Remove(first),
             6 => Op::Mount(first),
             7 => Op::Listen(first),
+            8 => {
+                let source = next().to_rust_string_lossy(scope);
+                let fit = match next().to_rust_string_lossy(scope).as_str() {
+                    "contain" => Fit::Contain,
+                    _ => Fit::Cover,
+                };
+                Op::Image(first, source, fit)
+            }
             unknown => panic!("Adler's script host sent op {unknown}"),
         });
     }

@@ -6,6 +6,7 @@ use crate::frame::Frame;
 use crate::gpu::{Gpu, color_range};
 use crate::pipelines::Pipelines;
 use crate::present::Target;
+use crate::textures::Textures;
 
 type Access = (
     vk::ImageLayout,
@@ -18,6 +19,7 @@ pub(crate) struct Draw<'a> {
     pub(crate) gpu: &'a Gpu,
     pub(crate) pipelines: &'a Pipelines,
     pub(crate) atlas: &'a AtlasTexture,
+    pub(crate) textures: &'a Textures,
     pub(crate) frame: &'a Frame,
     pub(crate) target: &'a Target,
     pub(crate) size: (u32, u32),
@@ -101,11 +103,22 @@ impl Draw<'_> {
                 0,
                 bytemuck::cast_slice(&[width, height, atlas, atlas]),
             );
-            self.bind_atlas();
+            let mut atlas_bound = false;
             for batch in &list.batches {
                 let (pipeline, buffer) = match batch.kind {
                     BatchKind::Quads => (self.pipelines.quad, self.frame.quads.buffer),
-                    BatchKind::Glyphs => (self.pipelines.glyph, self.frame.glyphs.buffer),
+                    BatchKind::Glyphs => {
+                        if !atlas_bound {
+                            self.bind(self.atlas.view, self.atlas.sampler);
+                            atlas_bound = true;
+                        }
+                        (self.pipelines.glyph, self.frame.glyphs.buffer)
+                    }
+                    BatchKind::Image(id) => {
+                        self.bind(self.textures.view(id), self.textures.sampler);
+                        atlas_bound = false;
+                        (self.pipelines.image, self.frame.images.buffer)
+                    }
                 };
                 device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipeline);
                 device.cmd_bind_vertex_buffers(cmd, 0, &[buffer], &[0]);
@@ -116,11 +129,11 @@ impl Draw<'_> {
         self.barrier(attachment(self.gpu.family), shared);
     }
 
-    fn bind_atlas(&self) {
+    fn bind(&self, view: vk::ImageView, sampler: vk::Sampler) {
         let image = [vk::DescriptorImageInfo::default()
-            .image_view(self.atlas.view)
+            .image_view(view)
             .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
-        let sampler = [vk::DescriptorImageInfo::default().sampler(self.atlas.sampler)];
+        let sampler = [vk::DescriptorImageInfo::default().sampler(sampler)];
         unsafe {
             self.gpu.device.cmd_push_descriptor_set(
                 self.frame.cmd,

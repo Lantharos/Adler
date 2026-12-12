@@ -1,12 +1,15 @@
-use adler::{AppOptions, run_script};
+use adler::{AppOptions, Role, run_script};
 
 fn main() -> Result<(), adler::Error> {
     run_script(
         AppOptions {
-            title: "Counter".into(),
-            app_id: "com.lantharos.AdlerCounter".into(),
+            role: Role::Toplevel {
+                title: "Counter".into(),
+                app_id: "com.lantharos.AdlerCounter".into(),
+            },
             width: 420,
             height: 260,
+            list_toplevels: false,
         },
         include_str!(concat!(env!("OUT_DIR"), "/main.js")),
     )

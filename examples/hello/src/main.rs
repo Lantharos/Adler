@@ -1,5 +1,5 @@
 use adler::taffy::prelude::*;
-use adler::{App, AppOptions, Border, Color, Element, Event, Scene, TextStyle, Visual, syms};
+use adler::{App, AppOptions, Border, Color, Element, Event, Role, Scene, TextStyle, Visual, syms};
 
 fn main() -> Result<(), adler::Error> {
     let surface = Color::hex(0x18181c);
@@ -138,14 +138,17 @@ fn main() -> Result<(), adler::Error> {
 
     App::new(
         AppOptions {
-            title: "Adler".into(),
-            app_id: "com.lantharos.AdlerHello".into(),
+            role: Role::Toplevel {
+                title: "Adler".into(),
+                app_id: "com.lantharos.AdlerHello".into(),
+            },
             width: 560,
             height: 300,
+            list_toplevels: false,
         },
         scene,
     )?
-    .run(move |scene, event| match event {
+    .run(move |scene, _, event| match event {
         Event::Click(clicked) => {
             for &button in &buttons {
                 if button == clicked {
@@ -165,5 +168,6 @@ fn main() -> Result<(), adler::Error> {
             }
             scene.set_text(card, &typed);
         }
+        Event::Toplevels => {}
     })
 }

@@ -1,6 +1,6 @@
 use bytemuck::{Pod, Zeroable};
 
-use crate::Region;
+use crate::{Image, Region};
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
@@ -19,10 +19,19 @@ pub struct GlyphQuad {
     pub color: [f32; 4],
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct ImageQuad {
+    pub rect: [f32; 4],
+    pub uv: [f32; 4],
+    pub shape: [f32; 4],
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BatchKind {
     Quads,
     Glyphs,
+    Image(u64),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -36,6 +45,8 @@ pub struct Batch {
 pub struct DisplayList {
     pub quads: Vec<Quad>,
     pub glyphs: Vec<GlyphQuad>,
+    pub images: Vec<ImageQuad>,
+    pub textures: Vec<Image>,
     pub batches: Vec<Batch>,
     pub damage: Vec<Region>,
     pub glass: Vec<[i32; 4]>,
@@ -50,6 +61,14 @@ impl DisplayList {
     pub(crate) fn push_glyph(&mut self, glyph: GlyphQuad) {
         self.extend(BatchKind::Glyphs, self.glyphs.len());
         self.glyphs.push(glyph);
+    }
+
+    pub(crate) fn push_image(&mut self, image: &Image, quad: ImageQuad) {
+        if !self.textures.contains(image) {
+            self.textures.push(image.clone());
+        }
+        self.extend(BatchKind::Image(image.id), self.images.len());
+        self.images.push(quad);
     }
 
     fn extend(&mut self, kind: BatchKind, start: usize) {

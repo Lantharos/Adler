@@ -5,6 +5,7 @@ use adler_scene::taffy::Style;
 use adler_scene::{Element, Node, Scene};
 
 use crate::Error;
+use crate::desktop::{Images, Requests, Toplevel, ToplevelRequest, decode_request};
 use crate::ops::{Op, Pending, decode};
 
 pub struct ScriptKey<'a> {
@@ -21,6 +22,7 @@ pub struct Script {
     context: v8::Global<v8::Context>,
     nodes: HashMap<u32, Node>,
     ids: HashMap<Node, u32>,
+    images: Images,
 }
 
 impl Script {
@@ -33,6 +35,7 @@ impl Script {
         let mut isolate = v8::Isolate::new(v8::CreateParams::default());
         isolate.set_microtasks_policy(v8::MicrotasksPolicy::Explicit);
         isolate.set_slot(Pending::default());
+        isolate.set_slot(Requests::default());
         let context = {
             v8::scope!(let scope, &mut isolate);
             let context = v8::Context::new(scope, Default::default());
@@ -45,6 +48,7 @@ impl Script {
             context,
             nodes: HashMap::new(),
             ids: HashMap::new(),
+            images: Images::default(),
         };
         script.evaluate(source)?;
         Ok(script)
@@ -92,6 +96,60 @@ impl Script {
         })
     }
 
+    pub fn toplevels(&mut self, toplevels: &[Toplevel]) -> Result<(), Error> {
+        self.call("toplevels", |scope| {
+            let items: Vec<v8::Local<v8::Value>> = toplevels
+                .iter()
+                .map(|toplevel| {
+                    let object = v8::Object::new(scope);
+                    let set =
+                        |scope: &mut v8::PinScope, name: &str, value: v8::Local<v8::Value>| {
+                            let name = v8::String::new(scope, name).expect("short");
+                            object.set(scope, name.into(), value);
+                        };
+                    let id = v8::Integer::new_from_unsigned(scope, toplevel.id).into();
+                    set(scope, "id", id);
+                    for (field, value) in [
+                        ("title", toplevel.title),
+                        ("appId", toplevel.app_id),
+                        ("name", toplevel.name),
+                        (
+                            "icon",
+                            toplevel
+                                .icon
+                                .and_then(|icon| icon.to_str())
+                                .unwrap_or_default(),
+                        ),
+                    ] {
+                        let value = v8::String::new(scope, value)
+                            .expect("names are short")
+                            .into();
+                        set(scope, field, value);
+                    }
+                    for (field, value) in [
+                        ("activated", toplevel.activated),
+                        ("minimized", toplevel.minimized),
+                    ] {
+                        let value = v8::Boolean::new(scope, value).into();
+                        set(scope, field, value);
+                    }
+                    object.into()
+                })
+                .collect();
+            vec![v8::Array::new_with_elements(scope, &items).into()]
+        })
+    }
+
+    pub fn take_requests(&mut self) -> Vec<ToplevelRequest> {
+        std::mem::take(
+            &mut self
+                .isolate
+                .get_slot_mut::<Requests>()
+                .expect("set at startup")
+                .0,
+        )
+    }
+
     pub fn apply(&mut self, scene: &mut Scene) {
         let ops = std::mem::take(
             &mut self
@@ -134,6 +192,9 @@ impl Script {
                 }
                 Op::Mount(id) => scene.append(scene.root(), self.nodes[&id]),
                 Op::Listen(id) => scene.set_listening(self.nodes[&id], true),
+                Op::Image(id, source, fit) => {
+                    self.images.apply(scene, self.nodes[&id], &source, fit)
+                }
             }
         }
     }
@@ -182,6 +243,7 @@ fn install_natives(scope: &mut v8::PinScope, context: v8::Local<v8::Context>) {
     let natives = [
         ("flush", v8::Function::new(scope, flush)),
         ("log", v8::Function::new(scope, log)),
+        ("toplevel", v8::Function::new(scope, toplevel)),
     ];
     for (name, function) in natives {
         let name = v8::String::new(scope, name).expect("short");
@@ -234,4 +296,22 @@ fn flush<'s>(
 
 fn log(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
     eprintln!("{}", arguments.get(0).to_rust_string_lossy(scope));
+}
+
+fn toplevel(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    let Some(id) = arguments.get(0).uint32_value(scope) else {
+        return;
+    };
+    let action = arguments.get(1).to_rust_string_lossy(scope);
+    if let Some(request) = decode_request(&action, id) {
+        scope
+            .get_slot_mut::<Requests>()
+            .expect("set at startup")
+            .0
+            .push(request);
+    }
 }

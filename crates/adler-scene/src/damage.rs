@@ -3,7 +3,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use taffy::NodeId;
 
-use crate::{DisplayList, Region};
+use crate::{BatchKind, DisplayList, Region};
 
 struct Painted {
     bounds: Region,
@@ -20,6 +20,8 @@ pub(crate) struct DamageTracker {
 pub(crate) struct NodeMark {
     quads: usize,
     glyphs: usize,
+    images: usize,
+    batches: usize,
 }
 
 impl DamageTracker {
@@ -31,20 +33,34 @@ impl DamageTracker {
         NodeMark {
             quads: list.quads.len(),
             glyphs: list.glyphs.len(),
+            images: list.images.len(),
+            batches: list.batches.len(),
         }
     }
 
     pub(crate) fn record(&mut self, id: NodeId, mark: NodeMark, list: &mut DisplayList) {
         let quads = &list.quads[mark.quads..];
         let glyphs = &list.glyphs[mark.glyphs..];
+        let images = &list.images[mark.images..];
         let mut hasher = DefaultHasher::new();
         bytemuck::cast_slice::<_, u8>(quads).hash(&mut hasher);
         bytemuck::cast_slice::<_, u8>(glyphs).hash(&mut hasher);
+        bytemuck::cast_slice::<_, u8>(images).hash(&mut hasher);
+        for batch in list
+            .batches
+            .get(mark.batches.saturating_sub(1)..)
+            .unwrap_or_default()
+        {
+            if let BatchKind::Image(id) = batch.kind {
+                id.hash(&mut hasher);
+            }
+        }
         let signature = hasher.finish();
         let bounds = quads
             .iter()
             .map(|quad| quad.rect)
             .chain(glyphs.iter().map(|glyph| glyph.rect))
+            .chain(images.iter().map(|image| image.rect))
             .map(Region::covering)
             .fold(Region::default(), Region::union);
 

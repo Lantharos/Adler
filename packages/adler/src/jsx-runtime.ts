@@ -15,20 +15,30 @@ export interface ViewProps {
   children?: Child;
 }
 
+export interface ImageProps {
+  class?: string;
+  style?: Style | (() => Style);
+  src: string | (() => string);
+  fit?: "cover" | "contain";
+  onClick?: () => void;
+}
+
 type Component<P> = (props: P) => Child;
 
 export declare namespace JSX {
   type Element = Child;
   interface IntrinsicElements {
     view: ViewProps;
+    image: ImageProps;
   }
   interface ElementChildrenAttribute {
     children: {};
   }
 }
 
-export function jsx<P>(type: "view" | Component<P>, props: P): Child {
+export function jsx<P>(type: "view" | "image" | Component<P>, props: P): Child {
   if (typeof type === "function") return untrack(() => type(props));
+  if (type === "image") return image(props as ImageProps);
   return view(props as ViewProps);
 }
 
@@ -47,6 +57,17 @@ function view(props: ViewProps): AdlerNode {
   if (isText(children)) host.text(id, String(children));
   else if (typeof children === "function") region(id, children);
   else nodes(children).forEach((child) => host.append(id, child));
+  return { id };
+}
+
+function image(props: ImageProps): AdlerNode {
+  const id = host.create();
+  const { style, src, fit = "cover", onClick } = props;
+  if (typeof style === "function") createEffect(() => host.style(id, style()));
+  else if (style) host.style(id, style);
+  if (typeof src === "function") createEffect(() => host.image(id, src(), fit));
+  else host.image(id, src, fit);
+  if (onClick) host.on(id, "click", onClick);
   return { id };
 }
 

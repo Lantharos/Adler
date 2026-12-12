@@ -11,6 +11,7 @@ use crate::frame::Frame;
 use crate::gpu::Gpu;
 use crate::pipelines::Pipelines;
 use crate::present::{DamageHistory, Format, NewTarget, Target};
+use crate::textures::Textures;
 
 const FRAMES_IN_FLIGHT: usize = 2;
 const MAX_TARGETS: usize = 4;
@@ -26,6 +27,7 @@ pub struct Renderer {
     gpu: Gpu,
     pipelines: Pipelines,
     atlas: AtlasTexture,
+    textures: Textures,
     frames: Vec<Frame>,
     current: usize,
     format: Format,
@@ -52,10 +54,12 @@ impl Renderer {
         let frames = (0..FRAMES_IN_FLIGHT)
             .map(|_| Frame::new(&gpu))
             .collect::<Result<_, _>>()?;
+        let textures = Textures::new(&gpu)?;
         Ok(Self {
             gpu,
             pipelines,
             atlas,
+            textures,
             frames,
             current: 0,
             format,
@@ -177,13 +181,19 @@ impl Renderer {
             device.wait_for_fences(&[frame.fence], true, u64::MAX)?;
             device.reset_fences(&[frame.fence])?;
         }
+        self.textures.frame_reused(&self.gpu, self.current);
         frame
             .quads
             .write(&self.gpu, bytemuck::cast_slice(&list.quads))?;
         frame
             .glyphs
             .write(&self.gpu, bytemuck::cast_slice(&list.glyphs))?;
+        frame
+            .images
+            .write(&self.gpu, bytemuck::cast_slice(&list.images))?;
         frame.begin(&self.gpu)?;
+        self.textures
+            .prepare(&self.gpu, frame.cmd, self.current, &list.textures)?;
         self.atlas
             .record_upload(&self.gpu, frame.cmd, &mut frame.staging, atlas)?;
 
@@ -193,6 +203,7 @@ impl Renderer {
             gpu: &self.gpu,
             pipelines: &self.pipelines,
             atlas: &self.atlas,
+            textures: &self.textures,
             frame,
             target,
             size: self.size,
@@ -240,6 +251,7 @@ impl Drop for Renderer {
                 target.destroy(gpu);
             }
             self.atlas.destroy(gpu);
+            self.textures.destroy(gpu);
             self.pipelines.destroy(gpu);
             gpu.device.destroy_device(None);
             gpu.instance.destroy_instance(None);

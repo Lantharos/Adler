@@ -2,6 +2,7 @@ mod color;
 mod damage;
 mod display;
 mod element;
+mod image;
 mod interaction;
 mod paint;
 mod region;
@@ -10,7 +11,10 @@ mod structure;
 mod typography;
 
 pub use color::Color;
-pub use display::{Batch, BatchKind, DisplayList, GlyphQuad, Quad};
+pub use display::{Batch, BatchKind, DisplayList, GlyphQuad, ImageQuad, Quad};
+pub use image::{Fit, Image};
+
+pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub use element::{Border, Element, Visual};
 pub use region::Region;
 pub use scene::{Node, Scene};

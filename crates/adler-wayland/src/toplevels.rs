@@ -1,0 +1,210 @@
+use wayland_client::{Connection, Dispatch, QueueHandle, WEnum, event_created_child};
+use wayland_protocols::ext::foreign_toplevel_list::v1::client::{
+    ext_foreign_toplevel_handle_v1::{self, ExtForeignToplevelHandleV1},
+    ext_foreign_toplevel_list_v1::{self, ExtForeignToplevelListV1},
+};
+
+use kestrel_protocols::toplevel_control::client::{
+    kestrel_toplevel_control_manager_v1::KestrelToplevelControlManagerV1,
+    kestrel_toplevel_control_v1::{self, KestrelToplevelControlV1},
+};
+
+use crate::state::State;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Toplevel {
+    pub id: u32,
+    pub title: String,
+    pub app_id: String,
+    pub activated: bool,
+    pub minimized: bool,
+}
+
+pub(crate) struct Entry {
+    handle: ExtForeignToplevelHandleV1,
+    control: Option<KestrelToplevelControlV1>,
+    pending: Toplevel,
+    pub(crate) shown: Option<Toplevel>,
+}
+
+pub(crate) struct Toplevels {
+    _list: ExtForeignToplevelListV1,
+    controls: Option<KestrelToplevelControlManagerV1>,
+    pub(crate) entries: Vec<Entry>,
+    next_id: u32,
+}
+
+impl Toplevels {
+    pub(crate) fn new(
+        list: ExtForeignToplevelListV1,
+        controls: Option<KestrelToplevelControlManagerV1>,
+    ) -> Self {
+        Self {
+            _list: list,
+            controls,
+            entries: Vec::new(),
+            next_id: 1,
+        }
+    }
+
+    pub(crate) fn list(&self) -> Vec<Toplevel> {
+        self.entries
+            .iter()
+            .filter_map(|entry| entry.shown.clone())
+            .collect()
+    }
+
+    fn control(&self, id: u32) -> Option<&KestrelToplevelControlV1> {
+        self.entries
+            .iter()
+            .find(|entry| entry.pending.id == id)
+            .and_then(|entry| entry.control.as_ref())
+    }
+
+    pub(crate) fn activate(&self, id: u32) {
+        if let Some(control) = self.control(id) {
+            control.activate();
+        }
+    }
+
+    pub(crate) fn minimize(&self, id: u32) {
+        if let Some(control) = self.control(id) {
+            control.minimize();
+        }
+    }
+
+    pub(crate) fn close(&self, id: u32) {
+        if let Some(control) = self.control(id) {
+            control.close();
+        }
+    }
+
+    fn entry(&mut self, handle: &ExtForeignToplevelHandleV1) -> Option<&mut Entry> {
+        self.entries
+            .iter_mut()
+            .find(|entry| entry.handle == *handle)
+    }
+}
+
+impl Dispatch<ExtForeignToplevelListV1, ()> for State {
+    fn event(
+        state: &mut Self,
+        _: &ExtForeignToplevelListV1,
+        event: ext_foreign_toplevel_list_v1::Event,
+        _: &(),
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+    ) {
+        let ext_foreign_toplevel_list_v1::Event::Toplevel { toplevel } = event else {
+            return;
+        };
+        let Some(toplevels) = &mut state.toplevels else {
+            return;
+        };
+        let id = toplevels.next_id;
+        toplevels.next_id += 1;
+        let control = toplevels
+            .controls
+            .as_ref()
+            .map(|manager| manager.get_control(&toplevel, qh, toplevel.clone()));
+        toplevels.entries.push(Entry {
+            handle: toplevel,
+            control,
+            pending: Toplevel {
+                id,
+                ..Toplevel::default()
+            },
+            shown: None,
+        });
+    }
+
+    event_created_child!(State, ExtForeignToplevelListV1, [
+        ext_foreign_toplevel_list_v1::EVT_TOPLEVEL_OPCODE => (ExtForeignToplevelHandleV1, ()),
+    ]);
+}
+
+impl Dispatch<ExtForeignToplevelHandleV1, ()> for State {
+    fn event(
+        state: &mut Self,
+        handle: &ExtForeignToplevelHandleV1,
+        event: ext_foreign_toplevel_handle_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let Some(toplevels) = &mut state.toplevels else {
+            return;
+        };
+        match event {
+            ext_foreign_toplevel_handle_v1::Event::Title { title } => {
+                if let Some(entry) = toplevels.entry(handle) {
+                    entry.pending.title = title;
+                }
+            }
+            ext_foreign_toplevel_handle_v1::Event::AppId { app_id } => {
+                if let Some(entry) = toplevels.entry(handle) {
+                    entry.pending.app_id = app_id;
+                }
+            }
+            ext_foreign_toplevel_handle_v1::Event::Done => {
+                if let Some(entry) = toplevels.entry(handle)
+                    && entry.shown.as_ref() != Some(&entry.pending)
+                {
+                    entry.shown = Some(entry.pending.clone());
+                    state.changes.toplevels = true;
+                }
+            }
+            ext_foreign_toplevel_handle_v1::Event::Closed => {
+                toplevels.entries.retain(|entry| {
+                    let closed = entry.handle == *handle;
+                    if closed {
+                        if let Some(control) = &entry.control {
+                            control.destroy();
+                        }
+                        entry.handle.destroy();
+                    }
+                    !closed
+                });
+                state.changes.toplevels = true;
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<KestrelToplevelControlV1, ExtForeignToplevelHandleV1> for State {
+    fn event(
+        state: &mut Self,
+        _: &KestrelToplevelControlV1,
+        event: kestrel_toplevel_control_v1::Event,
+        handle: &ExtForeignToplevelHandleV1,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let kestrel_toplevel_control_v1::Event::State {
+            state: WEnum::Value(flags),
+        } = event
+        else {
+            return;
+        };
+        let Some(entry) = state
+            .toplevels
+            .as_mut()
+            .and_then(|toplevels| toplevels.entry(handle))
+        else {
+            return;
+        };
+        entry.pending.activated = flags.contains(kestrel_toplevel_control_v1::State::Activated);
+        entry.pending.minimized = flags.contains(kestrel_toplevel_control_v1::State::Minimized);
+        if let Some(shown) = &mut entry.shown
+            && (shown.activated, shown.minimized)
+                != (entry.pending.activated, entry.pending.minimized)
+        {
+            shown.activated = entry.pending.activated;
+            shown.minimized = entry.pending.minimized;
+            state.changes.toplevels = true;
+        }
+    }
+}
+
+wayland_client::delegate_noop!(State: KestrelToplevelControlManagerV1);

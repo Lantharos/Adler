@@ -5,7 +5,7 @@ use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1, wp_fractional_scale_v1,
 };
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
-use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+use wayland_protocols::xdg::shell::client::xdg_wm_base;
 
 use wayland_client::protocol::{wl_keyboard, wl_pointer};
 use wayland_protocols::wp::cursor_shape::v1::client::{
@@ -17,6 +17,7 @@ use crate::dmabuf::{DmabufFormats, FeedbackBuilder};
 use crate::glass::GlassMaterial;
 use crate::input::{CursorShape, InputEvent};
 use crate::keyboard::Keyboard;
+use crate::toplevels::Toplevels;
 
 pub(crate) const SCALE_DENOMINATOR: u32 = 120;
 
@@ -37,6 +38,7 @@ pub(crate) struct State {
     pub(crate) feedback: FeedbackBuilder,
     pub(crate) formats: Option<DmabufFormats>,
     pub(crate) glass_material: GlassMaterial,
+    pub(crate) toplevels: Option<Toplevels>,
 }
 
 impl State {
@@ -61,6 +63,7 @@ impl State {
             feedback: FeedbackBuilder::default(),
             formats: None,
             glass_material: GlassMaterial::default(),
+            toplevels: None,
         }
     }
 }
@@ -88,45 +91,6 @@ impl Dispatch<xdg_wm_base::XdgWmBase, ()> for State {
     ) {
         if let xdg_wm_base::Event::Ping { serial } = event {
             wm_base.pong(serial);
-        }
-    }
-}
-
-impl Dispatch<xdg_surface::XdgSurface, ()> for State {
-    fn event(
-        state: &mut Self,
-        surface: &xdg_surface::XdgSurface,
-        event: xdg_surface::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_surface::Event::Configure { serial } = event {
-            surface.ack_configure(serial);
-            if !state.configured || state.size != state.pending_size {
-                state.size = state.pending_size;
-                state.changes.resized = true;
-            }
-            state.configured = true;
-        }
-    }
-}
-
-impl Dispatch<xdg_toplevel::XdgToplevel, ()> for State {
-    fn event(
-        state: &mut Self,
-        _: &xdg_toplevel::XdgToplevel,
-        event: xdg_toplevel::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            xdg_toplevel::Event::Configure { width, height, .. } if width > 0 && height > 0 => {
-                state.pending_size = (width as u32, height as u32);
-            }
-            xdg_toplevel::Event::Close => state.changes.close = true,
-            _ => {}
         }
     }
 }

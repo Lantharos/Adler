@@ -23,10 +23,13 @@ bytemuck = { version = "1.25", features = ["derive"] }
 naga = { version = "31", features = ["wgsl-in", "spv-out"] }
 parley = { version = "0.14", features = ["bytemuck"] }
 swash = "0.2"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+resvg = { version = "0.51", default-features = false }
 v8 = "158.1"
 taffy = "0.16"
 wayland-client = "0.31"
 kestrel-protocols = { git = "https://github.com/Lantharos/Kestrel", features = ["client"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
 kbvm = "0.2"
 rustix = { version = "1.1", features = ["event", "fs", "mm"] }

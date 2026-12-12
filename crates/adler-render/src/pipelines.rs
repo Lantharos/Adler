@@ -1,7 +1,7 @@
 use std::io::Cursor;
 use std::mem::size_of;
 
-use adler_scene::{GlyphQuad, Quad};
+use adler_scene::{GlyphQuad, ImageQuad, Quad};
 use ash::vk;
 use ash::vk::TaggedStructure;
 
@@ -10,6 +10,7 @@ use crate::gpu::Gpu;
 
 const QUAD_SPIRV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/quad.spv"));
 const GLYPH_SPIRV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/glyph.spv"));
+const IMAGE_SPIRV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/image.spv"));
 
 pub(crate) const FRAME_CONSTANTS_SIZE: u32 = 16;
 
@@ -18,6 +19,7 @@ pub(crate) struct Pipelines {
     pub(crate) layout: vk::PipelineLayout,
     pub(crate) quad: vk::Pipeline,
     pub(crate) glyph: vk::Pipeline,
+    pub(crate) image: vk::Pipeline,
 }
 
 impl Pipelines {
@@ -56,11 +58,13 @@ impl Pipelines {
         };
         let quad = pipeline(gpu, layout, format, QUAD_SPIRV, size_of::<Quad>(), 4)?;
         let glyph = pipeline(gpu, layout, format, GLYPH_SPIRV, size_of::<GlyphQuad>(), 3)?;
+        let image = pipeline(gpu, layout, format, IMAGE_SPIRV, size_of::<ImageQuad>(), 3)?;
         Ok(Self {
             set_layout,
             layout,
             quad,
             glyph,
+            image,
         })
     }
 
@@ -68,6 +72,7 @@ impl Pipelines {
         unsafe {
             gpu.device.destroy_pipeline(self.quad, None);
             gpu.device.destroy_pipeline(self.glyph, None);
+            gpu.device.destroy_pipeline(self.image, None);
             gpu.device.destroy_pipeline_layout(self.layout, None);
             gpu.device
                 .destroy_descriptor_set_layout(self.set_layout, None);

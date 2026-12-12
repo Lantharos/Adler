@@ -7,6 +7,7 @@ mod pipelines;
 mod present;
 mod render_node;
 mod renderer;
+mod textures;
 
 pub use present::{NewTarget, TargetPlane};
 pub use renderer::{Presentation, Renderer};

@@ -1,7 +1,9 @@
 use adler_render::{NewTarget, Presentation, Renderer};
 use adler_scene::{Node, Scene};
 use adler_text::{GlyphAtlas, TextSystem};
-use adler_wayland::{Dmabuf, GlassMaterial, InputEvent, Key, PointerButton, Window, WindowOptions};
+use adler_wayland::{
+    Dmabuf, GlassMaterial, InputEvent, Key, PointerButton, Role, Window, WindowOptions,
+};
 
 use crate::Error;
 
@@ -10,13 +12,14 @@ const ATLAS_SIZE: u32 = 2048;
 pub enum Event {
     Click(Node),
     Key(Key),
+    Toplevels,
 }
 
 pub struct AppOptions {
-    pub title: String,
-    pub app_id: String,
+    pub role: Role,
     pub width: u32,
     pub height: u32,
+    pub list_toplevels: bool,
 }
 
 pub struct App {
@@ -30,10 +33,10 @@ pub struct App {
 impl App {
     pub fn new(options: AppOptions, scene: Scene) -> Result<Self, Error> {
         let window = Window::open(WindowOptions {
-            title: options.title,
-            app_id: options.app_id,
+            role: options.role,
             width: options.width,
             height: options.height,
+            list_toplevels: options.list_toplevels,
         })?;
         let renderer = Renderer::new(
             window.main_device(),
@@ -50,7 +53,7 @@ impl App {
         })
     }
 
-    pub fn run(mut self, mut handle: impl FnMut(&mut Scene, Event)) -> Result<(), Error> {
+    pub fn run(mut self, mut handle: impl FnMut(&mut Scene, &Window, Event)) -> Result<(), Error> {
         let mut frame_pending = false;
         let mut needs_redraw = true;
         loop {
@@ -69,9 +72,12 @@ impl App {
                 self.renderer.resize(self.window.physical_size())?;
                 needs_redraw = true;
             }
+            if changes.toplevels {
+                handle(&mut self.scene, &self.window, Event::Toplevels);
+            }
             for input in changes.input {
                 if let Some(event) = self.input(input) {
-                    handle(&mut self.scene, event);
+                    handle(&mut self.scene, &self.window, event);
                 }
             }
             needs_redraw |= self.scene.take_changed();

@@ -8,6 +8,7 @@ use wayland_client::globals::registry_queue_init;
 use wayland_client::protocol::{wl_compositor, wl_seat, wl_surface};
 use wayland_client::{Connection, EventQueue};
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_manager_v1;
+use wayland_protocols::ext::foreign_toplevel_list::v1::client::ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1;
 use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_manager_v1;
 use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1, wp_fractional_scale_v1,
@@ -15,7 +16,6 @@ use wayland_protocols::wp::fractional_scale::v1::client::{
 use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1;
 use wayland_protocols::wp::linux_drm_syncobj::v1::client::wp_linux_drm_syncobj_manager_v1;
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
-use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 use crate::Error;
 use crate::glass::{Glass, GlassMaterial};
@@ -23,12 +23,16 @@ use crate::input::{CursorShape, InputEvent};
 use crate::present::{Buffers, Dmabuf};
 use crate::state::{SCALE_DENOMINATOR, State};
 use kestrel_protocols::glass::client::kestrel_glass_manager_v1;
+use kestrel_protocols::toplevel_control::client::kestrel_toplevel_control_manager_v1::KestrelToplevelControlManagerV1;
+
+use crate::role::{Role, RoleObjects};
+use crate::toplevels::{Toplevel, Toplevels};
 
 pub struct WindowOptions {
-    pub title: String,
-    pub app_id: String,
+    pub role: Role,
     pub width: u32,
     pub height: u32,
+    pub list_toplevels: bool,
 }
 
 #[derive(Debug, Default)]
@@ -37,12 +41,18 @@ pub struct Changes {
     pub frame: bool,
     pub close: bool,
     pub material: bool,
+    pub toplevels: bool,
     pub input: Vec<InputEvent>,
 }
 
 impl Changes {
     fn is_empty(&self) -> bool {
-        !self.resized && !self.frame && !self.close && !self.material && self.input.is_empty()
+        !self.resized
+            && !self.frame
+            && !self.close
+            && !self.material
+            && !self.toplevels
+            && self.input.is_empty()
     }
 }
 
@@ -58,8 +68,7 @@ pub struct Window {
     main_device: u64,
     preferred_formats: Vec<(u32, u64)>,
     _fractional_scale: wp_fractional_scale_v1::WpFractionalScaleV1,
-    _toplevel: xdg_toplevel::XdgToplevel,
-    _xdg_surface: xdg_surface::XdgSurface,
+    _role: RoleObjects,
 }
 
 impl Window {
@@ -69,7 +78,6 @@ impl Window {
         let qh = queue.handle();
 
         let compositor: wl_compositor::WlCompositor = globals.bind(&qh, 4..=6, ())?;
-        let wm_base: xdg_wm_base::XdgWmBase = globals.bind(&qh, 1..=6, ())?;
         let viewporter: wp_viewporter::WpViewporter = globals.bind(&qh, 1..=1, ())?;
         let scales: wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1 =
             globals.bind(&qh, 1..=1, ())?;
@@ -94,13 +102,17 @@ impl Window {
             let glass = kestrel_glass.map(|manager| manager.get_glass(&surface, &qh, ()));
             Glass::new(effect, glass)
         });
-        let xdg_surface = wm_base.get_xdg_surface(&surface, &qh, ());
-        let toplevel = xdg_surface.get_toplevel(&qh, ());
-        toplevel.set_title(options.title);
-        toplevel.set_app_id(options.app_id);
+        let size = (options.width, options.height);
+        let role = RoleObjects::new(options.role, size, &surface, &globals, &qh)?;
         surface.commit();
 
-        let mut state = State::new((options.width, options.height), cursor_shapes);
+        let mut state = State::new(size, cursor_shapes);
+        if options.list_toplevels {
+            let list: ExtForeignToplevelListV1 = globals.bind(&qh, 1..=1, ())?;
+            let controls: Option<KestrelToplevelControlManagerV1> =
+                globals.bind(&qh, 1..=1, ()).ok();
+            state.toplevels = Some(Toplevels::new(list, controls));
+        }
         while !state.configured || state.formats.is_none() {
             queue.blocking_dispatch(&mut state)?;
         }
@@ -118,8 +130,7 @@ impl Window {
             main_device: formats.main_device,
             preferred_formats: formats.preferred,
             _fractional_scale: fractional_scale,
-            _toplevel: toplevel,
-            _xdg_surface: xdg_surface,
+            _role: role,
         })
     }
 
@@ -184,6 +195,32 @@ impl Window {
         if self.state.cursor != cursor {
             self.state.cursor = cursor;
             self.state.apply_cursor();
+        }
+    }
+
+    pub fn toplevels(&self) -> Vec<Toplevel> {
+        self.state
+            .toplevels
+            .as_ref()
+            .map(Toplevels::list)
+            .unwrap_or_default()
+    }
+
+    pub fn activate_toplevel(&self, id: u32) {
+        if let Some(toplevels) = &self.state.toplevels {
+            toplevels.activate(id);
+        }
+    }
+
+    pub fn minimize_toplevel(&self, id: u32) {
+        if let Some(toplevels) = &self.state.toplevels {
+            toplevels.minimize(id);
+        }
+    }
+
+    pub fn close_toplevel(&self, id: u32) {
+        if let Some(toplevels) = &self.state.toplevels {
+            toplevels.close(id);
         }
     }
 

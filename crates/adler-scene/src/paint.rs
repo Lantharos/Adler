@@ -3,7 +3,7 @@ use taffy::NodeId;
 
 use crate::damage::DamageTracker;
 use crate::typography::ResolvedTypography;
-use crate::{Color, DisplayList, GlyphQuad, Quad, Scene};
+use crate::{Color, DisplayList, Fit, GlyphQuad, Image, ImageQuad, Quad, Scene};
 
 pub(crate) struct Painter<'a> {
     pub(crate) scene: &'a Scene,
@@ -14,6 +14,54 @@ pub(crate) struct Painter<'a> {
 }
 
 impl Painter<'_> {
+    fn image(&mut self, image: &Image, fit: Fit, [x, y, width, height]: [f32; 4], radius: f32) {
+        let scale = self.scale;
+        let box_aspect = width / height.max(1.0);
+        let image_aspect = image.width as f32 / image.height.max(1) as f32;
+        let (rect, uv) = match fit {
+            Fit::Cover if image_aspect > box_aspect => {
+                let visible = box_aspect / image_aspect;
+                (
+                    [x, y, width, height],
+                    [(1.0 - visible) / 2.0, 0.0, visible, 1.0],
+                )
+            }
+            Fit::Cover => {
+                let visible = image_aspect / box_aspect;
+                (
+                    [x, y, width, height],
+                    [0.0, (1.0 - visible) / 2.0, 1.0, visible],
+                )
+            }
+            Fit::Contain if image_aspect > box_aspect => {
+                let drawn = width / image_aspect;
+                (
+                    [x, y + (height - drawn) / 2.0, width, drawn],
+                    [0.0, 0.0, 1.0, 1.0],
+                )
+            }
+            Fit::Contain => {
+                let drawn = height * image_aspect;
+                (
+                    [x + (width - drawn) / 2.0, y, drawn, height],
+                    [0.0, 0.0, 1.0, 1.0],
+                )
+            }
+        };
+        let left = (rect[0] * scale).round();
+        let top = (rect[1] * scale).round();
+        let right = ((rect[0] + rect[2]) * scale).round();
+        let bottom = ((rect[1] + rect[3]) * scale).round();
+        self.list.push_image(
+            image,
+            ImageQuad {
+                rect: [left, top, right - left, bottom - top],
+                uv,
+                shape: [radius * scale, 0.0, 0.0, 0.0],
+            },
+        );
+    }
+
     pub(crate) fn node(&mut self, id: NodeId, origin: (f32, f32), inherited: ResolvedTypography) {
         let scene = self.scene;
         let scale = self.scale;
@@ -53,6 +101,15 @@ impl Painter<'_> {
                 border_color: visual.border.color.premultiplied(),
                 shape: [visual.radius * scale, visual.border.width * scale, 0.0, 0.0],
             });
+        }
+
+        if let Some((image, fit)) = &data.image {
+            self.image(
+                image,
+                *fit,
+                [x, y, layout.size.width, layout.size.height],
+                visual.radius,
+            );
         }
 
         if let Some(text_layout) = data.text.as_ref().and_then(|text| text.layout.as_ref()) {

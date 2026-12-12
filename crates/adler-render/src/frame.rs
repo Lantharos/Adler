@@ -15,6 +15,7 @@ pub(crate) struct Frame {
     pub(crate) rendered: vk::Semaphore,
     pub(crate) quads: HostBuffer,
     pub(crate) glyphs: HostBuffer,
+    pub(crate) images: HostBuffer,
     pub(crate) staging: HostBuffer,
 }
 
@@ -63,6 +64,11 @@ impl Frame {
                 INITIAL_INSTANCE_BYTES,
                 vk::BufferUsageFlags::VERTEX_BUFFER,
             )?,
+            images: HostBuffer::new(
+                gpu,
+                INITIAL_INSTANCE_BYTES,
+                vk::BufferUsageFlags::VERTEX_BUFFER,
+            )?,
             staging: HostBuffer::new(
                 gpu,
                 INITIAL_STAGING_BYTES,
@@ -87,6 +93,7 @@ impl Frame {
     pub(crate) fn destroy(&mut self, gpu: &Gpu) {
         self.quads.destroy(gpu);
         self.glyphs.destroy(gpu);
+        self.images.destroy(gpu);
         self.staging.destroy(gpu);
         unsafe {
             gpu.device.destroy_semaphore(self.rendered, None);

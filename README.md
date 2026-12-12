@@ -9,9 +9,11 @@ Adler is a framework for native desktop shells and apps. Interfaces are laid out
 | `adler-text` | Text shaping and layout, and the glyph atlas |
 | `adler-script` | The V8 runtime that runs interfaces written in TSX |
 | `adler-render` | The Vulkan renderer, which redraws only what changed |
-| `adler-wayland` | Wayland windows, input and buffer sharing |
+| `adler-wayland` | Wayland windows and layer-shell surfaces, the window list, input and buffer sharing |
 
-Interfaces are written in TSX with signals, using `@lantharos/adler` from `packages/adler`. Static `class` names are compiled from Tailwind at build time, and `glass` blurs what is behind a node where the compositor offers it.
+Interfaces are written in TSX with signals, using `@lantharos/adler` from `packages/adler`. Static `class` names and `tw("…")` calls are compiled from Tailwind at build time, and `glass` blurs what is behind a node where the compositor offers it. `<image>` shows PNG, JPEG, WebP and SVG files.
+
+An app can be a window or a layer-shell surface such as a panel or wallpaper. Shells can ask for the list of open windows, which `toplevels()` gives as a signal with each app's name and icon, and act on them with `controlToplevel`.
 
 ## Try it
 
