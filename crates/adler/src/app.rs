@@ -117,9 +117,10 @@ impl App {
         }
         let mut events = Vec::new();
         for id in changes.dismissed {
-            if let Some(root) = self.close_popup(id)? {
-                self.dismissed.insert(root);
-                events.push(Event::Dismissed(root));
+            if let Some(shown) = self.surfaces.get(&id)
+                && self.dismissed.insert(shown.root)
+            {
+                events.push(Event::Dismissed(shown.root));
             }
         }
         if changes.toplevels {
@@ -170,13 +171,12 @@ impl App {
         Ok(())
     }
 
-    pub(crate) fn close_popup(&mut self, id: SurfaceId) -> Result<Option<Node>, Error> {
-        let Some(shown) = self.surfaces.remove(&id) else {
-            return Ok(None);
-        };
-        self.window.close_popup(id);
-        self.renderer.remove_surface(id.0)?;
-        Ok(Some(shown.root))
+    pub(crate) fn close_popup(&mut self, id: SurfaceId) -> Result<(), Error> {
+        if self.surfaces.remove(&id).is_some() {
+            self.window.close_popup(id);
+            self.renderer.remove_surface(id.0)?;
+        }
+        Ok(())
     }
 
     fn input(&mut self, input: InputEvent) -> Option<Event> {

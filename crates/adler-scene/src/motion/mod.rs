@@ -1,5 +1,6 @@
 mod affine;
 mod animated;
+mod fade;
 mod pose;
 mod resize;
 mod spring;
@@ -10,9 +11,12 @@ use std::time::{Duration, Instant};
 
 use taffy::NodeId;
 
+use crate::Color;
+
 pub(crate) use affine::{Affine, bounds};
 use animated::Animated;
 pub(crate) use animated::Phase;
+use fade::Fade;
 pub(crate) use pose::Pose;
 pub(crate) use resize::Resize;
 pub use spring::Spring;
@@ -41,8 +45,15 @@ struct Place {
     slide: Animated,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Tint {
+    Background,
+    Border,
+}
+
 pub(crate) struct Motions {
     nodes: HashMap<NodeId, Animated>,
+    fades: HashMap<(NodeId, Tint), Fade>,
     places: HashMap<String, Place>,
     generation: u64,
     now: Instant,
@@ -52,6 +63,7 @@ impl Default for Motions {
     fn default() -> Self {
         Self {
             nodes: HashMap::new(),
+            fades: HashMap::new(),
             places: HashMap::new(),
             generation: 0,
             now: Instant::now(),
@@ -96,6 +108,17 @@ impl Motions {
         animated.advance(self.now)
     }
 
+    pub(crate) fn fade(&mut self, id: NodeId, tint: Tint, target: Color) -> Color {
+        let now = self.now;
+        let fade = self
+            .fades
+            .entry((id, tint))
+            .or_insert_with(|| Fade::at(target, now));
+        fade.seen = self.generation;
+        fade.aim(target, now);
+        fade.value(now)
+    }
+
     pub(crate) fn place(&mut self, key: &str, position: (f32, f32)) -> Pose {
         let generation = self.generation;
         let now = self.now;
@@ -121,12 +144,14 @@ impl Motions {
         let generation = self.generation;
         self.nodes
             .retain(|_, animated| animated.seen == generation && !animated.resting());
+        self.fades.retain(|_, fade| fade.seen == generation);
         self.places
             .retain(|_, place| place.slide.seen == generation);
     }
 
     pub(crate) fn moving(&self) -> bool {
         self.nodes.values().any(Animated::moving)
+            || self.fades.values().any(|fade| fade.moving(self.now))
             || self.places.values().any(|place| place.slide.moving())
     }
 

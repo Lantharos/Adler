@@ -3,7 +3,7 @@ use taffy::NodeId;
 
 use crate::damage::DamageTracker;
 use crate::interaction::{Group, Pointer};
-use crate::motion::{Affine, Motions, Pose, bounds};
+use crate::motion::{Affine, Motions, Pose, Tint, bounds};
 use crate::typography::ResolvedTypography;
 use crate::{Color, DisplayList, Fit, GlassArea, GlyphQuad, Image, ImageQuad, Quad, Scene, Visual};
 
@@ -192,6 +192,10 @@ impl Painter<'_> {
             if !scene.glass_tint {
                 visual.background = Color::default();
             }
+        }
+        if data.states.variants.styled() {
+            visual.background = self.motions.fade(id, Tint::Background, visual.background);
+            visual.border.color = self.motions.fade(id, Tint::Border, visual.border.color);
         }
         if visual.is_visible() {
             let (rect, [cos, sin]) = drawn.affine.fold(pixels(rect, scale));
