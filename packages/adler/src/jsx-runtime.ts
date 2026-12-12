@@ -9,10 +9,21 @@ export interface AdlerNode {
 
 export type Child = AdlerNode | string | number | boolean | null | undefined | (() => Child) | Child[];
 
+export interface Drag {
+  start?(x: number, y: number, width: number, height: number): void;
+  move?(dx: number, dy: number): void;
+  end?(velocityX: number, velocityY: number): void;
+}
+
 export interface ViewProps {
   class?: string;
   style?: Style | (() => Style);
   onClick?: () => void;
+  onDrag?: Drag;
+  onScroll?: (delta: number) => void;
+  onMenu?: (x: number, y: number) => void;
+  onHover?: (hovered: boolean) => void;
+  onLayout?: (width: number, height: number) => void;
   represents?: number[];
   children?: Child;
 }
@@ -33,6 +44,7 @@ export interface PopupProps {
   align?: "start" | "center" | "end";
   gap?: number;
   fromCenter?: boolean;
+  grab?: boolean;
   onClose?: () => void;
   children?: Child;
 }
@@ -82,21 +94,33 @@ function applyStyle(id: number, style: Style | (() => Style) | undefined) {
 
 function view(props: ViewProps): AdlerNode {
   const id = host.create();
-  const { style, onClick, represents, children } = props;
+  const { style, onClick, onDrag, onScroll, onMenu, onHover, onLayout, represents, children } = props;
   applyStyle(id, style);
   if (onClick) host.on(id, "click", onClick);
+  if (onDrag) listenToDrag(id, onDrag);
+  if (onScroll) host.on(id, "scroll", onScroll);
+  if (onMenu) host.on(id, "menu", onMenu);
+  if (onHover) host.on(id, "hover", (entered) => onHover(entered === 1));
+  if (onLayout) host.on(id, "layout", onLayout);
   represents?.forEach((toplevel) => host.represent(id, toplevel));
   if (isText(children)) host.text(id, String(children));
   else adopt(id, children);
   return { id };
 }
 
+function listenToDrag(id: number, drag: Drag) {
+  host.listen(id, "drag");
+  if (drag.start) host.handle(id, "dragstart", drag.start);
+  if (drag.move) host.handle(id, "dragmove", drag.move);
+  if (drag.end) host.handle(id, "dragend", drag.end);
+}
+
 function popup(props: PopupProps): AdlerNode {
   const id = host.create();
-  const { style, side = "bottom", align = "center", gap = 0, fromCenter = false, onClose, children } = props;
-  host.popup(id, side, align, gap, fromCenter);
+  const { style, side = "bottom", align = "center", gap = 0, fromCenter = false, grab = true, onClose, children } = props;
+  host.popup(id, side, align, gap, fromCenter, grab);
   applyStyle(id, style);
-  if (onClose) host.on(id, "close", onClose);
+  if (onClose) host.handle(id, "close", onClose);
   adopt(id, children);
   return { id };
 }

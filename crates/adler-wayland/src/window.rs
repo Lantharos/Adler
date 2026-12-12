@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use wayland_client::backend::WaylandError;
 use wayland_client::globals::registry_queue_init;
 
-use wayland_client::protocol::{wl_compositor, wl_seat};
+use wayland_client::protocol::{wl_compositor, wl_output, wl_seat};
 use wayland_client::{Connection, EventQueue};
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_manager_v1;
 use wayland_protocols::ext::foreign_toplevel_list::v1::client::ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1;
@@ -49,6 +49,7 @@ pub struct Changes {
     pub input: Vec<InputEvent>,
     pub ready: Vec<usize>,
     pub due: bool,
+    pub screen: bool,
 }
 
 #[derive(Default)]
@@ -138,6 +139,7 @@ impl Window {
         )?;
         main.surface.commit();
 
+        globals.bind::<wl_output::WlOutput, _, _>(&qh, 2..=4, ())?;
         let mut state = State::new(cursor_shapes);
         state.panes.insert(SurfaceId::MAIN, PaneState::new(size));
         state.surface_ids.insert(main.object(), SurfaceId::MAIN);
@@ -197,6 +199,7 @@ impl Window {
         &mut self,
         parent: SurfaceId,
         position: PopupPosition,
+        grab: bool,
     ) -> Result<SurfaceId, Error> {
         let wm_base = self
             .globals
@@ -223,7 +226,9 @@ impl Window {
             None if parent == SurfaceId::MAIN => self.role.hold(&popup),
             None => {}
         }
-        popup.grab(&self.globals.seat, self.state.last_serial);
+        if grab {
+            popup.grab(&self.globals.seat, self.state.last_serial);
+        }
         pane.surface.commit();
         pane.popup = Some(PopupObjects::new(xdg_surface, popup));
         self.state.panes.insert(id, PaneState::new(position.size));
@@ -394,6 +399,10 @@ impl Window {
         if let Some(toplevels) = &self.state.toplevels {
             toplevels.place(id, &self.panes[&SurfaceId::MAIN].surface, rect);
         }
+    }
+
+    pub fn screen_size(&self) -> Option<(u32, u32)> {
+        self.state.output.size()
     }
 
     pub fn glass_material(&self) -> GlassMaterial {

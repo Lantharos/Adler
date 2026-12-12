@@ -18,6 +18,7 @@ use wayland_protocols::wp::cursor_shape::v1::client::{
 use crate::Changes;
 use crate::input::keyboard::Keyboard;
 use crate::input::{CursorShape, InputEvent};
+use crate::output::Output;
 use crate::surface::dmabuf::{DmabufFormats, FeedbackBuilder};
 use crate::surface::glass::GlassMaterial;
 use crate::surface::pane::SurfaceId;
@@ -67,6 +68,7 @@ pub(crate) struct State {
     pub(crate) formats: Option<DmabufFormats>,
     pub(crate) glass_material: GlassMaterial,
     pub(crate) toplevels: Option<Toplevels>,
+    pub(crate) output: Output,
 }
 
 impl State {
@@ -89,6 +91,7 @@ impl State {
             formats: None,
             glass_material: GlassMaterial::default(),
             toplevels: None,
+            output: Output::default(),
         }
     }
 }

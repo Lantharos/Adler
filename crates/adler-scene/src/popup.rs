@@ -26,6 +26,7 @@ pub struct PopupPlacement {
     pub align: Align,
     pub gap: f32,
     pub from_center: bool,
+    pub grab: bool,
 }
 
 #[derive(Clone, Copy, Debug)]

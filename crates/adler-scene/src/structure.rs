@@ -90,6 +90,15 @@ impl Scene {
             self.tree.remove(id).expect("node belongs to this scene");
         }
         self.text_nodes.retain(|id| !doomed.contains(id));
+        self.layout_listeners.retain(|id| !doomed.contains(id));
+        self.reported.retain(|id, _| !doomed.contains(id));
+        if self
+            .drag
+            .as_ref()
+            .is_some_and(|drag| doomed.contains(&drag.node))
+        {
+            self.drag = None;
+        }
         let gone = |slot: Option<NodeId>| slot.filter(|id| !doomed.contains(id));
         self.hovered = gone(self.hovered);
         self.pressed = gone(self.pressed);

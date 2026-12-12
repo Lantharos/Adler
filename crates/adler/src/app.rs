@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use adler_render::{NewTarget, Presentation, Renderer};
-use adler_scene::{Node, Scene};
+use adler_scene::{Node, PointerEvent, Scene};
 use adler_text::{GlyphAtlas, TextSystem};
 use adler_wayland::{
     Dmabuf, Frame, GlassArea, GlassMaterial, InputEvent, Key, PointerButton, PopupPosition, Role,
@@ -14,12 +14,12 @@ use crate::decorations::BarPointer;
 const ATLAS_SIZE: u32 = 2048;
 
 pub enum Event {
-    Click(Node),
+    Pointer(PointerEvent),
     Dismissed(Node),
-    Menu(Node, (f32, f32)),
     Key(Key),
     KeyReleased(Key),
     Toplevels,
+    Screen,
     Scroll(f32),
     Ready(usize),
     Due,
@@ -154,12 +154,15 @@ impl App {
         if changes.toplevels {
             events.push(Event::Toplevels);
         }
+        if changes.screen {
+            events.push(Event::Screen);
+        }
         events.extend(changes.ready.into_iter().map(Event::Ready));
         if changes.due {
             events.push(Event::Due);
         }
         for input in changes.input {
-            events.extend(self.input(input));
+            self.input(input, &mut events);
         }
         Ok(Some(events))
     }
@@ -208,12 +211,15 @@ impl App {
         Ok(())
     }
 
-    fn input(&mut self, input: InputEvent) -> Option<Event> {
-        match input {
+    fn input(&mut self, input: InputEvent, events: &mut Vec<Event>) {
+        let pointer = match input {
             InputEvent::PointerMoved { surface, x, y } => {
-                let root = self.surfaces.get(&surface)?.root;
-                self.scene.pointer_moved(root, x, y);
+                let Some(shown) = self.surfaces.get(&surface) else {
+                    return;
+                };
+                let root = shown.root;
                 self.bar_pointer_moved(surface, x, y);
+                self.scene.pointer_moved(root, x, y)
             }
             InputEvent::PointerLeft => self.scene.pointer_left(),
             InputEvent::PointerButton {
@@ -221,18 +227,28 @@ impl App {
                 pressed,
             } => {
                 self.bar_button(pressed);
-                return self.scene.pointer_button(pressed).map(Event::Click);
+                self.scene.pointer_button(pressed)
             }
             InputEvent::PointerButton {
                 button: PointerButton::Secondary,
                 pressed: true,
-            } => return self.bar_menu(),
-            InputEvent::KeyPressed(key) => return Some(Event::Key(key)),
-            InputEvent::KeyReleased(key) => return Some(Event::KeyReleased(key)),
-            InputEvent::Scroll { dy, .. } => return Some(Event::Scroll(dy)),
-            InputEvent::PointerButton { .. } => {}
-        }
-        None
+            } => self
+                .bar_menu()
+                .or_else(|| self.scene.pointer_menu())
+                .into_iter()
+                .collect(),
+            InputEvent::KeyPressed(key) => return events.push(Event::Key(key)),
+            InputEvent::KeyReleased(key) => return events.push(Event::KeyReleased(key)),
+            InputEvent::Scroll { dy, .. } => {
+                return events.push(
+                    self.scene
+                        .pointer_scroll(dy)
+                        .map_or(Event::Scroll(dy), Event::Pointer),
+                );
+            }
+            InputEvent::PointerButton { .. } => return,
+        };
+        events.extend(pointer.into_iter().map(Event::Pointer));
     }
 
     fn draw(&mut self, id: SurfaceId) -> Result<bool, Error> {

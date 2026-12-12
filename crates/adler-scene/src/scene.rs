@@ -10,6 +10,7 @@ use crate::element::States;
 use crate::interaction::Group;
 use crate::motion::{Affine, Motions, Resize};
 use crate::paint::{Painter, Placement};
+use crate::pointer::Drag;
 use crate::popup::Anchored;
 use crate::typography::ResolvedTypography;
 use crate::{DisplayList, Motion, Picture, Typography, Visual};
@@ -61,6 +62,10 @@ pub struct Scene {
     pub(crate) text_nodes: Vec<NodeId>,
     pub(crate) hovered: Option<NodeId>,
     pub(crate) pressed: Option<NodeId>,
+    pub(crate) pointer_at: Option<[f32; 2]>,
+    pub(crate) drag: Option<Drag>,
+    pub(crate) layout_listeners: Vec<NodeId>,
+    pub(crate) reported: HashMap<NodeId, [f32; 2]>,
     pub(crate) glass_tint: bool,
 }
 
@@ -87,6 +92,10 @@ impl Scene {
             text_nodes: Vec::new(),
             hovered: None,
             pressed: None,
+            pointer_at: None,
+            drag: None,
+            layout_listeners: Vec::new(),
+            reported: HashMap::new(),
             glass_tint: true,
         }
     }
@@ -243,6 +252,20 @@ impl Scene {
         let surface = self.surface_mut(root);
         surface.needs_layout = false;
         surface.changed = true;
+    }
+
+    pub fn take_layouts(&mut self) -> Vec<(Node, [f32; 2])> {
+        let mut changed = Vec::new();
+        for &id in &self.layout_listeners {
+            let Ok(layout) = self.tree.layout(id) else {
+                continue;
+            };
+            let size = [layout.size.width, layout.size.height];
+            if self.reported.insert(id, size) != Some(size) {
+                changed.push((Node(id), size));
+            }
+        }
+        changed
     }
 
     pub fn paint(&mut self, root: Node, scale: f32, atlas: &mut GlyphAtlas) -> DisplayList {

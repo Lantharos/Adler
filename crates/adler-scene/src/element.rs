@@ -86,15 +86,48 @@ impl Variants {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Listen {
+    Click,
+    Drag,
+    Scroll,
+    Menu,
+    Hover,
+    Layout,
+}
+
+impl Listen {
+    const fn bit(self) -> u8 {
+        1 << self as u8
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Listens(u8);
+
+impl Listens {
+    pub(crate) fn add(&mut self, listen: Listen) {
+        self.0 |= listen.bit();
+    }
+
+    pub(crate) fn has(self, listen: Listen) -> bool {
+        self.0 & listen.bit() != 0
+    }
+
+    fn pointer(self) -> bool {
+        self.0 & !Listen::Layout.bit() != 0
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct States {
     pub(crate) variants: Variants,
-    pub(crate) listening: bool,
+    pub(crate) listens: Listens,
 }
 
 impl States {
     pub(crate) fn hit_testable(&self) -> bool {
-        self.listening || self.variants.hover.is_some() || self.variants.pressed.is_some()
+        self.listens.pointer() || self.variants.hover.is_some() || self.variants.pressed.is_some()
     }
 }
 
@@ -148,8 +181,8 @@ impl Element {
         self
     }
 
-    pub fn listening(mut self) -> Self {
-        self.states.listening = true;
+    pub fn listening(mut self, listen: Listen) -> Self {
+        self.states.listens.add(listen);
         self
     }
 

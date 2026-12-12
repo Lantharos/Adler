@@ -92,7 +92,11 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
     absolute: { position: "absolute" },
     relative: { position: "relative" },
     "ease-release": { settle: "release" },
+    "ease-thrown": { settle: "thrown" },
+    "ease-arrive": { settle: "arrive" },
+    "ease-follow": { settle: "follow" },
     truncate: { truncate: true },
+    "overflow-hidden": { clip: true },
   };
   if (utility in fixed) {
     Object.assign(style, fixed[utility]);

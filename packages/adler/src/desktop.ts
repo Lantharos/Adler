@@ -1,10 +1,12 @@
-import type { AppInfo, Toplevel, ToplevelAction } from "./host.ts";
+import type { AppInfo, Screen, Toplevel, ToplevelAction } from "./host.ts";
 import { createSignal, type Accessor, type Setter } from "./signals.ts";
 
 const [list, setList] = createSignal<Toplevel[]>([]);
+const [screenSize, setScreenSize] = createSignal<Screen>({ width: 0, height: 0 });
 const feeds = new Map<string, [Accessor<unknown>, Setter<unknown>]>();
 
 adler.toplevels = setList;
+adler.screen = (width, height) => setScreenSize({ width, height });
 adler.emit = (topic, value) => channel(topic)[1](value);
 
 function channel(topic: string): [Accessor<unknown>, Setter<unknown>] {
@@ -14,6 +16,7 @@ function channel(topic: string): [Accessor<unknown>, Setter<unknown>] {
 }
 
 export const toplevels = list;
+export const screen = screenSize;
 
 export function feed<T>(topic: string): Accessor<T | undefined> {
   return channel(topic)[0] as Accessor<T | undefined>;

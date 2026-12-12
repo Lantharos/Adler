@@ -6,7 +6,7 @@ use crate::interaction::{Group, Pointer};
 use crate::motion::{Affine, Motions, Pose, Tint, bounds};
 use crate::typography::ResolvedTypography;
 use crate::{
-    Color, DisplayList, Fit, GlassArea, GlyphQuad, ImageQuad, Picture, Quad, Scene, Visual,
+    Color, DisplayList, Fit, GlassArea, GlyphQuad, ImageQuad, Picture, Quad, Region, Scene, Visual,
 };
 
 const DEEPEST_PRESS: f32 = 0.96;
@@ -262,6 +262,11 @@ impl Painter<'_> {
             group,
             typography,
         };
+        let outer = self.list.clip;
+        if clips(scene, id) {
+            let (folded, turn) = drawn.affine.fold(pixels(rect, scale));
+            self.list.clip = outer.intersect(Region::covering(bounds(folded, turn)));
+        }
         for &child in scene
             .tree
             .children(id)
@@ -270,7 +275,15 @@ impl Painter<'_> {
         {
             self.node(child, inner);
         }
+        self.list.clip = outer;
     }
+}
+
+fn clips(scene: &Scene, id: NodeId) -> bool {
+    scene
+        .tree
+        .style(id)
+        .is_ok_and(|style| style.overflow.y != taffy::Overflow::Visible)
 }
 
 fn pose_of(visual: &Visual, squeeze: f32) -> Pose {

@@ -55,16 +55,7 @@ impl Draw<'_> {
             self.barrier(fresh, attachment(vk::QUEUE_FAMILY_IGNORED));
         }
 
-        let area = vk::Rect2D {
-            offset: vk::Offset2D {
-                x: region.x0,
-                y: region.y0,
-            },
-            extent: vk::Extent2D {
-                width: region.width(),
-                height: region.height(),
-            },
-        };
+        let area = scissor(region);
         let attachments = [vk::RenderingAttachmentInfo::default()
             .image_view(self.target.view)
             .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
@@ -95,7 +86,6 @@ impl Draw<'_> {
                     max_depth: 1.0,
                 }],
             );
-            device.cmd_set_scissor(cmd, 0, &[area]);
             device.cmd_push_constants(
                 cmd,
                 self.pipelines.layout,
@@ -105,6 +95,11 @@ impl Draw<'_> {
             );
             let mut atlas_bound = false;
             for batch in &list.batches {
+                let visible = region.intersect(batch.clip);
+                if visible.is_empty() {
+                    continue;
+                }
+                device.cmd_set_scissor(cmd, 0, &[scissor(visible)]);
                 let (pipeline, buffer) = match batch.kind {
                     BatchKind::Quads => (self.pipelines.quad, self.frame.quads.buffer),
                     BatchKind::Glyphs => {
@@ -172,5 +167,18 @@ impl Draw<'_> {
                 &vk::DependencyInfo::default().image_memory_barriers(&barrier),
             )
         };
+    }
+}
+
+fn scissor(region: Region) -> vk::Rect2D {
+    vk::Rect2D {
+        offset: vk::Offset2D {
+            x: region.x0,
+            y: region.y0,
+        },
+        extent: vk::Extent2D {
+            width: region.width(),
+            height: region.height(),
+        },
     }
 }

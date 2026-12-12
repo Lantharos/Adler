@@ -44,9 +44,10 @@ export interface Style extends Surface {
   fontWeight?: number;
   textAlign?: "start" | "center" | "end";
   truncate?: boolean;
+  clip?: boolean;
   origin?: [number, number];
   delay?: number;
-  settle?: "snappy" | "release";
+  settle?: "snappy" | "release" | "thrown" | "arrive" | "follow";
   layoutId?: string;
   group?: boolean;
   hover?: Surface;

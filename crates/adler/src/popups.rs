@@ -71,7 +71,9 @@ impl App {
             }
             None => {
                 let wanted = position(rect, self.scene.frame_size(popup.root), popup.placement);
-                let id = self.window.open_popup(parent, wanted)?;
+                let id = self
+                    .window
+                    .open_popup(parent, wanted, popup.placement.grab)?;
                 self.renderer
                     .add_surface(id.0, self.window.physical_size(id));
                 self.surfaces.insert(id, Shown::popup(popup.root, wanted));

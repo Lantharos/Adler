@@ -1,0 +1,166 @@
+use std::collections::VecDeque;
+use std::time::{Duration, Instant};
+
+use taffy::NodeId;
+
+use crate::motion::Affine;
+use crate::{Listen, Node, Scene};
+
+const DRAG_THRESHOLD: f32 = 10.0;
+const VELOCITY_WINDOW: Duration = Duration::from_millis(150);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PointerEvent {
+    Click(Node),
+    Hover(Node, bool),
+    DragStart(Node, [f32; 4]),
+    DragMove(Node, [f32; 2]),
+    DragEnd(Node, [f32; 2]),
+    Scroll(Node, f32),
+    Menu(Node, [f32; 2]),
+}
+
+pub(crate) struct Drag {
+    pub(crate) node: NodeId,
+    start: [f32; 2],
+    samples: VecDeque<(Instant, [f32; 2])>,
+    moved: bool,
+}
+
+impl Drag {
+    fn follow(&mut self, at: [f32; 2]) -> [f32; 2] {
+        let now = Instant::now();
+        self.samples.push_back((now, at));
+        while self
+            .samples
+            .front()
+            .is_some_and(|&(time, _)| now.duration_since(time) > VELOCITY_WINDOW)
+        {
+            self.samples.pop_front();
+        }
+        let offset = [at[0] - self.start[0], at[1] - self.start[1]];
+        self.moved |= offset[0].hypot(offset[1]) >= DRAG_THRESHOLD;
+        offset
+    }
+
+    fn velocity(&self) -> [f32; 2] {
+        let (Some(&(first, from)), Some(&(last, to))) = (self.samples.front(), self.samples.back())
+        else {
+            return [0.0; 2];
+        };
+        let seconds = last.duration_since(first).as_secs_f32();
+        if seconds <= 0.0 || Instant::now().duration_since(last) > VELOCITY_WINDOW {
+            return [0.0; 2];
+        }
+        [(to[0] - from[0]) / seconds, (to[1] - from[1]) / seconds]
+    }
+}
+
+impl Scene {
+    pub fn pointer_moved(&mut self, root: Node, x: f32, y: f32) -> Vec<PointerEvent> {
+        self.pointer_at = Some([x, y]);
+        let motions = &self.roots[&root.0].motions;
+        let target = self.hit(motions, root.0, Affine::IDENTITY, (0.0, 0.0), (x, y));
+        let mut events = self.set_hovered(target);
+        if let Some(drag) = &mut self.drag {
+            events.push(PointerEvent::DragMove(Node(drag.node), drag.follow([x, y])));
+        }
+        events
+    }
+
+    pub fn pointer_left(&mut self) -> Vec<PointerEvent> {
+        self.pointer_at = None;
+        self.set_hovered(None)
+    }
+
+    pub fn pointer_button(&mut self, pressed: bool) -> Vec<PointerEvent> {
+        if pressed {
+            self.pressed = self.hovered;
+            self.restyle(self.pressed);
+            return self.start_drag().into_iter().collect();
+        }
+        let released = self.pressed.take();
+        self.restyle(released);
+        let drag = self.drag.take();
+        let clicked = released
+            .filter(|&id| Some(id) == self.hovered && !drag.as_ref().is_some_and(|drag| drag.moved))
+            .map(|id| PointerEvent::Click(Node(id)));
+        drag.map(|drag| PointerEvent::DragEnd(Node(drag.node), drag.velocity()))
+            .into_iter()
+            .chain(clicked)
+            .collect()
+    }
+
+    pub fn pointer_scroll(&self, delta: f32) -> Option<PointerEvent> {
+        let id = self.listener(Listen::Scroll)?;
+        Some(PointerEvent::Scroll(Node(id), delta))
+    }
+
+    pub fn pointer_menu(&self) -> Option<PointerEvent> {
+        let id = self.listener(Listen::Menu)?;
+        Some(PointerEvent::Menu(Node(id), self.local(id)?))
+    }
+
+    pub fn pointer_on_listener(&self) -> bool {
+        self.lineage(self.hovered).into_iter().any(|id| {
+            self.tree
+                .get_node_context(id)
+                .is_some_and(|data| data.states.hit_testable())
+        })
+    }
+
+    fn listener(&self, listen: Listen) -> Option<NodeId> {
+        self.lineage(self.hovered).into_iter().find(|&id| {
+            self.tree
+                .get_node_context(id)
+                .is_some_and(|data| data.states.listens.has(listen))
+        })
+    }
+
+    fn local(&self, id: NodeId) -> Option<[f32; 2]> {
+        let [x, y] = self.pointer_at?;
+        let [left, top, _, _] = self.rect(Node(id))?;
+        Some([x - left, y - top])
+    }
+
+    fn start_drag(&mut self) -> Option<PointerEvent> {
+        let id = self.listener(Listen::Drag)?;
+        let start = self.pointer_at?;
+        let [left, top, width, height] = self.rect(Node(id))?;
+        self.drag = Some(Drag {
+            node: id,
+            start,
+            samples: VecDeque::from([(Instant::now(), start)]),
+            moved: false,
+        });
+        Some(PointerEvent::DragStart(
+            Node(id),
+            [start[0] - left, start[1] - top, width, height],
+        ))
+    }
+
+    fn set_hovered(&mut self, target: Option<NodeId>) -> Vec<PointerEvent> {
+        if self.hovered == target {
+            return Vec::new();
+        }
+        let before = self.lineage(self.hovered);
+        let after = self.lineage(target);
+        let previous = std::mem::replace(&mut self.hovered, target);
+        self.restyle(previous);
+        self.restyle(target);
+        let hovering = |id: &NodeId| {
+            self.tree
+                .get_node_context(*id)
+                .is_some_and(|data| data.states.listens.has(Listen::Hover))
+        };
+        let left = before
+            .iter()
+            .filter(|id| !after.contains(id) && hovering(id))
+            .map(|&id| PointerEvent::Hover(Node(id), false));
+        let entered = after
+            .iter()
+            .filter(|id| !before.contains(id) && hovering(id))
+            .map(|&id| PointerEvent::Hover(Node(id), true));
+        left.chain(entered).collect()
+    }
+}

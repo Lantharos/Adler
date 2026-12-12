@@ -1,4 +1,4 @@
-use adler_scene::{Align, Color, Fit, PopupPlacement, Side};
+use adler_scene::{Align, Color, Fit, Listen, PopupPlacement, Side};
 
 use crate::props::{Props, parse_color};
 
@@ -10,7 +10,7 @@ pub(crate) enum Op {
     Insert(u32, u32, u32),
     Remove(u32),
     Mount(u32),
-    Listen(u32),
+    Listen(u32, Listen),
     Image(u32, String, Fit, Option<Color>),
     Represent(u32, u32),
     Popup(u32, PopupPlacement),
@@ -44,7 +44,17 @@ pub(crate) fn decode<'s>(
             }
             5 => Op::Remove(first),
             6 => Op::Mount(first),
-            7 => Op::Listen(first),
+            7 => Op::Listen(
+                first,
+                match next().to_rust_string_lossy(scope).as_str() {
+                    "drag" => Listen::Drag,
+                    "scroll" => Listen::Scroll,
+                    "menu" => Listen::Menu,
+                    "hover" => Listen::Hover,
+                    "layout" => Listen::Layout,
+                    _ => Listen::Click,
+                },
+            ),
             8 => {
                 let source = next().to_rust_string_lossy(scope);
                 let fit = match next().to_rust_string_lossy(scope).as_str() {
@@ -69,6 +79,7 @@ pub(crate) fn decode<'s>(
                 };
                 let gap = next().number_value(scope).unwrap_or_default() as f32;
                 let from_center = next().boolean_value(scope);
+                let grab = next().boolean_value(scope);
                 Op::Popup(
                     first,
                     PopupPlacement {
@@ -76,6 +87,7 @@ pub(crate) fn decode<'s>(
                         align,
                         gap,
                         from_center,
+                        grab,
                     },
                 )
             }

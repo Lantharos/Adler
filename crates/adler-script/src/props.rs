@@ -1,5 +1,5 @@
 use adler_scene::taffy::prelude::*;
-use adler_scene::taffy::{Dimension, LengthPercentage, LengthPercentageAuto};
+use adler_scene::taffy::{Dimension, LengthPercentage, LengthPercentageAuto, Overflow, Point};
 use std::time::Duration;
 
 use adler_scene::{
@@ -57,6 +57,12 @@ impl Props {
                 .map_or(JustifyContent::default(), |value| justify(&value)),
             ..Default::default()
         };
+        if read.boolean("clip") {
+            layout.overflow = Point {
+                x: Overflow::Hidden,
+                y: Overflow::Hidden,
+            };
+        }
         let gap = read.number("gap").unwrap_or(0.0);
         layout.gap = Size {
             width: length(gap),
@@ -132,6 +138,9 @@ impl Props {
             delay: Duration::from_secs_f32(read.number("delay").unwrap_or(0.0).max(0.0) / 1000.0),
             settle: match read.string("settle").as_deref() {
                 Some("release") => Spring::RELEASE,
+                Some("thrown") => Spring::THROWN,
+                Some("arrive") => Spring::ARRIVE,
+                Some("follow") => Spring::FOLLOW,
                 _ => Spring::SNAPPY,
             },
             layout_id: read.string("layoutId"),

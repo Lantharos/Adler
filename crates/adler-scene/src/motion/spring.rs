@@ -23,8 +23,23 @@ impl Spring {
         duration: 0.15,
         bounce: 0.0,
     };
+    pub const THROWN: Self = Self {
+        duration: 0.4,
+        bounce: 0.12,
+    };
+    pub const ARRIVE: Self = Self {
+        duration: 0.32,
+        bounce: 0.35,
+    };
+    pub const FOLLOW: Self = Self {
+        duration: 0.0,
+        bounce: 0.0,
+    };
 
     pub(crate) fn state(self, offset: f32, velocity: f32, seconds: f32) -> (f32, f32) {
+        if self.duration <= 0.0 {
+            return (0.0, 0.0);
+        }
         let omega = TAU / self.duration;
         let zeta = if self.bounce >= 0.0 {
             1.0 - self.bounce

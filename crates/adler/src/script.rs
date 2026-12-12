@@ -8,6 +8,8 @@ use adler_wayland::Wake;
 use crate::feed::{Feed, Update};
 use crate::{App, AppOptions, Error, Event};
 
+const LAYOUT_ROUNDS: usize = 3;
+
 pub fn run_script(
     options: AppOptions,
     source: &str,
@@ -48,9 +50,13 @@ pub fn run_script(
                     let listed = app.window().toplevels();
                     script.toplevels(&toplevels(&listed))?;
                 }
-                Event::Click(node) => script.click(node)?,
-                Event::Dismissed(node) => script.dismissed(node)?,
-                Event::Menu(node, at) => script.menu(node, at)?,
+                Event::Screen => {
+                    if let Some(size) = app.window().screen_size() {
+                        script.screen(size)?;
+                    }
+                }
+                Event::Pointer(pointer) => script.pointer(pointer)?,
+                Event::Dismissed(node) => script.dispatch(node, "close", &[])?,
                 Event::Key(key) => script.key(script_key(&key, true))?,
                 Event::KeyReleased(key) => script.key(script_key(&key, false))?,
                 Event::Scroll(delta) => script.scroll(delta)?,
@@ -80,8 +86,24 @@ pub fn run_script(
         }
         script.apply(app.scene());
         app.present()?;
+        report_layouts(&mut app, &mut script)?;
         place(&mut app, &script, &mut placed);
     }
+}
+
+fn report_layouts(app: &mut App, script: &mut Script) -> Result<(), Error> {
+    for _ in 0..LAYOUT_ROUNDS {
+        let layouts = app.scene().take_layouts();
+        if layouts.is_empty() {
+            break;
+        }
+        for (node, size) in layouts {
+            script.layout(node, size)?;
+        }
+        script.apply(app.scene());
+        app.present()?;
+    }
+    Ok(())
 }
 
 fn script_key(key: &adler_wayland::Key, pressed: bool) -> ScriptKey<'_> {

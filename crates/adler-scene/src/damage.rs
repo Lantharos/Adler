@@ -60,6 +60,7 @@ impl DamageTracker {
                 id.hash(&mut hasher);
             }
         }
+        list.clip.hash(&mut hasher);
         let signature = hasher.finish();
         let bounds = quads
             .iter()
@@ -75,7 +76,8 @@ impl DamageTracker {
                     .map(|image| bounds(image.rect, [image.shape[2], image.shape[3]])),
             )
             .map(Region::covering)
-            .fold(Region::default(), Region::union);
+            .fold(Region::default(), Region::union)
+            .within(list.clip);
 
         let generation = self.generation;
         match self.painted.get_mut(&id) {

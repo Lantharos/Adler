@@ -6,8 +6,8 @@ mod popups;
 mod script;
 
 pub use adler_scene::{
-    Align, Border, Color, Element, Fit, Image, Motion, Node, Picture, PopupPlacement, Scene, Side,
-    Spring, Transform, Variants, Visual, taffy,
+    Align, Border, Color, Element, Fit, Image, Listen, Motion, Node, Picture, PointerEvent,
+    PopupPlacement, Scene, Side, Spring, Transform, Variants, Visual, taffy,
 };
 pub use adler_script::find_icon;
 pub use adler_text::{TextAlign, TextStyle};

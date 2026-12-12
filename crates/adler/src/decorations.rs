@@ -1,10 +1,10 @@
 use std::time::{Duration, Instant};
 
-use adler_scene::Node;
+use adler_scene::{Node, PointerEvent};
 use adler_wayland::SurfaceId;
 
 use crate::Error;
-use crate::app::{App, Event, Kind, Shown};
+use crate::app::{App, Kind, Shown};
 
 const DRAG_THRESHOLD: f32 = 8.0;
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
@@ -64,10 +64,10 @@ impl App {
         }
     }
 
-    pub(crate) fn bar_menu(&mut self) -> Option<Event> {
+    pub(crate) fn bar_menu(&mut self) -> Option<PointerEvent> {
         let (surface, x, y) = self.bar.position?;
         self.decorates(surface)
-            .then(|| Event::Menu(self.surfaces[&surface].root, (x, y)))
+            .then(|| PointerEvent::Menu(self.surfaces[&surface].root, [x, y]))
     }
 
     pub(crate) fn bar_button(&mut self, pressed: bool) {

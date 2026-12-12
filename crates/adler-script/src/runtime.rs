@@ -27,7 +27,7 @@ pub struct Script {
     isolate: v8::OwnedIsolate,
     context: v8::Global<v8::Context>,
     nodes: HashMap<u32, Node>,
-    ids: HashMap<Node, u32>,
+    pub(crate) ids: HashMap<Node, u32>,
     images: Images,
     represented: HashMap<u32, Node>,
     popups: HashMap<u32, PopupPlacement>,
@@ -67,44 +67,6 @@ impl Script {
         };
         script.evaluate(source)?;
         Ok(script)
-    }
-
-    pub fn click(&mut self, node: Node) -> Result<(), Error> {
-        let Some(&id) = self.ids.get(&node) else {
-            return Ok(());
-        };
-        self.call("dispatch", |scope| {
-            vec![
-                v8::Integer::new_from_unsigned(scope, id).into(),
-                v8::String::new(scope, "click").expect("short").into(),
-            ]
-        })
-    }
-
-    pub fn menu(&mut self, node: Node, (x, y): (f32, f32)) -> Result<(), Error> {
-        let Some(&id) = self.ids.get(&node) else {
-            return Ok(());
-        };
-        self.call("dispatch", |scope| {
-            vec![
-                v8::Integer::new_from_unsigned(scope, id).into(),
-                v8::String::new(scope, "menu").expect("short").into(),
-                v8::Number::new(scope, f64::from(x)).into(),
-                v8::Number::new(scope, f64::from(y)).into(),
-            ]
-        })
-    }
-
-    pub fn dismissed(&mut self, node: Node) -> Result<(), Error> {
-        let Some(&id) = self.ids.get(&node) else {
-            return Ok(());
-        };
-        self.call("dispatch", |scope| {
-            vec![
-                v8::Integer::new_from_unsigned(scope, id).into(),
-                v8::String::new(scope, "close").expect("short").into(),
-            ]
-        })
     }
 
     pub fn key(&mut self, key: ScriptKey) -> Result<(), Error> {
@@ -312,7 +274,7 @@ impl Script {
                     }
                 }
                 Op::Mount(id) => scene.append(scene.root(), self.nodes[&id]),
-                Op::Listen(id) => scene.set_listening(self.nodes[&id], true),
+                Op::Listen(id, listen) => scene.listen(self.nodes[&id], listen),
                 Op::Image(id, source, fit, tint) => {
                     self.images
                         .apply(scene, self.nodes[&id], &source, fit, tint)
@@ -338,7 +300,7 @@ impl Script {
         Ok(())
     }
 
-    fn call(
+    pub(crate) fn call(
         &mut self,
         name: &str,
         arguments: impl for<'s> FnOnce(&mut v8::PinScope<'s, '_>) -> Vec<v8::Local<'s, v8::Value>>,

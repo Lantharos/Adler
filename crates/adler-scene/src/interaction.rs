@@ -1,7 +1,7 @@
 use taffy::NodeId;
 
 use crate::motion::{Affine, Motions, Phase};
-use crate::{Motion, Node, Scene, Variants, Visual};
+use crate::{Listen, Motion, Node, Scene, Variants, Visual};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Group {
@@ -35,35 +35,6 @@ impl Group {
 }
 
 impl Scene {
-    pub fn pointer_moved(&mut self, root: Node, x: f32, y: f32) {
-        let motions = &self.roots[&root.0].motions;
-        let target = self.hit(motions, root.0, Affine::IDENTITY, (0.0, 0.0), (x, y));
-        self.set_hovered(target);
-    }
-
-    pub fn pointer_left(&mut self) {
-        self.set_hovered(None);
-    }
-
-    pub fn pointer_button(&mut self, pressed: bool) -> Option<Node> {
-        if pressed {
-            self.pressed = self.hovered;
-            self.restyle(self.pressed);
-            return None;
-        }
-        let released = self.pressed.take();
-        self.restyle(released);
-        released.filter(|&id| Some(id) == self.hovered).map(Node)
-    }
-
-    pub fn pointer_on_listener(&self) -> bool {
-        self.lineage(self.hovered).into_iter().any(|id| {
-            self.tree
-                .get_node_context(id)
-                .is_some_and(|data| data.states.listening)
-        })
-    }
-
     pub fn set_states(&mut self, node: Node, variants: Variants) {
         let data = self.data_mut(node);
         if data.states.variants != variants {
@@ -80,8 +51,11 @@ impl Scene {
         }
     }
 
-    pub fn set_listening(&mut self, node: Node, listening: bool) {
-        self.data_mut(node).states.listening = listening;
+    pub fn listen(&mut self, node: Node, listen: Listen) {
+        self.data_mut(node).states.listens.add(listen);
+        if listen == Listen::Layout {
+            self.layout_listeners.push(node.0);
+        }
     }
 
     pub(crate) fn pointer(&self) -> Pointer {
@@ -124,19 +98,11 @@ impl Scene {
         (own.or(grouped).unwrap_or(data.visual), phase)
     }
 
-    fn lineage(&self, id: Option<NodeId>) -> Vec<NodeId> {
+    pub(crate) fn lineage(&self, id: Option<NodeId>) -> Vec<NodeId> {
         std::iter::successors(id, |&id| self.tree.parent(id)).collect()
     }
 
-    fn set_hovered(&mut self, target: Option<NodeId>) {
-        if self.hovered != target {
-            let previous = std::mem::replace(&mut self.hovered, target);
-            self.restyle(previous);
-            self.restyle(target);
-        }
-    }
-
-    fn restyle(&mut self, id: Option<NodeId>) {
+    pub(crate) fn restyle(&mut self, id: Option<NodeId>) {
         let lineage = self.lineage(id);
         let styled = lineage.iter().any(|&id| {
             self.tree
@@ -177,7 +143,7 @@ impl Scene {
         Affine::around((x + width * origin_x, y + height * origin_y), pose)
     }
 
-    fn hit(
+    pub(crate) fn hit(
         &self,
         motions: &Motions,
         id: NodeId,

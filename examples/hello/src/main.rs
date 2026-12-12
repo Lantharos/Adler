@@ -1,6 +1,7 @@
 use adler::taffy::prelude::*;
 use adler::{
-    App, AppOptions, Border, Color, Element, Event, Role, Scene, TextStyle, Variants, Visual, syms,
+    App, AppOptions, Border, Color, Element, Event, PointerEvent, Role, Scene, TextStyle, Variants,
+    Visual, syms,
 };
 
 fn main() -> Result<(), adler::Error> {
@@ -161,7 +162,7 @@ fn main() -> Result<(), adler::Error> {
         scene,
     )?
     .run(move |scene, _, event| match event {
-        Event::Click(clicked) => {
+        Event::Pointer(PointerEvent::Click(clicked)) => {
             for &button in &buttons {
                 if button == clicked {
                     scene.set_visual(button, selected);
@@ -195,8 +196,9 @@ fn main() -> Result<(), adler::Error> {
             scene.set_text(card, &typed);
         }
         Event::Toplevels
+        | Event::Screen
         | Event::Dismissed(_)
-        | Event::Menu(..)
+        | Event::Pointer(_)
         | Event::KeyReleased(_)
         | Event::Scroll(_)
         | Event::Ready(_)

@@ -25,6 +25,11 @@ export interface Key {
   pressed: boolean;
 }
 
+export interface Screen {
+  width: number;
+  height: number;
+}
+
 export interface AppInfo {
   id: string;
   name: string;
@@ -68,6 +73,7 @@ declare global {
     key(key: Key): void;
     scroll(delta: number): void;
     toplevels(toplevels: Toplevel[]): void;
+    screen(width: number, height: number): void;
     emit(topic: string, value: unknown): void;
     fire(timers: number[]): void;
   };
@@ -77,7 +83,10 @@ let ops: unknown[] = [];
 let scheduled = false;
 let nextId = 1;
 type Handler = (...args: number[]) => void;
+export type Listener = "click" | "drag" | "scroll" | "menu" | "hover" | "layout";
+
 const handlers = new Map<number, Map<string, Handler>>();
+const listening = new Map<number, Set<Listener>>();
 const children = new Map<number, number[]>();
 const parents = new Map<number, number>();
 const keyListeners = new Set<(key: Key) => void>();
@@ -109,6 +118,7 @@ function forget(id: number) {
   children.delete(id);
   parents.delete(id);
   handlers.delete(id);
+  listening.delete(id);
 }
 
 function flush() {
@@ -153,8 +163,8 @@ export const host = {
   image(id: number, source: string, fit: "cover" | "contain", tint: string) {
     push(Op.Image, id, source, fit, tint);
   },
-  popup(id: number, side: string, align: string, gap: number, fromCenter: boolean) {
-    push(Op.Popup, id, side, align, gap, fromCenter);
+  popup(id: number, side: string, align: string, gap: number, fromCenter: boolean, grab: boolean) {
+    push(Op.Popup, id, side, align, gap, fromCenter, grab);
   },
   decoration(id: number, toplevel: number) {
     push(Op.Decoration, id, toplevel);
@@ -162,9 +172,16 @@ export const host = {
   mount(id: number) {
     push(Op.Mount, id);
   },
-  on(id: number, event: string, handler: Handler) {
-    if (!handlers.has(id)) push(Op.Listen, id);
+  on(id: number, event: Listener, handler: Handler) {
+    host.listen(id, event);
     host.handle(id, event, handler);
+  },
+  listen(id: number, kind: Listener) {
+    let kinds = listening.get(id);
+    if (!kinds) listening.set(id, (kinds = new Set()));
+    if (kinds.has(kind)) return;
+    kinds.add(kind);
+    push(Op.Listen, id, kind);
   },
   handle(id: number, event: string, handler: Handler) {
     let events = handlers.get(id);

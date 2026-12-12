@@ -1,4 +1,4 @@
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Region {
     pub x0: i32,
     pub y0: i32,
@@ -7,7 +7,9 @@ pub struct Region {
 }
 
 impl Region {
-    pub fn new(x0: i32, y0: i32, x1: i32, y1: i32) -> Self {
+    pub const EVERYWHERE: Self = Self::new(i32::MIN, i32::MIN, i32::MAX, i32::MAX);
+
+    pub const fn new(x0: i32, y0: i32, x1: i32, y1: i32) -> Self {
         Self { x0, y0, x1, y1 }
     }
 
@@ -45,6 +47,13 @@ impl Region {
             self.x1.max(other.x1),
             self.y1.max(other.y1),
         )
+    }
+
+    pub(crate) fn within(self, clip: Self) -> Self {
+        if self.is_empty() {
+            return self;
+        }
+        self.intersect(clip)
     }
 
     pub fn intersect(self, other: Self) -> Self {

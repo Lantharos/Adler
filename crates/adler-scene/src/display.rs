@@ -47,9 +47,9 @@ pub struct Batch {
     pub kind: BatchKind,
     pub start: u32,
     pub count: u32,
+    pub clip: Region,
 }
 
-#[derive(Default)]
 pub struct DisplayList {
     pub quads: Vec<Quad>,
     pub glyphs: Vec<GlyphQuad>,
@@ -58,6 +58,7 @@ pub struct DisplayList {
     pub batches: Vec<Batch>,
     pub damage: Vec<Region>,
     pub glass: Vec<GlassArea>,
+    pub(crate) clip: Region,
 }
 
 impl DisplayList {
@@ -80,13 +81,30 @@ impl DisplayList {
     }
 
     fn extend(&mut self, kind: BatchKind, start: usize) {
+        let clip = self.clip;
         match self.batches.last_mut() {
-            Some(batch) if batch.kind == kind => batch.count += 1,
+            Some(batch) if batch.kind == kind && batch.clip == clip => batch.count += 1,
             _ => self.batches.push(Batch {
                 kind,
                 start: start as u32,
                 count: 1,
+                clip,
             }),
+        }
+    }
+}
+
+impl Default for DisplayList {
+    fn default() -> Self {
+        Self {
+            quads: Vec::new(),
+            glyphs: Vec::new(),
+            images: Vec::new(),
+            textures: Vec::new(),
+            batches: Vec::new(),
+            damage: Vec::new(),
+            glass: Vec::new(),
+            clip: Region::EVERYWHERE,
         }
     }
 }
