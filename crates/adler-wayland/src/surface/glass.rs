@@ -39,6 +39,13 @@ impl Glass {
         }
     }
 
+    pub(crate) fn destroy(self) {
+        if let Some(glass) = self.glass {
+            glass.destroy();
+        }
+        self.effect.destroy();
+    }
+
     pub(crate) fn set_region(
         &mut self,
         areas: &[GlassArea],

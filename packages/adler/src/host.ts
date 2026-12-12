@@ -11,6 +11,7 @@ const enum Op {
   Listen = 7,
   Image = 8,
   Represent = 9,
+  Popup = 10,
 }
 
 export interface Key {
@@ -146,6 +147,9 @@ export const host = {
   },
   image(id: number, source: string, fit: "cover" | "contain", tint: string) {
     push(Op.Image, id, source, fit, tint);
+  },
+  popup(id: number, side: string, align: string, gap: number, fromCenter: boolean) {
+    push(Op.Popup, id, side, align, gap, fromCenter);
   },
   mount(id: number) {
     push(Op.Mount, id);

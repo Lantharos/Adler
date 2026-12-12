@@ -1,4 +1,9 @@
+pub(crate) mod keyboard;
+pub(crate) mod seat;
+
 use kbvm::Keysym;
+
+use crate::surface::pane::SurfaceId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PointerButton {
@@ -38,6 +43,7 @@ pub struct Key {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum InputEvent {
     PointerMoved {
+        surface: SurfaceId,
         x: f32,
         y: f32,
     },

@@ -6,6 +6,7 @@ mod props;
 mod runtime;
 mod timers;
 
+pub use apps::find_icon;
 pub use desktop::{Request, Toplevel};
 pub use runtime::{Script, ScriptKey};
 

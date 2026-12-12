@@ -3,29 +3,31 @@ use std::time::Instant;
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
+use std::collections::HashMap;
 use wayland_client::backend::WaylandError;
 use wayland_client::globals::registry_queue_init;
-use wayland_client::protocol::{wl_compositor, wl_seat, wl_surface};
+
+use wayland_client::protocol::{wl_compositor, wl_seat};
 use wayland_client::{Connection, EventQueue};
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_manager_v1;
 use wayland_protocols::ext::foreign_toplevel_list::v1::client::ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1;
 use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_manager_v1;
-use wayland_protocols::wp::fractional_scale::v1::client::{
-    wp_fractional_scale_manager_v1, wp_fractional_scale_v1,
-};
+use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_manager_v1;
 use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1;
 use wayland_protocols::wp::linux_drm_syncobj::v1::client::wp_linux_drm_syncobj_manager_v1;
-use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
+use wayland_protocols::wp::viewporter::client::wp_viewporter;
 
 use crate::Error;
-use crate::glass::{Glass, GlassArea, GlassMaterial};
 use crate::input::{CursorShape, InputEvent};
-use crate::present::{Buffers, Dmabuf};
-use crate::state::{SCALE_DENOMINATOR, State};
+use crate::state::{PaneState, SCALE_DENOMINATOR, State};
+use crate::surface::glass::{GlassArea, GlassMaterial};
+use crate::surface::pane::{Globals, Pane, SurfaceId};
+use crate::surface::popup::{PopupObjects, PopupPosition, positioner};
+use crate::surface::present::Dmabuf;
 use kestrel_protocols::glass::client::kestrel_glass_manager_v1;
 use kestrel_protocols::toplevel_control::client::kestrel_toplevel_control_manager_v1::KestrelToplevelControlManagerV1;
 
-use crate::role::{Role, RoleObjects};
+use crate::surface::role::{Role, RoleObjects};
 use crate::toplevels::{Toplevel, Toplevels};
 
 pub struct WindowOptions {
@@ -37,8 +39,9 @@ pub struct WindowOptions {
 
 #[derive(Debug, Default)]
 pub struct Changes {
-    pub resized: bool,
-    pub frame: bool,
+    pub resized: Vec<SurfaceId>,
+    pub frames: Vec<SurfaceId>,
+    pub dismissed: Vec<SurfaceId>,
     pub close: bool,
     pub material: bool,
     pub toplevels: bool,
@@ -54,9 +57,16 @@ pub struct Wake<'a> {
 }
 
 impl Changes {
+    pub(crate) fn resize(&mut self, id: SurfaceId) {
+        if !self.resized.contains(&id) {
+            self.resized.push(id);
+        }
+    }
+
     fn is_empty(&self) -> bool {
-        !self.resized
-            && !self.frame
+        self.resized.is_empty()
+            && self.frames.is_empty()
+            && self.dismissed.is_empty()
             && !self.close
             && !self.material
             && !self.toplevels
@@ -68,15 +78,12 @@ pub struct Window {
     connection: Connection,
     queue: EventQueue<State>,
     state: State,
-    compositor: wl_compositor::WlCompositor,
-    surface: wl_surface::WlSurface,
-    glass: Option<Glass>,
-    viewport: wp_viewport::WpViewport,
-    buffers: Buffers,
+    globals: Globals,
+    panes: HashMap<SurfaceId, Pane>,
+    next_id: u32,
     main_device: u64,
     preferred_formats: Vec<(u32, u64)>,
-    _fractional_scale: wp_fractional_scale_v1::WpFractionalScaleV1,
-    _role: RoleObjects,
+    role: RoleObjects,
 }
 
 impl Window {
@@ -85,43 +92,61 @@ impl Window {
         let (globals, mut queue) = registry_queue_init::<State>(&connection)?;
         let qh = queue.handle();
 
-        let compositor: wl_compositor::WlCompositor = globals.bind(&qh, 4..=6, ())?;
-        let viewporter: wp_viewporter::WpViewporter = globals.bind(&qh, 1..=1, ())?;
-        let scales: wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1 =
-            globals.bind(&qh, 1..=1, ())?;
         let cursor_shapes: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1 =
             globals.bind(&qh, 1..=1, ())?;
-        let _seat: wl_seat::WlSeat = globals.bind(&qh, 1..=9, ())?;
-        let dmabuf: zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1 = globals.bind(&qh, 4..=5, ())?;
-        let syncobj: wp_linux_drm_syncobj_manager_v1::WpLinuxDrmSyncobjManagerV1 =
-            globals.bind(&qh, 1..=1, ())?;
-        let effects: Option<ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1> =
-            globals.bind(&qh, 1..=1, ()).ok();
-        let kestrel_glass: Option<kestrel_glass_manager_v1::KestrelGlassManagerV1> =
-            globals.bind(&qh, 1..=1, ()).ok();
+        let shared = Globals {
+            compositor: globals.bind::<wl_compositor::WlCompositor, _, _>(&qh, 4..=6, ())?,
+            viewporter: globals.bind::<wp_viewporter::WpViewporter, _, _>(&qh, 1..=1, ())?,
+            scales: globals
+                .bind::<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1, _, _>(
+                    &qh,
+                    1..=1,
+                    (),
+                )?,
+            dmabuf: globals.bind::<zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1, _, _>(&qh, 4..=5, ())?,
+            syncobj: globals
+                .bind::<wp_linux_drm_syncobj_manager_v1::WpLinuxDrmSyncobjManagerV1, _, _>(
+                    &qh,
+                    1..=1,
+                    (),
+                )?,
+            effects: globals
+                .bind::<ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1, _, _>(
+                    &qh,
+                    1..=1,
+                    (),
+                )
+                .ok(),
+            kestrel_glass: globals
+                .bind::<kestrel_glass_manager_v1::KestrelGlassManagerV1, _, _>(&qh, 1..=1, ())
+                .ok(),
+            wm_base: globals.bind(&qh, 3..=6, ()).ok(),
+            seat: globals.bind::<wl_seat::WlSeat, _, _>(&qh, 1..=9, ())?,
+        };
 
-        let surface = compositor.create_surface(&qh, ());
-        let viewport = viewporter.get_viewport(&surface, &qh, ());
-        let fractional_scale = scales.get_fractional_scale(&surface, &qh, ());
-        dmabuf.get_surface_feedback(&surface, &qh, ());
-        let surface_sync = syncobj.get_surface(&surface, &qh, ());
-        let glass = effects.map(|effects| {
-            let effect = effects.get_background_effect(&surface, &qh, ());
-            let glass = kestrel_glass.map(|manager| manager.get_glass(&surface, &qh, ()));
-            Glass::new(effect, glass)
-        });
+        let main = Pane::new(&shared, SurfaceId::MAIN, &qh);
+        shared.dmabuf.get_surface_feedback(&main.surface, &qh, ());
         let size = (options.width, options.height);
-        let role = RoleObjects::new(options.role, size, &surface, &globals, &qh)?;
-        surface.commit();
+        let role = RoleObjects::new(
+            options.role,
+            size,
+            &main.surface,
+            shared.wm_base.as_ref(),
+            &globals,
+            &qh,
+        )?;
+        main.surface.commit();
 
-        let mut state = State::new(size, cursor_shapes);
+        let mut state = State::new(cursor_shapes);
+        state.panes.insert(SurfaceId::MAIN, PaneState::new(size));
+        state.surface_ids.insert(main.object(), SurfaceId::MAIN);
         if options.list_toplevels {
             let list: ExtForeignToplevelListV1 = globals.bind(&qh, 1..=1, ())?;
             let controls: Option<KestrelToplevelControlManagerV1> =
                 globals.bind(&qh, 1..=1, ()).ok();
             state.toplevels = Some(Toplevels::new(list, controls));
         }
-        while !state.configured || state.formats.is_none() {
+        while !state.panes[&SurfaceId::MAIN].configured || state.formats.is_none() {
             queue.blocking_dispatch(&mut state)?;
         }
         let formats = state.formats.take().expect("the loop waited for formats");
@@ -130,15 +155,12 @@ impl Window {
             connection,
             queue,
             state,
-            compositor,
-            surface,
-            glass,
-            viewport,
-            buffers: Buffers::new(dmabuf, syncobj, surface_sync),
+            globals: shared,
+            panes: HashMap::from([(SurfaceId::MAIN, main)]),
+            next_id: 1,
             main_device: formats.main_device,
             preferred_formats: formats.preferred,
-            _fractional_scale: fractional_scale,
-            _role: role,
+            role,
         })
     }
 
@@ -150,20 +172,76 @@ impl Window {
         &self.preferred_formats
     }
 
-    pub fn logical_size(&self) -> (u32, u32) {
-        self.state.size
+    pub fn logical_size(&self, id: SurfaceId) -> (u32, u32) {
+        self.state.panes[&id].size
     }
 
-    pub fn scale(&self) -> f32 {
-        self.state.scale as f32 / SCALE_DENOMINATOR as f32
+    pub fn scale(&self, id: SurfaceId) -> f32 {
+        self.state.panes[&id].scale as f32 / SCALE_DENOMINATOR as f32
     }
 
-    pub fn physical_size(&self) -> (u32, u32) {
-        let (width, height) = self.state.size;
+    pub fn physical_size(&self, id: SurfaceId) -> (u32, u32) {
+        let pane = &self.state.panes[&id];
+        let (width, height) = pane.size;
         let scaled = |length: u32| {
-            ((length * self.state.scale + SCALE_DENOMINATOR / 2) / SCALE_DENOMINATOR).max(1)
+            ((length * pane.scale + SCALE_DENOMINATOR / 2) / SCALE_DENOMINATOR).max(1)
         };
         (scaled(width), scaled(height))
+    }
+
+    pub fn open_popup(
+        &mut self,
+        parent: SurfaceId,
+        position: PopupPosition,
+    ) -> Result<SurfaceId, Error> {
+        let wm_base = self
+            .globals
+            .wm_base
+            .as_ref()
+            .ok_or("the compositor has no xdg-shell")?;
+        let qh = self.queue.handle();
+        let id = SurfaceId(self.next_id);
+        self.next_id += 1;
+        let mut pane = Pane::new(&self.globals, id, &qh);
+        let xdg_surface = wm_base.get_xdg_surface(&pane.surface, &qh, id);
+        let placed = positioner(wm_base, position, &qh);
+        let parent_surface = match parent {
+            SurfaceId::MAIN => self.role.xdg_surface(),
+            other => self.panes[&other]
+                .popup
+                .as_ref()
+                .map(|popup| &popup.xdg_surface),
+        };
+        let popup = xdg_surface.get_popup(parent_surface, &placed, &qh, id);
+        placed.destroy();
+        if parent == SurfaceId::MAIN {
+            self.role.hold(&popup);
+        }
+        popup.grab(&self.globals.seat, self.state.last_serial);
+        pane.surface.commit();
+        pane.popup = Some(PopupObjects::new(xdg_surface, popup));
+        self.state.panes.insert(id, PaneState::new(position.size));
+        self.state.surface_ids.insert(pane.object(), id);
+        self.panes.insert(id, pane);
+        Ok(id)
+    }
+
+    pub fn move_popup(&mut self, id: SurfaceId, position: PopupPosition) {
+        let qh = self.queue.handle();
+        if let (Some(wm_base), Some(popup)) = (
+            &self.globals.wm_base,
+            self.panes.get_mut(&id).and_then(|pane| pane.popup.as_mut()),
+        ) {
+            popup.reposition(wm_base, position, &qh);
+        }
+    }
+
+    pub fn close_popup(&mut self, id: SurfaceId) {
+        if let Some(pane) = self.panes.remove(&id) {
+            self.state.surface_ids.remove(&pane.object());
+            self.state.panes.remove(&id);
+            pane.destroy();
+        }
     }
 
     pub fn wait(&mut self, wake: Wake<'_>) -> Result<Changes, Error> {
@@ -257,7 +335,7 @@ impl Window {
 
     pub fn place_toplevel(&self, id: u32, rect: [i32; 4]) {
         if let Some(toplevels) = &self.state.toplevels {
-            toplevels.place(id, &self.surface, rect);
+            toplevels.place(id, &self.panes[&SurfaceId::MAIN].surface, rect);
         }
     }
 
@@ -265,34 +343,47 @@ impl Window {
         self.state.glass_material
     }
 
-    pub fn set_glass(&mut self, areas: &[GlassArea]) {
-        if let Some(glass) = &mut self.glass {
-            glass.set_region(areas, &self.compositor, &self.queue.handle());
+    pub fn set_glass(&mut self, id: SurfaceId, areas: &[GlassArea]) {
+        let qh = self.queue.handle();
+        self.panes
+            .get_mut(&id)
+            .expect("the surface is open")
+            .set_glass(areas, &self.globals, &qh);
+    }
+
+    pub fn add_buffer(&mut self, id: SurfaceId, buffer: u32, image: Dmabuf, timeline: OwnedFd) {
+        let qh = self.queue.handle();
+        self.panes
+            .get_mut(&id)
+            .expect("the surface is open")
+            .add_buffer(buffer, image, timeline, &qh);
+    }
+
+    pub fn remove_buffer(&mut self, id: SurfaceId, buffer: u32) {
+        if let Some(pane) = self.panes.get_mut(&id) {
+            pane.remove_buffer(buffer);
         }
     }
 
-    pub fn add_buffer(&mut self, id: u32, image: Dmabuf, timeline: OwnedFd) {
-        self.buffers.add(id, image, timeline, &self.queue.handle());
+    pub fn request_frame(&mut self, id: SurfaceId) {
+        self.panes[&id].request_frame(id, &self.queue.handle());
     }
 
-    pub fn remove_buffer(&mut self, id: u32) {
-        self.buffers.remove(id);
-    }
-
-    pub fn request_frame(&mut self) {
-        self.surface.frame(&self.queue.handle(), ());
-        self.surface.commit();
-    }
-
-    pub fn present(&mut self, buffer: u32, acquire: u64, release: u64, damage: &[[i32; 4]]) {
-        let (width, height) = self.state.size;
-        self.surface
-            .attach(Some(self.buffers.attach(buffer, acquire, release)), 0, 0);
-        for &[x, y, width, height] in damage {
-            self.surface.damage_buffer(x, y, width, height);
-        }
-        self.viewport.set_destination(width as i32, height as i32);
-        self.surface.frame(&self.queue.handle(), ());
-        self.surface.commit();
+    pub fn present(
+        &mut self,
+        id: SurfaceId,
+        buffer: u32,
+        acquire: u64,
+        release: u64,
+        damage: &[[i32; 4]],
+    ) {
+        let size = self.state.panes[&id].size;
+        self.panes[&id].present(
+            id,
+            size,
+            (buffer, acquire, release),
+            damage,
+            &self.queue.handle(),
+        );
     }
 }

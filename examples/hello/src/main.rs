@@ -195,6 +195,7 @@ fn main() -> Result<(), adler::Error> {
             scene.set_text(card, &typed);
         }
         Event::Toplevels
+        | Event::Dismissed(_)
         | Event::KeyReleased(_)
         | Event::Scroll(_)
         | Event::Ready(_)

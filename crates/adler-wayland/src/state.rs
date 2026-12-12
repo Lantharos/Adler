@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+
+use wayland_client::backend::ObjectId;
 use wayland_client::globals::GlobalListContents;
 use wayland_client::protocol::{wl_callback, wl_compositor, wl_registry, wl_surface};
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
@@ -13,19 +16,46 @@ use wayland_protocols::wp::cursor_shape::v1::client::{
 };
 
 use crate::Changes;
-use crate::dmabuf::{DmabufFormats, FeedbackBuilder};
-use crate::glass::GlassMaterial;
+use crate::input::keyboard::Keyboard;
 use crate::input::{CursorShape, InputEvent};
-use crate::keyboard::Keyboard;
+use crate::surface::dmabuf::{DmabufFormats, FeedbackBuilder};
+use crate::surface::glass::GlassMaterial;
+use crate::surface::pane::SurfaceId;
 use crate::toplevels::Toplevels;
 
 pub(crate) const SCALE_DENOMINATOR: u32 = 120;
 
-pub(crate) struct State {
+pub(crate) struct PaneState {
     pub(crate) configured: bool,
     pub(crate) size: (u32, u32),
     pub(crate) pending_size: (u32, u32),
     pub(crate) scale: u32,
+}
+
+impl PaneState {
+    pub(crate) fn new(size: (u32, u32)) -> Self {
+        Self {
+            configured: false,
+            size,
+            pending_size: size,
+            scale: SCALE_DENOMINATOR,
+        }
+    }
+
+    pub(crate) fn settle(&mut self, size: (u32, u32), changes: &mut Changes, id: SurfaceId) {
+        if !self.configured || self.size != size {
+            self.size = size;
+            changes.resize(id);
+        }
+        self.configured = true;
+    }
+}
+
+pub(crate) struct State {
+    pub(crate) panes: HashMap<SurfaceId, PaneState>,
+    pub(crate) surface_ids: HashMap<ObjectId, SurfaceId>,
+    pub(crate) pointer_surface: SurfaceId,
+    pub(crate) last_serial: u32,
     pub(crate) changes: Changes,
     pub(crate) input: Vec<InputEvent>,
     pub(crate) keyboard: Keyboard,
@@ -42,15 +72,12 @@ pub(crate) struct State {
 }
 
 impl State {
-    pub(crate) fn new(
-        size: (u32, u32),
-        cursor_shapes: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
-    ) -> Self {
+    pub(crate) fn new(cursor_shapes: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1) -> Self {
         Self {
-            configured: false,
-            size,
-            pending_size: size,
-            scale: SCALE_DENOMINATOR,
+            panes: HashMap::new(),
+            surface_ids: HashMap::new(),
+            pointer_surface: SurfaceId::MAIN,
+            last_serial: 0,
             changes: Changes::default(),
             input: Vec::new(),
             keyboard: Keyboard::default(),
@@ -95,35 +122,36 @@ impl Dispatch<xdg_wm_base::XdgWmBase, ()> for State {
     }
 }
 
-impl Dispatch<wp_fractional_scale_v1::WpFractionalScaleV1, ()> for State {
+impl Dispatch<wp_fractional_scale_v1::WpFractionalScaleV1, SurfaceId> for State {
     fn event(
         state: &mut Self,
         _: &wp_fractional_scale_v1::WpFractionalScaleV1,
         event: wp_fractional_scale_v1::Event,
-        _: &(),
+        id: &SurfaceId,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
         if let wp_fractional_scale_v1::Event::PreferredScale { scale } = event
-            && state.scale != scale
+            && let Some(pane) = state.panes.get_mut(id)
+            && pane.scale != scale
         {
-            state.scale = scale;
-            state.changes.resized = true;
+            pane.scale = scale;
+            state.changes.resize(*id);
         }
     }
 }
 
-impl Dispatch<wl_callback::WlCallback, ()> for State {
+impl Dispatch<wl_callback::WlCallback, SurfaceId> for State {
     fn event(
         state: &mut Self,
         _: &wl_callback::WlCallback,
         event: wl_callback::Event,
-        _: &(),
+        id: &SurfaceId,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
         if let wl_callback::Event::Done { .. } = event {
-            state.changes.frame = true;
+            state.changes.frames.push(*id);
         }
     }
 }

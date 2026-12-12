@@ -49,7 +49,7 @@ impl Scene {
             || data.typography.weight != typography.weight
             || data.typography.align != typography.align;
         data.typography = typography;
-        self.mark_changed();
+        self.touch(node.0);
         if shaping_changed {
             self.reshape_below(node.0);
         }
@@ -87,7 +87,7 @@ impl Scene {
             self.tree
                 .mark_dirty(id)
                 .expect("node belongs to this scene");
-            self.needs_layout = true;
+            self.touch_layout(id);
         }
         for child in children {
             self.reshape_below(child);

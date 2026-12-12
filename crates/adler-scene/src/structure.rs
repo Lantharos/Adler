@@ -56,7 +56,7 @@ impl Scene {
         self.tree
             .add_child(parent.0, child.0)
             .expect("both nodes belong to this scene");
-        self.needs_layout = true;
+        self.touch_layout(parent.0);
     }
 
     pub fn insert_before(&mut self, parent: Node, child: Node, before: Node) {
@@ -70,16 +70,21 @@ impl Scene {
         self.tree
             .insert_child_at_index(parent.0, index, child.0)
             .expect("both nodes belong to this scene");
-        self.needs_layout = true;
+        self.touch_layout(parent.0);
     }
 
     pub fn remove(&mut self, node: Node) -> Vec<Node> {
+        if let Some(parent) = self.tree.parent(node.0) {
+            self.touch_layout(parent);
+        }
         let mut doomed = vec![node.0];
         let mut next = 0;
         while let Some(&id) = doomed.get(next) {
             doomed.extend(self.tree.children(id).expect("node belongs to this scene"));
+            doomed.extend(self.anchored_to(id));
             next += 1;
         }
+        self.roots.retain(|id, _| !doomed.contains(id));
         for &id in doomed.iter().rev() {
             self.tree.remove(id).expect("node belongs to this scene");
         }
@@ -87,7 +92,6 @@ impl Scene {
         let gone = |slot: Option<NodeId>| slot.filter(|id| !doomed.contains(id));
         self.hovered = gone(self.hovered);
         self.pressed = gone(self.pressed);
-        self.needs_layout = true;
         doomed.into_iter().map(Node).collect()
     }
 
@@ -95,14 +99,14 @@ impl Scene {
         self.tree
             .set_style(node.0, layout)
             .expect("node belongs to this scene");
-        self.needs_layout = true;
+        self.touch_layout(node.0);
     }
 
     pub fn set_image(&mut self, node: Node, image: Option<(Image, Fit)>) {
         let data = self.data_mut(node);
         if data.image != image {
             data.image = image;
-            self.mark_changed();
+            self.touch(node.0);
         }
     }
 
@@ -110,7 +114,7 @@ impl Scene {
         let data = self.data_mut(node);
         if data.visual != visual {
             data.visual = visual;
-            self.mark_changed();
+            self.touch(node.0);
         }
     }
 
@@ -135,7 +139,7 @@ impl Scene {
             self.tree
                 .mark_dirty(node.0)
                 .expect("node belongs to this scene");
-            self.needs_layout = true;
+            self.touch_layout(node.0);
         }
     }
 }

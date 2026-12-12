@@ -1,4 +1,7 @@
+use std::collections::HashMap;
+
 use adler_text::{GlyphAtlas, TextLayout, TextSystem};
+use taffy::prelude::TaffyMaxContent;
 use taffy::{AvailableSpace, NodeId, Size, Style, TaffyTree};
 
 use crate::damage::DamageTracker;
@@ -6,6 +9,7 @@ use crate::element::States;
 use crate::interaction::Group;
 use crate::motion::{Affine, Motions};
 use crate::paint::{Painter, Placement};
+use crate::popup::Anchored;
 use crate::typography::ResolvedTypography;
 use crate::{DisplayList, Fit, Image, Motion, Typography, Visual};
 
@@ -26,18 +30,35 @@ pub(crate) struct NodeData {
     pub(crate) motion: Motion,
 }
 
+#[derive(Default)]
+pub(crate) struct Root {
+    pub(crate) anchored: Option<Anchored>,
+    damage: DamageTracker,
+    pub(crate) motions: Motions,
+    size: Option<(f32, f32)>,
+    needs_layout: bool,
+    changed: bool,
+}
+
+impl Root {
+    pub(crate) fn new(anchored: Option<Anchored>) -> Self {
+        Self {
+            anchored,
+            needs_layout: true,
+            changed: true,
+            ..Self::default()
+        }
+    }
+}
+
 pub struct Scene {
     pub(crate) tree: TaffyTree<NodeData>,
     pub(crate) root: NodeId,
+    pub(crate) roots: HashMap<NodeId, Root>,
     pub(crate) text_nodes: Vec<NodeId>,
     pub(crate) hovered: Option<NodeId>,
     pub(crate) pressed: Option<NodeId>,
-    damage: DamageTracker,
-    pub(crate) motions: Motions,
     pub(crate) glass_tint: bool,
-    size: (f32, f32),
-    pub(crate) needs_layout: bool,
-    changed: bool,
 }
 
 impl Scene {
@@ -59,15 +80,11 @@ impl Scene {
         Self {
             tree,
             root,
+            roots: HashMap::from([(root, Root::new(None))]),
             text_nodes: Vec::new(),
             hovered: None,
             pressed: None,
-            damage: DamageTracker::default(),
-            motions: Motions::default(),
             glass_tint: true,
-            size: (0.0, 0.0),
-            needs_layout: true,
-            changed: true,
         }
     }
 
@@ -78,27 +95,68 @@ impl Scene {
     pub fn set_glass_tint(&mut self, tint: bool) {
         if self.glass_tint != tint {
             self.glass_tint = tint;
-            self.changed = true;
+            for root in self.roots.values_mut() {
+                root.changed = true;
+            }
         }
     }
 
-    pub(crate) fn mark_changed(&mut self) {
-        self.changed = true;
+    pub fn root_of(&self, node: Node) -> Node {
+        Node(self.top(node.0))
     }
 
-    pub fn animating(&self) -> bool {
-        self.motions.moving()
+    pub(crate) fn top(&self, id: NodeId) -> NodeId {
+        std::iter::successors(Some(id), |&id| self.tree.parent(id))
+            .last()
+            .expect("the chain starts with the node itself")
     }
 
-    pub fn take_changed(&mut self) -> bool {
-        std::mem::take(&mut self.changed) | self.needs_layout
+    pub(crate) fn touch(&mut self, id: NodeId) {
+        let top = self.top(id);
+        if let Some(root) = self.roots.get_mut(&top) {
+            root.changed = true;
+        }
     }
 
-    pub fn compute(&mut self, width: f32, height: f32, text_system: &mut TextSystem) {
-        if !self.needs_layout && self.size == (width, height) {
+    pub(crate) fn touch_layout(&mut self, id: NodeId) {
+        let top = self.top(id);
+        if let Some(root) = self.roots.get_mut(&top) {
+            root.needs_layout = true;
+        }
+    }
+
+    fn surface(&self, root: Node) -> &Root {
+        self.roots
+            .get(&root.0)
+            .expect("the node is a root of this scene")
+    }
+
+    fn surface_mut(&mut self, root: Node) -> &mut Root {
+        self.roots
+            .get_mut(&root.0)
+            .expect("the node is a root of this scene")
+    }
+
+    pub fn animating(&self, root: Node) -> bool {
+        self.surface(root).motions.moving()
+    }
+
+    pub fn take_changed(&mut self, root: Node) -> bool {
+        let root = self.surface_mut(root);
+        std::mem::take(&mut root.changed) | root.needs_layout
+    }
+
+    pub fn content_size(&self, root: Node) -> (f32, f32) {
+        let size = self.tree.layout(root.0).expect("roots are laid out").size;
+        (size.width, size.height)
+    }
+
+    pub fn compute(&mut self, root: Node, size: Option<(f32, f32)>, text_system: &mut TextSystem) {
+        let surface = self.surface_mut(root);
+        if !surface.needs_layout && surface.size == size {
             return;
         }
-        self.size = (width, height);
+        surface.size = size;
         for index in 0..self.text_nodes.len() {
             let id = self.text_nodes[index];
             let unshaped = self
@@ -116,12 +174,15 @@ impl Scene {
                 text.layout = Some(text_system.layout(&text.content, style));
             }
         }
-        let available = Size {
-            width: AvailableSpace::Definite(width),
-            height: AvailableSpace::Definite(height),
+        let available = match size {
+            Some((width, height)) => Size {
+                width: AvailableSpace::Definite(width),
+                height: AvailableSpace::Definite(height),
+            },
+            None => Size::MAX_CONTENT,
         };
         self.tree
-            .compute_layout_with_measure(self.root, available, |inputs, _, data, style| {
+            .compute_layout_with_measure(root.0, available, |inputs, _, data, style| {
                 taffy::compute_leaf_layout(
                     inputs,
                     style,
@@ -145,7 +206,13 @@ impl Scene {
                 )
             })
             .expect("layout of a valid tree succeeds");
-        for &id in &self.text_nodes {
+        let inside: Vec<NodeId> = self
+            .text_nodes
+            .iter()
+            .copied()
+            .filter(|&id| self.top(id) == root.0)
+            .collect();
+        for id in inside {
             let content_width = self
                 .tree
                 .layout(id)
@@ -159,13 +226,15 @@ impl Scene {
                 layout.fit(Some(content_width));
             }
         }
-        self.needs_layout = false;
-        self.changed = true;
+        let surface = self.surface_mut(root);
+        surface.needs_layout = false;
+        surface.changed = true;
     }
 
-    pub fn paint(&mut self, scale: f32, atlas: &mut GlyphAtlas) -> DisplayList {
-        let mut damage = std::mem::take(&mut self.damage);
-        let mut motions = std::mem::take(&mut self.motions);
+    pub fn paint(&mut self, root: Node, scale: f32, atlas: &mut GlyphAtlas) -> DisplayList {
+        let surface = self.surface_mut(root);
+        let mut damage = std::mem::take(&mut surface.damage);
+        let mut motions = std::mem::take(&mut surface.motions);
         damage.begin();
         motions.begin();
         let mut painter = Painter {
@@ -178,7 +247,7 @@ impl Scene {
             list: DisplayList::default(),
         };
         painter.node(
-            self.root,
+            root.0,
             Placement {
                 origin: (0.0, 0.0),
                 affine: Affine::IDENTITY,
@@ -190,8 +259,9 @@ impl Scene {
         let mut list = painter.list;
         damage.finish(&mut list);
         motions.finish();
-        self.damage = damage;
-        self.motions = motions;
+        let surface = self.surface_mut(root);
+        surface.damage = damage;
+        surface.motions = motions;
         list
     }
 

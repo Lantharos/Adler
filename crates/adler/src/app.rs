@@ -1,9 +1,11 @@
+use std::collections::{HashMap, HashSet};
+
 use adler_render::{NewTarget, Presentation, Renderer};
 use adler_scene::{Node, Scene};
 use adler_text::{GlyphAtlas, TextSystem};
 use adler_wayland::{
-    Dmabuf, GlassArea, GlassMaterial, InputEvent, Key, PointerButton, Role, Wake, Window,
-    WindowOptions,
+    Dmabuf, GlassArea, GlassMaterial, InputEvent, Key, PointerButton, PopupPosition, Role,
+    SurfaceId, Wake, Window, WindowOptions,
 };
 
 use crate::Error;
@@ -12,6 +14,7 @@ const ATLAS_SIZE: u32 = 2048;
 
 pub enum Event {
     Click(Node),
+    Dismissed(Node),
     Key(Key),
     KeyReleased(Key),
     Toplevels,
@@ -27,14 +30,34 @@ pub struct AppOptions {
     pub list_toplevels: bool,
 }
 
+pub(crate) struct Shown {
+    pub(crate) root: Node,
+    pub(crate) configured: bool,
+    pub(crate) frame_pending: bool,
+    pub(crate) needs_redraw: bool,
+    pub(crate) position: Option<PopupPosition>,
+}
+
+impl Shown {
+    pub(crate) fn new(root: Node, position: Option<PopupPosition>) -> Self {
+        Self {
+            root,
+            configured: position.is_none(),
+            frame_pending: false,
+            needs_redraw: true,
+            position,
+        }
+    }
+}
+
 pub struct App {
-    window: Window,
-    renderer: Renderer,
-    scene: Scene,
-    text: TextSystem,
+    pub(crate) window: Window,
+    pub(crate) renderer: Renderer,
+    pub(crate) scene: Scene,
+    pub(crate) text: TextSystem,
     atlas: GlyphAtlas,
-    frame_pending: bool,
-    needs_redraw: bool,
+    pub(crate) surfaces: HashMap<SurfaceId, Shown>,
+    pub(crate) dismissed: HashSet<Node>,
 }
 
 impl App {
@@ -45,20 +68,18 @@ impl App {
             height: options.height,
             list_toplevels: options.list_toplevels,
         })?;
-        let renderer = Renderer::new(
-            window.main_device(),
-            window.preferred_formats(),
-            window.physical_size(),
-            ATLAS_SIZE,
-        )?;
+        let mut renderer =
+            Renderer::new(window.main_device(), window.preferred_formats(), ATLAS_SIZE)?;
+        renderer.add_surface(SurfaceId::MAIN.0, window.physical_size(SurfaceId::MAIN));
+        let root = scene.root();
         Ok(Self {
             window,
             renderer,
             scene,
             text: TextSystem::default(),
             atlas: GlyphAtlas::new(ATLAS_SIZE),
-            frame_pending: false,
-            needs_redraw: true,
+            surfaces: HashMap::from([(SurfaceId::MAIN, Shown::new(root, None))]),
+            dismissed: HashSet::new(),
         })
     }
 
@@ -75,18 +96,29 @@ impl App {
         if changes.close {
             return Ok(None);
         }
-        if changes.frame {
-            self.frame_pending = false;
+        for id in changes.frames {
+            if let Some(shown) = self.surfaces.get_mut(&id) {
+                shown.frame_pending = false;
+            }
         }
         if changes.material {
             let tint = self.window.glass_material() == GlassMaterial::Luca;
             self.scene.set_glass_tint(tint);
         }
-        if changes.resized {
-            self.renderer.resize(self.window.physical_size())?;
-            self.needs_redraw = true;
+        for id in changes.resized {
+            if let Some(shown) = self.surfaces.get_mut(&id) {
+                self.renderer.resize(id.0, self.window.physical_size(id))?;
+                shown.configured = true;
+                shown.needs_redraw = true;
+            }
         }
         let mut events = Vec::new();
+        for id in changes.dismissed {
+            if let Some(root) = self.close_popup(id)? {
+                self.dismissed.insert(root);
+                events.push(Event::Dismissed(root));
+            }
+        }
         if changes.toplevels {
             events.push(Event::Toplevels);
         }
@@ -101,13 +133,22 @@ impl App {
     }
 
     pub fn present(&mut self) -> Result<(), Error> {
-        self.needs_redraw |= self.scene.take_changed();
-        if self.needs_redraw && !self.frame_pending {
-            self.frame_pending = self.draw()?;
-            self.needs_redraw = self.scene.animating();
-            if self.needs_redraw && !self.frame_pending {
-                self.window.request_frame();
-                self.frame_pending = true;
+        self.sync_popups()?;
+        let ids: Vec<SurfaceId> = self.surfaces.keys().copied().collect();
+        for id in ids {
+            let shown = self.surfaces.get_mut(&id).expect("listed above");
+            shown.needs_redraw |= self.scene.take_changed(shown.root);
+            if !shown.needs_redraw || shown.frame_pending || !shown.configured {
+                continue;
+            }
+            let presented = self.draw(id)?;
+            let animating = self.scene.animating(self.surfaces[&id].root);
+            let shown = self.surfaces.get_mut(&id).expect("listed above");
+            shown.frame_pending = presented;
+            shown.needs_redraw = animating;
+            if animating && !presented {
+                self.window.request_frame(id);
+                shown.frame_pending = true;
             }
         }
         Ok(())
@@ -123,9 +164,21 @@ impl App {
         Ok(())
     }
 
+    pub(crate) fn close_popup(&mut self, id: SurfaceId) -> Result<Option<Node>, Error> {
+        let Some(shown) = self.surfaces.remove(&id) else {
+            return Ok(None);
+        };
+        self.window.close_popup(id);
+        self.renderer.remove_surface(id.0)?;
+        Ok(Some(shown.root))
+    }
+
     fn input(&mut self, input: InputEvent) -> Option<Event> {
         match input {
-            InputEvent::PointerMoved { x, y } => self.scene.pointer_moved(x, y),
+            InputEvent::PointerMoved { surface, x, y } => {
+                let root = self.surfaces.get(&surface)?.root;
+                self.scene.pointer_moved(root, x, y);
+            }
             InputEvent::PointerLeft => self.scene.pointer_left(),
             InputEvent::PointerButton {
                 button: PointerButton::Primary,
@@ -141,11 +194,16 @@ impl App {
         None
     }
 
-    fn draw(&mut self) -> Result<bool, Error> {
-        let (width, height) = self.window.logical_size();
-        self.scene
-            .compute(width as f32, height as f32, &mut self.text);
-        let list = self.scene.paint(self.window.scale(), &mut self.atlas);
+    fn draw(&mut self, id: SurfaceId) -> Result<bool, Error> {
+        let root = self.surfaces[&id].root;
+        let size = (id == SurfaceId::MAIN).then(|| {
+            let (width, height) = self.window.logical_size(id);
+            (width as f32, height as f32)
+        });
+        self.scene.compute(root, size, &mut self.text);
+        let list = self
+            .scene
+            .paint(root, self.window.scale(id), &mut self.atlas);
         let glass: Vec<GlassArea> = list
             .glass
             .iter()
@@ -154,13 +212,15 @@ impl App {
                 radius: area.radius,
             })
             .collect();
-        self.window.set_glass(&glass);
-        let presentation = self.renderer.render(&list, &mut self.atlas, [0.0; 4])?;
-        for id in self.renderer.take_retired() {
-            self.window.remove_buffer(id);
+        self.window.set_glass(id, &glass);
+        let presentation = self
+            .renderer
+            .render(id.0, &list, &mut self.atlas, [0.0; 4])?;
+        for (surface, target) in self.renderer.take_retired() {
+            self.window.remove_buffer(SurfaceId(surface), target);
         }
-        for target in self.renderer.take_new_targets() {
-            share(&mut self.window, target);
+        for (surface, target) in self.renderer.take_new_targets() {
+            share(&mut self.window, SurfaceId(surface), target);
         }
         let Some(Presentation {
             target,
@@ -182,12 +242,12 @@ impl App {
                 ]
             })
             .collect();
-        self.window.present(target, acquire, release, &damage);
+        self.window.present(id, target, acquire, release, &damage);
         Ok(true)
     }
 }
 
-fn share(window: &mut Window, target: NewTarget) {
+fn share(window: &mut Window, surface: SurfaceId, target: NewTarget) {
     let image = Dmabuf {
         size: target.size,
         fourcc: target.fourcc,
@@ -199,5 +259,5 @@ fn share(window: &mut Window, target: NewTarget) {
             .collect(),
         fd: target.memory,
     };
-    window.add_buffer(target.id, image, target.timeline);
+    window.add_buffer(surface, target.id, image, target.timeline);
 }

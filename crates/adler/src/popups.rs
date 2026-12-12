@@ -1,0 +1,72 @@
+use adler_scene::{Node, Popup};
+use adler_wayland::SurfaceId;
+
+use crate::Error;
+use crate::app::{App, Shown};
+use crate::placement::position;
+
+impl App {
+    pub(crate) fn sync_popups(&mut self) -> Result<(), Error> {
+        let popups: Vec<Popup> = self.scene.popups().collect();
+        self.dismissed
+            .retain(|root| popups.iter().any(|popup| popup.root == *root));
+        let gone: Vec<SurfaceId> = self
+            .surfaces
+            .iter()
+            .filter(|&(&id, shown)| {
+                id != SurfaceId::MAIN && !popups.iter().any(|popup| popup.root == shown.root)
+            })
+            .map(|(&id, _)| id)
+            .collect();
+        for id in gone {
+            self.close_popup(id)?;
+        }
+        let mut waiting: Vec<Popup> = popups
+            .into_iter()
+            .filter(|popup| !self.dismissed.contains(&popup.root))
+            .collect();
+        while !waiting.is_empty() {
+            let before = waiting.len();
+            waiting.retain(|popup| !self.place(*popup).is_ok_and(|placed| placed));
+            if waiting.len() == before {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn surface_of(&self, root: Node) -> Option<SurfaceId> {
+        self.surfaces
+            .iter()
+            .find(|(_, shown)| shown.root == root)
+            .map(|(&id, _)| id)
+    }
+
+    fn place(&mut self, popup: Popup) -> Result<bool, Error> {
+        let Some(parent) = self.surface_of(self.scene.root_of(popup.anchor)) else {
+            return Ok(false);
+        };
+        let Some(rect) = self.scene.rect(popup.anchor) else {
+            return Ok(false);
+        };
+        self.scene.compute(popup.root, None, &mut self.text);
+        let wanted = position(rect, self.scene.content_size(popup.root), popup.placement);
+        match self.surface_of(popup.root) {
+            Some(id) => {
+                let shown = self.surfaces.get_mut(&id).expect("found above");
+                if shown.position != Some(wanted) {
+                    shown.position = Some(wanted);
+                    self.window.move_popup(id, wanted);
+                }
+            }
+            None => {
+                let id = self.window.open_popup(parent, wanted)?;
+                self.renderer
+                    .add_surface(id.0, self.window.physical_size(id));
+                self.surfaces
+                    .insert(id, Shown::new(popup.root, Some(wanted)));
+            }
+        }
+        Ok(true)
+    }
+}

@@ -1,14 +1,18 @@
 mod app;
 mod feed;
+mod placement;
+mod popups;
 mod script;
 
 pub use adler_scene::{
-    Border, Color, Element, Fit, Image, Motion, Node, Scene, Spring, Transform, Variants, Visual,
-    taffy,
+    Align, Border, Color, Element, Fit, Image, Motion, Node, PopupPlacement, Scene, Side, Spring,
+    Transform, Variants, Visual, taffy,
 };
+pub use adler_script::find_icon;
 pub use adler_text::{TextAlign, TextStyle};
 pub use adler_wayland::{
-    Edges, Key, KeyboardMode, Keysym, Layer, LayerOptions, Modifiers, Role, Wake, Window, syms,
+    Edges, Key, KeyboardMode, Keysym, Layer, LayerOptions, Modifiers, Role, SurfaceId, Wake,
+    Window, syms,
 };
 pub use app::{App, AppOptions, Event};
 pub use feed::{Feed, Update};

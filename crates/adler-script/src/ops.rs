@@ -1,4 +1,4 @@
-use adler_scene::{Color, Fit};
+use adler_scene::{Align, Color, Fit, PopupPlacement, Side};
 
 use crate::props::{Props, parse_color};
 
@@ -13,6 +13,7 @@ pub(crate) enum Op {
     Listen(u32),
     Image(u32, String, Fit, Option<Color>),
     Represent(u32, u32),
+    Popup(u32, PopupPlacement),
 }
 
 #[derive(Default)]
@@ -53,6 +54,30 @@ pub(crate) fn decode<'s>(
                 Op::Image(first, source, fit, tint)
             }
             9 => Op::Represent(first, number(scope, next())),
+            10 => {
+                let side = match next().to_rust_string_lossy(scope).as_str() {
+                    "top" => Side::Top,
+                    "left" => Side::Left,
+                    "right" => Side::Right,
+                    _ => Side::Bottom,
+                };
+                let align = match next().to_rust_string_lossy(scope).as_str() {
+                    "start" => Align::Start,
+                    "end" => Align::End,
+                    _ => Align::Center,
+                };
+                let gap = next().number_value(scope).unwrap_or_default() as f32;
+                let from_center = next().boolean_value(scope);
+                Op::Popup(
+                    first,
+                    PopupPlacement {
+                        side,
+                        align,
+                        gap,
+                        from_center,
+                    },
+                )
+            }
             unknown => panic!("Adler's script host sent op {unknown}"),
         });
     }

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::os::fd::{FromRawFd, OwnedFd};
 
 use adler_scene::{DisplayList, Region};
@@ -10,11 +11,10 @@ use crate::draw::Draw;
 use crate::frame::Frame;
 use crate::gpu::Gpu;
 use crate::pipelines::Pipelines;
-use crate::present::{DamageHistory, Format, NewTarget, Target};
+use crate::present::{Format, NewTarget, Surface};
 use crate::textures::Textures;
 
 const FRAMES_IN_FLIGHT: usize = 2;
-const MAX_TARGETS: usize = 4;
 
 pub struct Presentation {
     pub target: u32,
@@ -31,22 +31,14 @@ pub struct Renderer {
     frames: Vec<Frame>,
     current: usize,
     format: Format,
-    targets: Vec<Target>,
+    surfaces: HashMap<u32, Surface>,
     next_target: u32,
-    new_targets: Vec<NewTarget>,
-    retired: Vec<u32>,
-    history: DamageHistory,
-    size: (u32, u32),
-    resized: bool,
+    new_targets: Vec<(u32, NewTarget)>,
+    retired: Vec<(u32, u32)>,
 }
 
 impl Renderer {
-    pub fn new(
-        main_device: u64,
-        formats: &[(u32, u64)],
-        size: (u32, u32),
-        atlas_size: u32,
-    ) -> Result<Self, Error> {
+    pub fn new(main_device: u64, formats: &[(u32, u64)], atlas_size: u32) -> Result<Self, Error> {
         let gpu = Gpu::new(main_device)?;
         let format = Format::choose(&gpu, formats)?;
         let pipelines = Pipelines::new(&gpu, format.vk)?;
@@ -63,46 +55,50 @@ impl Renderer {
             frames,
             current: 0,
             format,
-            targets: Vec::new(),
+            surfaces: HashMap::new(),
             next_target: 0,
             new_targets: Vec::new(),
             retired: Vec::new(),
-            history: DamageHistory::default(),
-            size,
-            resized: true,
         })
     }
 
-    pub fn resize(&mut self, size: (u32, u32)) -> Result<(), Error> {
-        if self.size == size {
-            return Ok(());
+    pub fn add_surface(&mut self, surface: u32, size: (u32, u32)) {
+        self.surfaces.insert(surface, Surface::new(size));
+    }
+
+    pub fn remove_surface(&mut self, surface: u32) -> Result<(), Error> {
+        if let Some(mut removed) = self.surfaces.remove(&surface) {
+            unsafe { self.gpu.device.device_wait_idle()? };
+            removed.destroy(&self.gpu);
         }
-        unsafe { self.gpu.device.device_wait_idle()? };
-        for mut target in self.targets.drain(..) {
-            self.retired.push(target.id);
-            target.destroy(&self.gpu);
-        }
-        self.size = size;
-        self.resized = true;
         Ok(())
     }
 
-    pub fn take_new_targets(&mut self) -> Vec<NewTarget> {
+    pub fn resize(&mut self, surface: u32, size: (u32, u32)) -> Result<(), Error> {
+        let retired = pool(&mut self.surfaces, surface).resize(&self.gpu, size)?;
+        self.retired
+            .extend(retired.into_iter().map(|target| (surface, target)));
+        Ok(())
+    }
+
+    pub fn take_new_targets(&mut self) -> Vec<(u32, NewTarget)> {
         std::mem::take(&mut self.new_targets)
     }
 
-    pub fn take_retired(&mut self) -> Vec<u32> {
+    pub fn take_retired(&mut self) -> Vec<(u32, u32)> {
         std::mem::take(&mut self.retired)
     }
 
     pub fn render(
         &mut self,
+        surface: u32,
         list: &DisplayList,
         atlas: &mut GlyphAtlas,
         clear: [f32; 4],
     ) -> Result<Option<Presentation>, Error> {
-        let full = Region::new(0, 0, self.size.0 as i32, self.size.1 as i32);
-        let damage: Vec<Region> = if self.resized {
+        let target_pool = pool(&mut self.surfaces, surface);
+        let full = target_pool.full();
+        let damage: Vec<Region> = if target_pool.resized {
             vec![full]
         } else {
             list.damage
@@ -114,23 +110,29 @@ impl Renderer {
         if damage.is_empty() {
             return Ok(None);
         }
-        let frame_number = self.history.record(
+        let frame_number = target_pool.history.record(
             damage
                 .iter()
                 .fold(Region::default(), |all, region| all.union(*region)),
         );
+        let (index, shared) =
+            target_pool.free_target(&self.gpu, &self.format, &mut self.next_target)?;
+        let region = target_pool
+            .history
+            .since(target_pool.targets[index].rendered, full);
+        if let Some(shared) = shared {
+            self.new_targets.push((surface, shared));
+        }
+        self.record_and_submit(surface, index, list, atlas, region, clear)?;
 
-        let index = self.free_target()?;
-        let region = self.history.since(self.targets[index].rendered, full);
-        self.record_and_submit(index, list, atlas, region, clear)?;
-
-        let target = &mut self.targets[index];
+        self.current = (self.current + 1) % FRAMES_IN_FLIGHT;
+        let target_pool = pool(&mut self.surfaces, surface);
+        target_pool.resized = false;
+        let target = &mut target_pool.targets[index];
         let acquire = target.point + 1;
         let release = target.point + 2;
         target.point = release;
         target.rendered = Some(frame_number);
-        self.current = (self.current + 1) % FRAMES_IN_FLIGHT;
-        self.resized = false;
         Ok(Some(Presentation {
             target: target.id,
             acquire,
@@ -139,36 +141,9 @@ impl Renderer {
         }))
     }
 
-    fn free_target(&mut self) -> Result<usize, Error> {
-        let mut newest_free = None;
-        for (index, target) in self.targets.iter().enumerate() {
-            if target.is_free(&self.gpu)?
-                && newest_free
-                    .is_none_or(|best: usize| target.rendered > self.targets[best].rendered)
-            {
-                newest_free = Some(index);
-            }
-        }
-        if let Some(index) = newest_free {
-            return Ok(index);
-        }
-        if self.targets.len() < MAX_TARGETS {
-            let (target, shared) =
-                Target::new(&self.gpu, self.next_target, self.size, &self.format)?;
-            self.next_target += 1;
-            self.targets.push(target);
-            self.new_targets.push(shared);
-            return Ok(self.targets.len() - 1);
-        }
-        let oldest = (0..self.targets.len())
-            .min_by_key(|&index| self.targets[index].point)
-            .expect("the pool is full");
-        self.targets[oldest].wait_until_free(&self.gpu)?;
-        Ok(oldest)
-    }
-
     fn record_and_submit(
         &mut self,
+        surface: u32,
         index: usize,
         list: &DisplayList,
         atlas: &mut GlyphAtlas,
@@ -198,7 +173,8 @@ impl Renderer {
             .record_upload(&self.gpu, frame.cmd, &mut frame.staging, atlas)?;
 
         let frame = &self.frames[self.current];
-        let target = &self.targets[index];
+        let pool = &self.surfaces[&surface];
+        let target = &pool.targets[index];
         Draw {
             gpu: &self.gpu,
             pipelines: &self.pipelines,
@@ -206,7 +182,7 @@ impl Renderer {
             textures: &self.textures,
             frame,
             target,
-            size: self.size,
+            size: pool.size,
         }
         .record(list, region, clear);
 
@@ -239,6 +215,10 @@ impl Renderer {
     }
 }
 
+fn pool(surfaces: &mut HashMap<u32, Surface>, surface: u32) -> &mut Surface {
+    surfaces.get_mut(&surface).expect("the surface was added")
+}
+
 impl Drop for Renderer {
     fn drop(&mut self) {
         let gpu = &self.gpu;
@@ -247,8 +227,8 @@ impl Drop for Renderer {
             for frame in &mut self.frames {
                 frame.destroy(gpu);
             }
-            for target in &mut self.targets {
-                target.destroy(gpu);
+            for surface in self.surfaces.values_mut() {
+                surface.destroy(gpu);
             }
             self.atlas.destroy(gpu);
             self.textures.destroy(gpu);

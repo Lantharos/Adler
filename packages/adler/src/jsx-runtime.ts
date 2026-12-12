@@ -26,6 +26,17 @@ export interface ImageProps {
   onClick?: () => void;
 }
 
+export interface PopupProps {
+  class?: string;
+  style?: Style | (() => Style);
+  side?: "top" | "bottom" | "left" | "right";
+  align?: "start" | "center" | "end";
+  gap?: number;
+  fromCenter?: boolean;
+  onClose?: () => void;
+  children?: Child;
+}
+
 type Component<P> = (props: P) => Child;
 
 export declare namespace JSX {
@@ -33,15 +44,17 @@ export declare namespace JSX {
   interface IntrinsicElements {
     view: ViewProps;
     image: ImageProps;
+    popup: PopupProps;
   }
   interface ElementChildrenAttribute {
     children: {};
   }
 }
 
-export function jsx<P>(type: "view" | "image" | Component<P>, props: P): Child {
+export function jsx<P>(type: "view" | "image" | "popup" | Component<P>, props: P): Child {
   if (typeof type === "function") return untrack(() => type(props));
   if (type === "image") return image(props as ImageProps);
+  if (type === "popup") return popup(props as PopupProps);
   return view(props as ViewProps);
 }
 
@@ -65,6 +78,16 @@ function view(props: ViewProps): AdlerNode {
   represents?.forEach((toplevel) => host.represent(id, toplevel));
   if (isText(children)) host.text(id, String(children));
   else adopt(id, children);
+  return { id };
+}
+
+function popup(props: PopupProps): AdlerNode {
+  const id = host.create();
+  const { style, side = "bottom", align = "center", gap = 0, fromCenter = false, onClose, children } = props;
+  host.popup(id, side, align, gap, fromCenter);
+  applyStyle(id, style);
+  if (onClose) host.on(id, "close", onClose);
+  adopt(id, children);
   return { id };
 }
 

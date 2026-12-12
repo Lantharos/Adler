@@ -1,6 +1,8 @@
 mod entry;
 mod icons;
 
+pub use icons::find_icon;
+
 use std::collections::HashMap;
 use std::env;
 use std::os::unix::process::CommandExt;

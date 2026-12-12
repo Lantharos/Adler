@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Once;
 
 use adler_scene::taffy::Style;
-use adler_scene::{Element, Node, Scene};
+use adler_scene::{Element, Node, PopupPlacement, Scene};
 
 use std::time::Instant;
 
@@ -30,6 +30,7 @@ pub struct Script {
     ids: HashMap<Node, u32>,
     images: Images,
     represented: HashMap<u32, Node>,
+    popups: HashMap<u32, PopupPlacement>,
 }
 
 impl Script {
@@ -60,6 +61,7 @@ impl Script {
             ids: HashMap::new(),
             images: Images::default(),
             represented: HashMap::new(),
+            popups: HashMap::new(),
         };
         script.evaluate(source)?;
         Ok(script)
@@ -73,6 +75,18 @@ impl Script {
             vec![
                 v8::Integer::new_from_unsigned(scope, id).into(),
                 v8::String::new(scope, "click").expect("short").into(),
+            ]
+        })
+    }
+
+    pub fn dismissed(&mut self, node: Node) -> Result<(), Error> {
+        let Some(&id) = self.ids.get(&node) else {
+            return Ok(());
+        };
+        self.call("dispatch", |scope| {
+            vec![
+                v8::Integer::new_from_unsigned(scope, id).into(),
+                v8::String::new(scope, "close").expect("short").into(),
             ]
         })
     }
@@ -238,13 +252,24 @@ impl Script {
                     scene.set_typography(node, props.typography);
                 }
                 Op::Text(id, content) => scene.set_text(self.nodes[&id], &content),
-                Op::Append(parent, child) => scene.append(self.nodes[&parent], self.nodes[&child]),
-                Op::Insert(parent, child, before) => {
-                    scene.insert_before(
+                Op::Append(parent, child) => match self.popups.get(&child) {
+                    Some(&placement) => {
+                        scene.add_popup(self.nodes[&child], self.nodes[&parent], placement)
+                    }
+                    None => scene.append(self.nodes[&parent], self.nodes[&child]),
+                },
+                Op::Insert(parent, child, before) => match self.popups.get(&child) {
+                    Some(&placement) => {
+                        scene.add_popup(self.nodes[&child], self.nodes[&parent], placement)
+                    }
+                    None => scene.insert_before(
                         self.nodes[&parent],
                         self.nodes[&child],
                         self.nodes[&before],
-                    );
+                    ),
+                },
+                Op::Popup(id, placement) => {
+                    self.popups.insert(id, placement);
                 }
                 Op::Remove(id) => {
                     let node = self.nodes[&id];
@@ -253,6 +278,7 @@ impl Script {
                     for node in removed {
                         if let Some(id) = self.ids.remove(&node) {
                             self.nodes.remove(&id);
+                            self.popups.remove(&id);
                         }
                     }
                 }

@@ -49,6 +49,7 @@ pub fn run_script(
                     script.toplevels(&toplevels(&listed))?;
                 }
                 Event::Click(node) => script.click(node)?,
+                Event::Dismissed(node) => script.dismissed(node)?,
                 Event::Key(key) => script.key(script_key(&key, true))?,
                 Event::KeyReleased(key) => script.key(script_key(&key, false))?,
                 Event::Scroll(delta) => script.scroll(delta)?,
@@ -113,7 +114,11 @@ fn toplevels(listed: &[adler_wayland::Toplevel]) -> Vec<Toplevel<'_>> {
 }
 
 fn place(app: &mut App, script: &Script, placed: &mut HashMap<u32, [i32; 4]>) {
-    let represented: Vec<(Node, u32)> = script.represented().collect();
+    let main = app.scene().root();
+    let represented: Vec<(Node, u32)> = script
+        .represented()
+        .filter(|&(node, _)| app.scene().root_of(node) == main)
+        .collect();
     placed.retain(|id, _| represented.iter().any(|&(_, shown)| shown == *id));
     for (node, id) in represented {
         let Some([x, y, width, height]) = app.scene().rect(node) else {

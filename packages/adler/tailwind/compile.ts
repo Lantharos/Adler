@@ -182,6 +182,7 @@ function size(value: string, name: string): Length {
 
 function length(value: string, name: string): number {
   if (value.startsWith("[")) return arbitrary(value, name);
+  if (value === "px") return 1;
   const steps = Number(value);
   if (value === "" || Number.isNaN(steps)) throw new Error(`"${name}" needs a size`);
   return steps * 4;

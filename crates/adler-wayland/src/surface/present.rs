@@ -85,6 +85,14 @@ impl Buffers {
         }
     }
 
+    pub(crate) fn destroy(mut self) {
+        let ids: Vec<u32> = self.buffers.keys().copied().collect();
+        for id in ids {
+            self.remove(id);
+        }
+        self.surface_sync.destroy();
+    }
+
     pub(crate) fn attach(&self, id: u32, acquire: u64, release: u64) -> &wl_buffer::WlBuffer {
         let entry = &self.buffers[&id];
         self.surface_sync.set_acquire_point(

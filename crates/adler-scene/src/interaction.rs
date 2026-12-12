@@ -1,6 +1,6 @@
 use taffy::NodeId;
 
-use crate::motion::{Affine, Phase};
+use crate::motion::{Affine, Motions, Phase};
 use crate::{Motion, Node, Scene, Variants, Visual};
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -35,8 +35,9 @@ impl Group {
 }
 
 impl Scene {
-    pub fn pointer_moved(&mut self, x: f32, y: f32) {
-        let target = self.hit(self.root, Affine::IDENTITY, (0.0, 0.0), (x, y));
+    pub fn pointer_moved(&mut self, root: Node, x: f32, y: f32) {
+        let motions = &self.roots[&root.0].motions;
+        let target = self.hit(motions, root.0, Affine::IDENTITY, (0.0, 0.0), (x, y));
         self.set_hovered(target);
     }
 
@@ -59,7 +60,7 @@ impl Scene {
         let data = self.data_mut(node);
         if data.states.variants != variants {
             data.states.variants = variants;
-            self.mark_changed();
+            self.touch(node.0);
         }
     }
 
@@ -67,7 +68,7 @@ impl Scene {
         let data = self.data_mut(node);
         if data.motion != motion {
             data.motion = motion;
-            self.mark_changed();
+            self.touch(node.0);
         }
     }
 
@@ -128,13 +129,14 @@ impl Scene {
     }
 
     fn restyle(&mut self, id: Option<NodeId>) {
-        let styled = self.lineage(id).into_iter().any(|id| {
+        let lineage = self.lineage(id);
+        let styled = lineage.iter().any(|&id| {
             self.tree
                 .get_node_context(id)
                 .is_some_and(|data| data.states.variants.styled() || data.states.variants.group)
         });
-        if styled {
-            self.mark_changed();
+        if let (true, Some(&top)) = (styled, lineage.last()) {
+            self.touch(top);
         }
     }
 
@@ -152,18 +154,24 @@ impl Scene {
         Some([x, y, size.width, size.height])
     }
 
-    pub(crate) fn local_affine(&self, id: NodeId, [x, y, width, height]: [f32; 4]) -> Affine {
+    fn local_affine(
+        &self,
+        motions: &Motions,
+        id: NodeId,
+        [x, y, width, height]: [f32; 4],
+    ) -> Affine {
         let data = self
             .tree
             .get_node_context(id)
             .expect("every node carries its data");
-        let pose = self.motions.shown(id, data.motion.layout_id.as_deref());
+        let pose = motions.shown(id, data.motion.layout_id.as_deref());
         let [origin_x, origin_y] = data.motion.origin;
         Affine::around((x + width * origin_x, y + height * origin_y), pose)
     }
 
     fn hit(
         &self,
+        motions: &Motions,
         id: NodeId,
         parent: Affine,
         origin: (f32, f32),
@@ -173,7 +181,7 @@ impl Scene {
         let x = origin.0 + layout.location.x;
         let y = origin.1 + layout.location.y;
         let rect = [x, y, layout.size.width, layout.size.height];
-        let affine = parent.then(self.local_affine(id, rect));
+        let affine = parent.then(self.local_affine(motions, id, rect));
         let (local_x, local_y) = affine.unapply(point);
         let inside = local_x >= x
             && local_y >= y
@@ -186,7 +194,7 @@ impl Scene {
         children
             .iter()
             .rev()
-            .find_map(|&child| self.hit(child, affine, (x, y), point))
+            .find_map(|&child| self.hit(motions, child, affine, (x, y), point))
             .or_else(|| {
                 let data = self.tree.get_node_context(id)?;
                 data.states.hit_testable().then_some(id)

@@ -1,0 +1,55 @@
+use adler_scene::{Align, PopupPlacement, Side};
+use adler_wayland::{Direction, PopupPosition};
+
+pub(crate) fn position(
+    rect: [f32; 4],
+    size: (f32, f32),
+    placement: PopupPlacement,
+) -> PopupPosition {
+    let [mut x, mut y, mut width, mut height] = rect;
+    if placement.from_center {
+        match placement.side {
+            Side::Top | Side::Bottom => {
+                x += width / 2.0;
+                width = 1.0;
+            }
+            Side::Left | Side::Right => {
+                y += height / 2.0;
+                height = 1.0;
+            }
+        }
+    }
+    let (anchor, gravity) = directions(placement.side, placement.align);
+    let gap = placement.gap.round() as i32;
+    PopupPosition {
+        anchor_rect: [x, y, width, height].map(|value| value.round() as i32),
+        size: (size.0.ceil() as u32, size.1.ceil() as u32),
+        anchor,
+        gravity,
+        vertical: matches!(placement.side, Side::Top | Side::Bottom),
+        offset: match placement.side {
+            Side::Top => (0, -gap),
+            Side::Bottom => (0, gap),
+            Side::Left => (-gap, 0),
+            Side::Right => (gap, 0),
+        },
+    }
+}
+
+fn directions(side: Side, align: Align) -> (Direction, Direction) {
+    use Direction::*;
+    match (side, align) {
+        (Side::Top, Align::Start) => (TopLeft, TopRight),
+        (Side::Top, Align::Center) => (Top, Top),
+        (Side::Top, Align::End) => (TopRight, TopLeft),
+        (Side::Bottom, Align::Start) => (BottomLeft, BottomRight),
+        (Side::Bottom, Align::Center) => (Bottom, Bottom),
+        (Side::Bottom, Align::End) => (BottomRight, BottomLeft),
+        (Side::Left, Align::Start) => (TopLeft, BottomLeft),
+        (Side::Left, Align::Center) => (Left, Left),
+        (Side::Left, Align::End) => (BottomLeft, TopLeft),
+        (Side::Right, Align::Start) => (TopRight, BottomRight),
+        (Side::Right, Align::Center) => (Right, Right),
+        (Side::Right, Align::End) => (BottomRight, TopRight),
+    }
+}
