@@ -1,3 +1,4 @@
+use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum, event_created_child};
 use wayland_protocols::ext::foreign_toplevel_list::v1::client::{
     ext_foreign_toplevel_handle_v1::{self, ExtForeignToplevelHandleV1},
@@ -70,6 +71,12 @@ impl Toplevels {
     pub(crate) fn minimize(&self, id: u32) {
         if let Some(control) = self.control(id) {
             control.minimize();
+        }
+    }
+
+    pub(crate) fn place(&self, id: u32, surface: &WlSurface, rect: [i32; 4]) {
+        if let Some(control) = self.control(id) {
+            control.set_rectangle(surface, rect[0], rect[1], rect[2], rect[3]);
         }
     }
 

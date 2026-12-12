@@ -1,4 +1,4 @@
-import { host, type Key, type Toplevel, type ToplevelAction } from "./host.ts";
+import { host, type AppInfo, type Key, type Toplevel, type ToplevelAction } from "./host.ts";
 import { nodes, type Child } from "./jsx-runtime.ts";
 import { onCleanup, untrack } from "./signals.ts";
 import type { Style } from "./style.ts";
@@ -7,8 +7,11 @@ export { batch, createEffect, createMemo, createSignal, onCleanup, untrack } fro
 export type { Accessor, Setter } from "./signals.ts";
 export type { AdlerNode, Child, ImageProps, ViewProps } from "./jsx-runtime.ts";
 export type { Style } from "./style.ts";
-export type { Key, Toplevel, ToplevelAction };
-export { toplevels, controlToplevel } from "./desktop.ts";
+export type { AppInfo, Key, Toplevel, ToplevelAction };
+export { app, apps, controlToplevel, feed, launch, quit, spawn, symbol, toplevels } from "./desktop.ts";
+export { after, every } from "./timers.ts";
+export { scheme, setScheme, tone } from "./scheme.ts";
+export type { Color, Scheme, Toned } from "./scheme.ts";
 
 export function tw(classes: string): Style {
   throw new Error(`tw("${classes}") runs only through Adler's Tailwind plugin`);
@@ -20,4 +23,8 @@ export function render(app: () => Child): void {
 
 export function onKey(listener: (key: Key) => void): void {
   onCleanup(host.onKey(listener));
+}
+
+export function onScroll(listener: (delta: number) => void): void {
+  onCleanup(host.onScroll(listener));
 }

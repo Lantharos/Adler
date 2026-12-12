@@ -1,6 +1,6 @@
 use std::fs::File;
-use std::io::Read;
 use std::os::fd::OwnedFd;
+use std::os::unix::fs::FileExt;
 use std::time::{Duration, Instant};
 
 use kbvm::lookup::LookupTable;
@@ -37,12 +37,8 @@ impl Default for Keyboard {
 
 impl Keyboard {
     pub(crate) fn set_keymap(&mut self, fd: OwnedFd, size: u32) {
-        let mut bytes = Vec::with_capacity(size as usize);
-        if File::from(fd)
-            .take(u64::from(size))
-            .read_to_end(&mut bytes)
-            .is_err()
-        {
+        let mut bytes = vec![0; size as usize];
+        if File::from(fd).read_exact_at(&mut bytes, 0).is_err() {
             return;
         }
         while bytes.last() == Some(&0) {

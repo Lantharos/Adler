@@ -10,6 +10,7 @@ const enum Op {
   Mount = 6,
   Listen = 7,
   Image = 8,
+  Represent = 9,
 }
 
 export interface Key {
@@ -19,6 +20,13 @@ export interface Key {
   ctrl: boolean;
   alt: boolean;
   logo: boolean;
+}
+
+export interface AppInfo {
+  id: string;
+  name: string;
+  icon: string;
+  launchable: boolean;
 }
 
 export interface Toplevel {
@@ -37,13 +45,24 @@ interface Native {
   flush(ops: unknown[]): void;
   log(message: string): void;
   toplevel(id: number, action: ToplevelAction): void;
+  app(appId: string): AppInfo;
+  apps(): AppInfo[];
+  symbol(name: string): string;
+  quit(): void;
+  spawn(command: string[]): void;
+  launch(appId: string): void;
+  timer(milliseconds: number): number;
+  cancelTimer(id: number): void;
 }
 
 declare global {
   var adler: Native & {
     dispatch(node: number, event: string): void;
     key(key: Key): void;
+    scroll(delta: number): void;
     toplevels(toplevels: Toplevel[]): void;
+    emit(topic: string, value: unknown): void;
+    fire(timers: number[]): void;
   };
 }
 
@@ -54,10 +73,12 @@ const handlers = new Map<number, Map<string, () => void>>();
 const children = new Map<number, number[]>();
 const parents = new Map<number, number>();
 const keyListeners = new Set<(key: Key) => void>();
+const scrollListeners = new Set<(delta: number) => void>();
 
 globalThis.console = { log: (...parts: unknown[]) => adler.log(parts.map(String).join(" ")) } as Console;
 adler.dispatch = (node, event) => handlers.get(node)?.get(event)?.();
 adler.key = (key) => keyListeners.forEach((listener) => listener(key));
+adler.scroll = (delta) => scrollListeners.forEach((listener) => listener(delta));
 
 function push(...op: unknown[]) {
   ops.push(...op);
@@ -117,8 +138,11 @@ export const host = {
     }
     forget(id);
   },
-  image(id: number, source: string, fit: "cover" | "contain") {
-    push(Op.Image, id, source, fit);
+  represent(id: number, toplevel: number) {
+    push(Op.Represent, id, toplevel);
+  },
+  image(id: number, source: string, fit: "cover" | "contain", tint: string) {
+    push(Op.Image, id, source, fit, tint);
   },
   mount(id: number) {
     push(Op.Mount, id);
@@ -134,5 +158,9 @@ export const host = {
   onKey(listener: (key: Key) => void): () => void {
     keyListeners.add(listener);
     return () => keyListeners.delete(listener);
+  },
+  onScroll(listener: (delta: number) => void): () => void {
+    scrollListeners.add(listener);
+    return () => scrollListeners.delete(listener);
   },
 };

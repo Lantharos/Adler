@@ -1,4 +1,4 @@
-use adler_text::TextStyle;
+use adler_text::{TextAlign, TextStyle};
 use taffy::NodeId;
 
 use crate::{Color, Node, Scene};
@@ -7,6 +7,7 @@ use crate::{Color, Node, Scene};
 pub struct Typography {
     pub size: Option<f32>,
     pub weight: Option<f32>,
+    pub align: Option<TextAlign>,
     pub color: Option<Color>,
 }
 
@@ -31,6 +32,7 @@ impl ResolvedTypography {
             style: TextStyle {
                 size: own.size.unwrap_or(self.style.size),
                 weight: own.weight.unwrap_or(self.style.weight),
+                align: own.align.unwrap_or(self.style.align),
             },
             color: own.color.unwrap_or(self.color),
         }
@@ -43,8 +45,9 @@ impl Scene {
         if data.typography == typography {
             return;
         }
-        let shaping_changed =
-            data.typography.size != typography.size || data.typography.weight != typography.weight;
+        let shaping_changed = data.typography.size != typography.size
+            || data.typography.weight != typography.weight
+            || data.typography.align != typography.align;
         data.typography = typography;
         self.mark_changed();
         if shaping_changed {

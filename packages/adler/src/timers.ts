@@ -1,0 +1,26 @@
+const callbacks = new Map<number, () => void>();
+
+adler.fire = (timers) => {
+  for (const id of timers) {
+    const callback = callbacks.get(id);
+    callbacks.delete(id);
+    callback?.();
+  }
+};
+
+export function after(milliseconds: number, callback: () => void): () => void {
+  const id = adler.timer(milliseconds);
+  callbacks.set(id, callback);
+  return () => {
+    callbacks.delete(id);
+    adler.cancelTimer(id);
+  };
+}
+
+export function every(milliseconds: number, callback: () => void): () => void {
+  let cancel = after(milliseconds, function tick() {
+    cancel = after(milliseconds, tick);
+    callback();
+  });
+  return () => cancel();
+}

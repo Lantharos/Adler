@@ -3,7 +3,7 @@ use taffy::NodeId;
 
 use crate::damage::DamageTracker;
 use crate::typography::ResolvedTypography;
-use crate::{Color, DisplayList, Fit, GlyphQuad, Image, ImageQuad, Quad, Scene};
+use crate::{Color, DisplayList, Fit, GlassArea, GlyphQuad, Image, ImageQuad, Quad, Scene};
 
 pub(crate) struct Painter<'a> {
     pub(crate) scene: &'a Scene,
@@ -80,12 +80,15 @@ impl Painter<'_> {
         let mark = DamageTracker::mark(&self.list);
         let mut visual = scene.effective_visual(id);
         if visual.glass {
-            self.list.glass.push([
-                x.round() as i32,
-                y.round() as i32,
-                layout.size.width.round() as i32,
-                layout.size.height.round() as i32,
-            ]);
+            self.list.glass.push(GlassArea {
+                rect: [
+                    x.round() as i32,
+                    y.round() as i32,
+                    layout.size.width.round() as i32,
+                    layout.size.height.round() as i32,
+                ],
+                radius: visual.radius.round() as i32,
+            });
             if !scene.glass_tint {
                 visual.background = Color::default();
             }

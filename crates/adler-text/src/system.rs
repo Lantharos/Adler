@@ -1,14 +1,23 @@
 use parley::{
-    FontContext, FontFamily, FontFamilyName, FontWeight, GenericFamily, Layout, LayoutContext,
-    PositionedLayoutItem, StyleProperty,
+    Alignment, AlignmentOptions, FontContext, FontFamily, FontFamilyName, FontWeight,
+    GenericFamily, Layout, LayoutContext, PositionedLayoutItem, StyleProperty,
 };
 
 use crate::atlas::GlyphAtlas;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TextAlign {
+    #[default]
+    Start,
+    Center,
+    End,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextStyle {
     pub size: f32,
     pub weight: f32,
+    pub align: TextAlign,
 }
 
 impl Default for TextStyle {
@@ -16,6 +25,7 @@ impl Default for TextStyle {
         Self {
             size: 14.0,
             weight: 400.0,
+            align: TextAlign::Start,
         }
     }
 }
@@ -45,6 +55,12 @@ impl TextSystem {
         builder.push_default(StyleProperty::FontSize(style.size));
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight)));
         let mut layout = builder.build(text);
+        let alignment = match style.align {
+            TextAlign::Start => Alignment::Start,
+            TextAlign::Center => Alignment::Center,
+            TextAlign::End => Alignment::End,
+        };
+        layout.set_alignment(alignment, AlignmentOptions::default());
         layout.break_all_lines(None);
         TextLayout {
             layout,

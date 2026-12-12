@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::Error;
+use crate::{Color, Error};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -42,6 +42,16 @@ impl Image {
         }
     }
 
+    pub fn tinted(&self, color: Color) -> Self {
+        let [r, g, b, a] = color.premultiplied();
+        let mut pixels = self.pixels.to_vec();
+        for pixel in pixels.as_chunks_mut::<4>().0 {
+            let coverage = f32::from(pixel[3]) / 255.0;
+            *pixel = [r, g, b, a].map(|channel| (channel * coverage * 255.0).round() as u8);
+        }
+        Self::from_premultiplied(self.width, self.height, pixels)
+    }
+
     pub fn open(path: &Path, svg_size: u32) -> Result<Self, Error> {
         if path.extension().is_some_and(|extension| extension == "svg") {
             return Self::open_svg(path, svg_size);
@@ -62,8 +72,12 @@ impl Image {
     }
 
     fn open_svg(path: &Path, size: u32) -> Result<Self, Error> {
+        Self::svg(&std::fs::read(path)?, size)
+    }
+
+    pub fn svg(data: &[u8], size: u32) -> Result<Self, Error> {
         let tree = resvg::usvg::Tree::from_data(
-            &std::fs::read(path)?,
+            data,
             &resvg::usvg::Options::default(),
             &resvg::usvg::Resolvers::default(),
         )?;

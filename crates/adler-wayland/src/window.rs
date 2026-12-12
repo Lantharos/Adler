@@ -1,4 +1,4 @@
-use std::os::fd::OwnedFd;
+use std::os::fd::{BorrowedFd, OwnedFd};
 use std::time::Instant;
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -18,7 +18,7 @@ use wayland_protocols::wp::linux_drm_syncobj::v1::client::wp_linux_drm_syncobj_m
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 
 use crate::Error;
-use crate::glass::{Glass, GlassMaterial};
+use crate::glass::{Glass, GlassArea, GlassMaterial};
 use crate::input::{CursorShape, InputEvent};
 use crate::present::{Buffers, Dmabuf};
 use crate::state::{SCALE_DENOMINATOR, State};
@@ -43,6 +43,14 @@ pub struct Changes {
     pub material: bool,
     pub toplevels: bool,
     pub input: Vec<InputEvent>,
+    pub ready: Vec<usize>,
+    pub due: bool,
+}
+
+#[derive(Default)]
+pub struct Wake<'a> {
+    pub deadline: Option<Instant>,
+    pub fds: Vec<BorrowedFd<'a>>,
 }
 
 impl Changes {
@@ -158,21 +166,42 @@ impl Window {
         (scaled(width), scaled(height))
     }
 
-    pub fn wait(&mut self) -> Result<Changes, Error> {
+    pub fn wait(&mut self, wake: Wake<'_>) -> Result<Changes, Error> {
         self.queue.dispatch_pending(&mut self.state)?;
-        while self.state.changes.is_empty() && self.state.input.is_empty() {
+        let mut ready = Vec::new();
+        let mut due = false;
+        while self.state.changes.is_empty()
+            && self.state.input.is_empty()
+            && ready.is_empty()
+            && !due
+        {
             self.connection.flush()?;
             if let Some(guard) = self.queue.prepare_read() {
-                let timeout = self.state.keyboard.next_repeat().map(|at| {
+                let wake_at = [self.state.keyboard.next_repeat(), wake.deadline]
+                    .into_iter()
+                    .flatten()
+                    .min();
+                let timeout = wake_at.map(|at| {
                     let left = at.saturating_duration_since(Instant::now());
                     Timespec {
                         tv_sec: left.as_secs() as i64,
                         tv_nsec: i64::from(left.subsec_nanos()),
                     }
                 });
-                let fd = guard.connection_fd();
-                let ready = poll(&mut [PollFd::new(&fd, PollFlags::IN)], timeout.as_ref())?;
-                if ready > 0 {
+                let connection = guard.connection_fd();
+                let mut fds: Vec<PollFd> = std::iter::once(&connection)
+                    .chain(&wake.fds)
+                    .map(|fd| PollFd::new(fd, PollFlags::IN))
+                    .collect();
+                poll(&mut fds, timeout.as_ref())?;
+                ready.extend(
+                    fds[1..]
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, fd)| !fd.revents().is_empty())
+                        .map(|(index, _)| index),
+                );
+                if !fds[0].revents().is_empty() {
                     match guard.read() {
                         Ok(_) => {}
                         Err(WaylandError::Io(error))
@@ -182,12 +211,14 @@ impl Window {
                 }
             }
             self.queue.dispatch_pending(&mut self.state)?;
-            self.state
-                .keyboard
-                .fire_repeats(Instant::now(), &mut self.state.input);
+            let now = Instant::now();
+            self.state.keyboard.fire_repeats(now, &mut self.state.input);
+            due = wake.deadline.is_some_and(|deadline| deadline <= now);
         }
         let mut changes = std::mem::take(&mut self.state.changes);
         changes.input = std::mem::take(&mut self.state.input);
+        changes.ready = ready;
+        changes.due = due;
         Ok(changes)
     }
 
@@ -224,13 +255,19 @@ impl Window {
         }
     }
 
+    pub fn place_toplevel(&self, id: u32, rect: [i32; 4]) {
+        if let Some(toplevels) = &self.state.toplevels {
+            toplevels.place(id, &self.surface, rect);
+        }
+    }
+
     pub fn glass_material(&self) -> GlassMaterial {
         self.state.glass_material
     }
 
-    pub fn set_glass(&mut self, rects: &[[i32; 4]]) {
+    pub fn set_glass(&mut self, areas: &[GlassArea]) {
         if let Some(glass) = &mut self.glass {
-            glass.set_region(rects, &self.compositor, &self.queue.handle());
+            glass.set_region(areas, &self.compositor, &self.queue.handle());
         }
     }
 

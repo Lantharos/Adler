@@ -1,7 +1,8 @@
+import type { Color } from "../src/scheme.ts";
 import type { Align, Length, Style, Surface } from "../src/style.ts";
 
 export interface Theme {
-  colors?: Record<string, string>;
+  colors?: Record<string, Color>;
 }
 
 const radii: Record<string, number> = { none: 0, sm: 2, "": 4, md: 6, lg: 8, xl: 12, "2xl": 16, "3xl": 24, full: 9999 };
@@ -17,6 +18,8 @@ const aligns: Record<string, Align> = {
   evenly: "evenly",
 };
 const sides = { t: [0], r: [1], b: [2], l: [3], x: [1, 3], y: [0, 2], "": [0, 1, 2, 3] } as const;
+
+const textAligns: Record<string, "start" | "center" | "end"> = { left: "start", start: "start", center: "center", right: "end", end: "end" };
 
 export function compileClasses(classes: string, theme: Theme): Style {
   const style: Style = {};
@@ -98,7 +101,8 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
       style.fontWeight = lookup(fontWeights, value, name);
       return;
     case "text":
-      if (value in fontSizes) style.fontSize = fontSizes[value];
+      if (value in textAligns) style.textAlign = textAligns[value];
+      else if (value in fontSizes) style.fontSize = fontSizes[value];
       else if (/^\[\d+(\.\d+)?px\]$/.test(value)) style.fontSize = arbitrary(value, name);
       else style.color = color(value, theme, name);
       return;
@@ -143,13 +147,17 @@ function arbitrary(value: string, name: string): number {
   return Number(pixels[1]);
 }
 
-function color(value: string, theme: Theme, name: string): string {
+function color(value: string, theme: Theme, name: string): Color {
   const [base, opacity] = value.split("/") as [string, string | undefined];
-  const named: Record<string, string> = { transparent: "#00000000", white: "#ffffff", black: "#000000", ...theme.colors };
-  const hex = base.startsWith("[#") ? base.slice(1, -1) : named[base];
-  if (!hex || !/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(hex)) {
-    throw new Error(`"${name}" names no color`);
-  }
+  const named: Record<string, Color> = { transparent: "#00000000", white: "#ffffff", black: "#000000", ...theme.colors };
+  const found = base.startsWith("[#") ? base.slice(1, -1) : named[base];
+  if (found === undefined) throw new Error(`"${name}" names no color`);
+  if (typeof found === "string") return withOpacity(found, opacity, name);
+  return { light: withOpacity(found.light, opacity, name), dark: withOpacity(found.dark, opacity, name) };
+}
+
+function withOpacity(hex: string, opacity: string | undefined, name: string): string {
+  if (!/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(hex)) throw new Error(`"${name}" names no color`);
   if (opacity === undefined) return hex;
   const alpha = Math.round((Number(opacity) / 100) * 255).toString(16).padStart(2, "0");
   return expand(hex).slice(0, 7) + alpha;

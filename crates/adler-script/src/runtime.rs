@@ -4,9 +4,14 @@ use std::sync::Once;
 use adler_scene::taffy::Style;
 use adler_scene::{Element, Node, Scene};
 
+use std::time::Instant;
+
 use crate::Error;
-use crate::desktop::{Images, Requests, Toplevel, ToplevelRequest, decode_request};
-use crate::ops::{Op, Pending, decode};
+use crate::apps::Apps;
+use crate::desktop::{Images, Request, Requests, Toplevel};
+use crate::natives;
+use crate::ops::{Op, Pending};
+use crate::timers::Timers;
 
 pub struct ScriptKey<'a> {
     pub name: &'a str,
@@ -23,6 +28,7 @@ pub struct Script {
     nodes: HashMap<u32, Node>,
     ids: HashMap<Node, u32>,
     images: Images,
+    represented: HashMap<u32, Node>,
 }
 
 impl Script {
@@ -36,11 +42,14 @@ impl Script {
         isolate.set_microtasks_policy(v8::MicrotasksPolicy::Explicit);
         isolate.set_slot(Pending::default());
         isolate.set_slot(Requests::default());
+        isolate.set_slot(Apps::default());
+        isolate.set_slot(Timers::default());
+        isolate.set_slot(natives::Quit::default());
         let context = {
             v8::scope!(let scope, &mut isolate);
             let context = v8::Context::new(scope, Default::default());
             let scope = &mut v8::ContextScope::new(scope, context);
-            install_natives(scope, context);
+            natives::install(scope, context);
             v8::Global::new(scope, context)
         };
         let mut script = Self {
@@ -49,6 +58,7 @@ impl Script {
             nodes: HashMap::new(),
             ids: HashMap::new(),
             images: Images::default(),
+            represented: HashMap::new(),
         };
         script.evaluate(source)?;
         Ok(script)
@@ -97,10 +107,16 @@ impl Script {
     }
 
     pub fn toplevels(&mut self, toplevels: &[Toplevel]) -> Result<(), Error> {
+        let apps = self.isolate.get_slot_mut::<Apps>().expect("set at startup");
+        let infos: Vec<_> = toplevels
+            .iter()
+            .map(|toplevel| apps.info(toplevel.app_id).clone())
+            .collect();
         self.call("toplevels", |scope| {
             let items: Vec<v8::Local<v8::Value>> = toplevels
                 .iter()
-                .map(|toplevel| {
+                .zip(&infos)
+                .map(|(toplevel, info)| {
                     let object = v8::Object::new(scope);
                     let set =
                         |scope: &mut v8::PinScope, name: &str, value: v8::Local<v8::Value>| {
@@ -109,17 +125,12 @@ impl Script {
                         };
                     let id = v8::Integer::new_from_unsigned(scope, toplevel.id).into();
                     set(scope, "id", id);
+                    let icon = info.icon.as_deref().and_then(|icon| icon.to_str());
                     for (field, value) in [
                         ("title", toplevel.title),
                         ("appId", toplevel.app_id),
-                        ("name", toplevel.name),
-                        (
-                            "icon",
-                            toplevel
-                                .icon
-                                .and_then(|icon| icon.to_str())
-                                .unwrap_or_default(),
-                        ),
+                        ("name", info.name.as_str()),
+                        ("icon", icon.unwrap_or_default()),
                     ] {
                         let value = v8::String::new(scope, value)
                             .expect("names are short")
@@ -140,7 +151,58 @@ impl Script {
         })
     }
 
-    pub fn take_requests(&mut self) -> Vec<ToplevelRequest> {
+    pub fn scroll(&mut self, delta: f32) -> Result<(), Error> {
+        self.call("scroll", |scope| {
+            vec![v8::Number::new(scope, f64::from(delta)).into()]
+        })
+    }
+
+    pub fn emit(&mut self, topic: &str, json: &str) -> Result<(), Error> {
+        self.call("emit", |scope| {
+            let topic = v8::String::new(scope, topic).expect("topics are short");
+            let json = v8::String::new(scope, json).expect("feeds are small");
+            let value = v8::json::parse(scope, json).unwrap_or_else(|| v8::null(scope).into());
+            vec![topic.into(), value]
+        })
+    }
+
+    pub fn next_deadline(&mut self) -> Option<Instant> {
+        self.isolate
+            .get_slot::<Timers>()
+            .expect("set at startup")
+            .next_deadline()
+    }
+
+    pub fn fire_due(&mut self) -> Result<(), Error> {
+        let due = self
+            .isolate
+            .get_slot_mut::<Timers>()
+            .expect("set at startup")
+            .take_due(Instant::now());
+        if due.is_empty() {
+            return Ok(());
+        }
+        self.call("fire", |scope| {
+            let ids: Vec<v8::Local<v8::Value>> = due
+                .iter()
+                .map(|&id| v8::Integer::new_from_unsigned(scope, id).into())
+                .collect();
+            vec![v8::Array::new_with_elements(scope, &ids).into()]
+        })
+    }
+
+    pub fn quitting(&self) -> bool {
+        self.isolate
+            .get_slot::<natives::Quit>()
+            .expect("set at startup")
+            .0
+    }
+
+    pub fn represented(&self) -> impl Iterator<Item = (Node, u32)> + '_ {
+        self.represented.iter().map(|(&id, &node)| (node, id))
+    }
+
+    pub fn take_requests(&mut self) -> Vec<Request> {
         std::mem::take(
             &mut self
                 .isolate
@@ -184,6 +246,7 @@ impl Script {
                 Op::Remove(id) => {
                     let node = self.nodes[&id];
                     let removed = scene.remove(node);
+                    self.represented.retain(|_, shown| !removed.contains(shown));
                     for node in removed {
                         if let Some(id) = self.ids.remove(&node) {
                             self.nodes.remove(&id);
@@ -192,8 +255,12 @@ impl Script {
                 }
                 Op::Mount(id) => scene.append(scene.root(), self.nodes[&id]),
                 Op::Listen(id) => scene.set_listening(self.nodes[&id], true),
-                Op::Image(id, source, fit) => {
-                    self.images.apply(scene, self.nodes[&id], &source, fit)
+                Op::Image(id, source, fit, tint) => {
+                    self.images
+                        .apply(scene, self.nodes[&id], &source, fit, tint)
+                }
+                Op::Represent(id, toplevel) => {
+                    self.represented.insert(toplevel, self.nodes[&id]);
                 }
             }
         }
@@ -238,25 +305,6 @@ impl Script {
     }
 }
 
-fn install_natives(scope: &mut v8::PinScope, context: v8::Local<v8::Context>) {
-    let adler = v8::Object::new(scope);
-    let natives = [
-        ("flush", v8::Function::new(scope, flush)),
-        ("log", v8::Function::new(scope, log)),
-        ("toplevel", v8::Function::new(scope, toplevel)),
-    ];
-    for (name, function) in natives {
-        let name = v8::String::new(scope, name).expect("short");
-        adler.set(
-            scope,
-            name.into(),
-            function.expect("natives compile").into(),
-        );
-    }
-    let key = v8::String::new(scope, "adler").expect("short");
-    context.global(scope).set(scope, key.into(), adler.into());
-}
-
 fn global_adler<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     context: v8::Local<v8::Context>,
@@ -275,43 +323,4 @@ fn exception(scope: &mut v8::PinnedRef<'_, v8::TryCatch<'_, '_, v8::HandleScope<
         || "the script failed".to_owned(),
         |value| value.to_rust_string_lossy(scope),
     )
-}
-
-fn flush<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    arguments: v8::FunctionCallbackArguments<'s>,
-    _: v8::ReturnValue,
-) {
-    let Ok(batch) = v8::Local::<v8::Array>::try_from(arguments.get(0)) else {
-        return;
-    };
-    let mut ops = Vec::new();
-    decode(scope, batch, &mut ops);
-    scope
-        .get_slot_mut::<Pending>()
-        .expect("set at startup")
-        .0
-        .extend(ops);
-}
-
-fn log(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    eprintln!("{}", arguments.get(0).to_rust_string_lossy(scope));
-}
-
-fn toplevel(
-    scope: &mut v8::PinScope,
-    arguments: v8::FunctionCallbackArguments,
-    _: v8::ReturnValue,
-) {
-    let Some(id) = arguments.get(0).uint32_value(scope) else {
-        return;
-    };
-    let action = arguments.get(1).to_rust_string_lossy(scope);
-    if let Some(request) = decode_request(&action, id) {
-        scope
-            .get_slot_mut::<Requests>()
-            .expect("set at startup")
-            .0
-            .push(request);
-    }
 }

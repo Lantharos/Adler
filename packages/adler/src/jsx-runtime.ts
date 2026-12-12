@@ -1,4 +1,5 @@
 import { host } from "./host.ts";
+import { resolve, tone, toned, type Color } from "./scheme.ts";
 import { createEffect, untrack } from "./signals.ts";
 import type { Style } from "./style.ts";
 
@@ -12,6 +13,7 @@ export interface ViewProps {
   class?: string;
   style?: Style | (() => Style);
   onClick?: () => void;
+  represents?: number[];
   children?: Child;
 }
 
@@ -20,6 +22,7 @@ export interface ImageProps {
   style?: Style | (() => Style);
   src: string | (() => string);
   fit?: "cover" | "contain";
+  tint?: Color;
   onClick?: () => void;
 }
 
@@ -48,27 +51,40 @@ export function Fragment(props: { children?: Child }): Child {
   return props.children;
 }
 
+function applyStyle(id: number, style: Style | (() => Style) | undefined) {
+  if (typeof style === "function") createEffect(() => host.style(id, resolve(style())));
+  else if (style && toned(style)) createEffect(() => host.style(id, resolve(style)));
+  else if (style) host.style(id, style);
+}
+
 function view(props: ViewProps): AdlerNode {
   const id = host.create();
-  const { style, onClick, children } = props;
-  if (typeof style === "function") createEffect(() => host.style(id, style()));
-  else if (style) host.style(id, style);
+  const { style, onClick, represents, children } = props;
+  applyStyle(id, style);
   if (onClick) host.on(id, "click", onClick);
+  represents?.forEach((toplevel) => host.represent(id, toplevel));
   if (isText(children)) host.text(id, String(children));
-  else if (typeof children === "function") region(id, children);
-  else nodes(children).forEach((child) => host.append(id, child));
+  else adopt(id, children);
   return { id };
 }
 
 function image(props: ImageProps): AdlerNode {
   const id = host.create();
-  const { style, src, fit = "cover", onClick } = props;
-  if (typeof style === "function") createEffect(() => host.style(id, style()));
-  else if (style) host.style(id, style);
-  if (typeof src === "function") createEffect(() => host.image(id, src(), fit));
-  else host.image(id, src, fit);
+  const { style, src, fit = "cover", tint = "", onClick } = props;
+  applyStyle(id, style);
+  if (typeof src === "function" || typeof tint === "object") {
+    createEffect(() => host.image(id, typeof src === "function" ? src() : src, fit, tone(tint)));
+  } else {
+    host.image(id, src, fit, tint);
+  }
   if (onClick) host.on(id, "click", onClick);
   return { id };
+}
+
+function adopt(parent: number, child: Child) {
+  if (typeof child === "function") region(parent, child);
+  else if (Array.isArray(child)) child.forEach((part) => adopt(parent, part));
+  else nodes(child).forEach((node) => host.append(parent, node));
 }
 
 function region(parent: number, read: () => Child) {

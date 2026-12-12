@@ -2,6 +2,12 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::{Image, Region};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GlassArea {
+    pub rect: [i32; 4],
+    pub radius: i32,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct Quad {
@@ -49,7 +55,7 @@ pub struct DisplayList {
     pub textures: Vec<Image>,
     pub batches: Vec<Batch>,
     pub damage: Vec<Region>,
-    pub glass: Vec<[i32; 4]>,
+    pub glass: Vec<GlassArea>,
 }
 
 impl DisplayList {

@@ -1,0 +1,187 @@
+use crate::apps::{AppInfo, Apps};
+use crate::desktop::{Requests, decode_request};
+use crate::ops::{Pending, decode};
+use crate::timers::Timers;
+
+#[derive(Default)]
+pub(crate) struct Quit(pub(crate) bool);
+
+pub(crate) fn install(scope: &mut v8::PinScope, context: v8::Local<v8::Context>) {
+    let adler = v8::Object::new(scope);
+    let natives = [
+        ("flush", v8::Function::new(scope, flush)),
+        ("log", v8::Function::new(scope, log)),
+        ("toplevel", v8::Function::new(scope, toplevel)),
+        ("app", v8::Function::new(scope, app)),
+        ("apps", v8::Function::new(scope, list_apps)),
+        ("symbol", v8::Function::new(scope, symbol)),
+        ("quit", v8::Function::new(scope, quit)),
+        ("spawn", v8::Function::new(scope, spawn)),
+        ("launch", v8::Function::new(scope, launch)),
+        ("timer", v8::Function::new(scope, timer)),
+        ("cancelTimer", v8::Function::new(scope, cancel_timer)),
+    ];
+    for (name, function) in natives {
+        let name = v8::String::new(scope, name).expect("short");
+        adler.set(
+            scope,
+            name.into(),
+            function.expect("natives compile").into(),
+        );
+    }
+    let key = v8::String::new(scope, "adler").expect("short");
+    context.global(scope).set(scope, key.into(), adler.into());
+}
+
+fn flush<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    arguments: v8::FunctionCallbackArguments<'s>,
+    _: v8::ReturnValue,
+) {
+    let Ok(batch) = v8::Local::<v8::Array>::try_from(arguments.get(0)) else {
+        return;
+    };
+    let mut ops = Vec::new();
+    decode(scope, batch, &mut ops);
+    scope
+        .get_slot_mut::<Pending>()
+        .expect("set at startup")
+        .0
+        .extend(ops);
+}
+
+fn log(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
+    eprintln!("{}", arguments.get(0).to_rust_string_lossy(scope));
+}
+
+fn toplevel(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    let Some(id) = arguments.get(0).uint32_value(scope) else {
+        return;
+    };
+    let action = arguments.get(1).to_rust_string_lossy(scope);
+    if let Some(request) = decode_request(&action, id) {
+        scope
+            .get_slot_mut::<Requests>()
+            .expect("set at startup")
+            .0
+            .push(request);
+    }
+}
+
+fn app(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    mut result: v8::ReturnValue,
+) {
+    let app_id = arguments.get(0).to_rust_string_lossy(scope);
+    let info = apps(scope).info(&app_id).clone();
+    let object = app_object(scope, &app_id, &info);
+    result.set(object.into());
+}
+
+fn list_apps(
+    scope: &mut v8::PinScope,
+    _: v8::FunctionCallbackArguments,
+    mut result: v8::ReturnValue,
+) {
+    let listed = apps(scope).all();
+    let objects: Vec<v8::Local<v8::Value>> = listed
+        .iter()
+        .map(|app| app_object(scope, &app.id, &app.info).into())
+        .collect();
+    result.set(v8::Array::new_with_elements(scope, &objects).into());
+}
+
+fn symbol(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    mut result: v8::ReturnValue,
+) {
+    let name = arguments.get(0).to_rust_string_lossy(scope);
+    let path = apps(scope)
+        .symbol(&name)
+        .and_then(|path| path.to_str())
+        .unwrap_or_default()
+        .to_owned();
+    result.set(
+        v8::String::new(scope, &path)
+            .expect("paths are short")
+            .into(),
+    );
+}
+
+fn quit(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
+    scope.get_slot_mut::<Quit>().expect("set at startup").0 = true;
+}
+
+fn spawn(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
+    let Ok(command) = v8::Local::<v8::Array>::try_from(arguments.get(0)) else {
+        return;
+    };
+    let words: Vec<String> = (0..command.length())
+        .filter_map(|index| command.get_index(scope, index))
+        .map(|word| word.to_rust_string_lossy(scope))
+        .collect();
+    crate::apps::spawn(&words);
+}
+
+fn apps<'a>(scope: &'a mut v8::PinScope) -> &'a mut Apps {
+    scope.get_slot_mut::<Apps>().expect("set at startup")
+}
+
+fn app_object<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    app_id: &str,
+    info: &AppInfo,
+) -> v8::Local<'s, v8::Object> {
+    let object = v8::Object::new(scope);
+    let icon = info
+        .icon
+        .as_deref()
+        .and_then(|icon| icon.to_str())
+        .unwrap_or_default();
+    for (field, value) in [("id", app_id), ("name", info.name.as_str()), ("icon", icon)] {
+        let key = v8::String::new(scope, field).expect("short");
+        let value = v8::String::new(scope, value).expect("names are short");
+        object.set(scope, key.into(), value.into());
+    }
+    let key = v8::String::new(scope, "launchable").expect("short");
+    let launchable = v8::Boolean::new(scope, info.exec.is_some());
+    object.set(scope, key.into(), launchable.into());
+    object
+}
+
+fn launch(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
+    let app_id = arguments.get(0).to_rust_string_lossy(scope);
+    apps(scope).launch(&app_id);
+}
+
+fn timer(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    mut result: v8::ReturnValue,
+) {
+    let milliseconds = arguments.get(0).number_value(scope).unwrap_or(0.0);
+    let id = scope
+        .get_slot_mut::<Timers>()
+        .expect("set at startup")
+        .add(milliseconds);
+    result.set_uint32(id);
+}
+
+fn cancel_timer(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    if let Some(id) = arguments.get(0).uint32_value(scope) {
+        scope
+            .get_slot_mut::<Timers>()
+            .expect("set at startup")
+            .cancel(id);
+    }
+}

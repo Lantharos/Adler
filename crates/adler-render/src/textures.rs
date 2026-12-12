@@ -5,7 +5,7 @@ use ash::vk;
 
 use crate::Error;
 use crate::buffer::HostBuffer;
-use crate::gpu::{Gpu, color_range};
+use crate::gpu::Gpu;
 
 const KEEP_UNUSED_FRAMES: u64 = 4;
 
@@ -40,6 +40,8 @@ impl Textures {
                 &vk::SamplerCreateInfo::default()
                     .mag_filter(vk::Filter::LINEAR)
                     .min_filter(vk::Filter::LINEAR)
+                    .mipmap_mode(vk::SamplerMipmapMode::LINEAR)
+                    .max_lod(vk::LOD_CLAMP_NONE)
                     .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
                     .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE),
                 None,
@@ -108,17 +110,22 @@ impl Textures {
             height: picture.height,
             depth: 1,
         };
+        let levels = picture.width.max(picture.height).max(1).ilog2() + 1;
         let image = unsafe {
             device.create_image(
                 &vk::ImageCreateInfo::default()
                     .image_type(vk::ImageType::TYPE_2D)
                     .format(format)
                     .extent(extent)
-                    .mip_levels(1)
+                    .mip_levels(levels)
                     .array_layers(1)
                     .samples(vk::SampleCountFlags::TYPE_1)
                     .tiling(vk::ImageTiling::OPTIMAL)
-                    .usage(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST)
+                    .usage(
+                        vk::ImageUsageFlags::SAMPLED
+                            | vk::ImageUsageFlags::TRANSFER_SRC
+                            | vk::ImageUsageFlags::TRANSFER_DST,
+                    )
                     .initial_layout(vk::ImageLayout::UNDEFINED),
                 None,
             )?
@@ -141,7 +148,7 @@ impl Textures {
                     .image(image)
                     .view_type(vk::ImageViewType::TYPE_2D)
                     .format(format)
-                    .subresource_range(color_range()),
+                    .subresource_range(mip_range(0, levels)),
                 None,
             )?
         };
@@ -151,7 +158,8 @@ impl Textures {
             vk::BufferUsageFlags::TRANSFER_SRC,
         )?;
         staging.write_at(0, &picture.pixels);
-        let barrier = |from: vk::ImageLayout,
+        let barrier = |range: vk::ImageSubresourceRange,
+                       from: vk::ImageLayout,
                        to: vk::ImageLayout,
                        stages: [vk::PipelineStageFlags2; 2],
                        access: [vk::AccessFlags2; 2]| {
@@ -163,7 +171,7 @@ impl Textures {
                 .old_layout(from)
                 .new_layout(to)
                 .image(image)
-                .subresource_range(color_range())];
+                .subresource_range(range)];
             unsafe {
                 device.cmd_pipeline_barrier2(
                     cmd,
@@ -172,6 +180,7 @@ impl Textures {
             };
         };
         barrier(
+            mip_range(0, levels),
             vk::ImageLayout::UNDEFINED,
             vk::ImageLayout::TRANSFER_DST_OPTIMAL,
             [vk::PipelineStageFlags2::NONE, vk::PipelineStageFlags2::COPY],
@@ -184,19 +193,61 @@ impl Textures {
                 image,
                 vk::ImageLayout::TRANSFER_DST_OPTIMAL,
                 &[vk::BufferImageCopy::default()
-                    .image_subresource(
-                        vk::ImageSubresourceLayers::default()
-                            .aspect_mask(vk::ImageAspectFlags::COLOR)
-                            .layer_count(1),
-                    )
+                    .image_subresource(mip_layers(0))
                     .image_extent(extent)],
             );
         }
+        let mut size = [picture.width as i32, picture.height as i32];
+        for level in 1..levels {
+            barrier(
+                mip_range(level - 1, 1),
+                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                [vk::PipelineStageFlags2::TRANSFER; 2],
+                [
+                    vk::AccessFlags2::TRANSFER_WRITE,
+                    vk::AccessFlags2::TRANSFER_READ,
+                ],
+            );
+            let next = [(size[0] / 2).max(1), (size[1] / 2).max(1)];
+            unsafe {
+                device.cmd_blit_image(
+                    cmd,
+                    image,
+                    vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                    image,
+                    vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                    &[vk::ImageBlit::default()
+                        .src_subresource(mip_layers(level - 1))
+                        .src_offsets(corners(size))
+                        .dst_subresource(mip_layers(level))
+                        .dst_offsets(corners(next))],
+                    vk::Filter::LINEAR,
+                );
+            }
+            size = next;
+        }
+        if levels > 1 {
+            barrier(
+                mip_range(0, levels - 1),
+                vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                [
+                    vk::PipelineStageFlags2::TRANSFER,
+                    vk::PipelineStageFlags2::FRAGMENT_SHADER,
+                ],
+                [
+                    vk::AccessFlags2::TRANSFER_READ,
+                    vk::AccessFlags2::SHADER_SAMPLED_READ,
+                ],
+            );
+        }
         barrier(
+            mip_range(levels - 1, 1),
             vk::ImageLayout::TRANSFER_DST_OPTIMAL,
             vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
             [
-                vk::PipelineStageFlags2::COPY,
+                vk::PipelineStageFlags2::TRANSFER,
                 vk::PipelineStageFlags2::FRAGMENT_SHADER,
             ],
             [
@@ -222,4 +273,32 @@ impl Textures {
         }
         unsafe { gpu.device.destroy_sampler(self.sampler, None) };
     }
+}
+
+fn mip_range(base: u32, count: u32) -> vk::ImageSubresourceRange {
+    vk::ImageSubresourceRange {
+        aspect_mask: vk::ImageAspectFlags::COLOR,
+        base_mip_level: base,
+        level_count: count,
+        base_array_layer: 0,
+        layer_count: 1,
+    }
+}
+
+fn mip_layers(level: u32) -> vk::ImageSubresourceLayers {
+    vk::ImageSubresourceLayers::default()
+        .aspect_mask(vk::ImageAspectFlags::COLOR)
+        .mip_level(level)
+        .layer_count(1)
+}
+
+fn corners([width, height]: [i32; 2]) -> [vk::Offset3D; 2] {
+    [
+        vk::Offset3D::default(),
+        vk::Offset3D {
+            x: width,
+            y: height,
+            z: 1,
+        },
+    ]
 }

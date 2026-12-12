@@ -1,11 +1,18 @@
-use adler_scene::taffy::prelude::*;
-use adler_scene::{Scene, Visual};
-use adler_script::{Script, ScriptKey, Toplevel, ToplevelRequest};
+use std::collections::HashMap;
 
-use crate::apps::{AppInfo, Apps};
+use adler_scene::taffy::prelude::*;
+use adler_scene::{Node, Scene, Visual};
+use adler_script::{Request, Script, ScriptKey, Toplevel};
+use adler_wayland::Wake;
+
+use crate::feed::{Feed, Update};
 use crate::{App, AppOptions, Error, Event};
 
-pub fn run_script(options: AppOptions, source: &str) -> Result<(), Error> {
+pub fn run_script(
+    options: AppOptions,
+    source: &str,
+    mut feeds: Vec<Box<dyn Feed>>,
+) -> Result<(), Error> {
     let mut scene = Scene::new(
         Style {
             size: Size {
@@ -18,53 +25,96 @@ pub fn run_script(options: AppOptions, source: &str) -> Result<(), Error> {
         Visual::default(),
     );
     let mut script = Script::new(source)?;
+    for feed in &mut feeds {
+        if feed.fd().is_none() {
+            emit(&mut script, feed.read())?;
+            continue;
+        }
+        emit(&mut script, feed.read())?;
+    }
     script.apply(&mut scene);
-    let mut failure = None;
-    let mut apps = Apps::default();
-    App::new(options, scene)?.run(|scene, window, event| {
-        let handled = match event {
-            Event::Toplevels => {
-                let toplevels = window.toplevels();
-                let infos: Vec<AppInfo> = toplevels
-                    .iter()
-                    .map(|toplevel| apps.info(&toplevel.app_id).clone())
-                    .collect();
-                let listed: Vec<Toplevel> = toplevels
-                    .iter()
-                    .zip(&infos)
-                    .map(|(toplevel, info)| Toplevel {
-                        id: toplevel.id,
-                        title: &toplevel.title,
-                        app_id: &toplevel.app_id,
-                        name: &info.name,
-                        icon: info.icon.as_deref(),
-                        activated: toplevel.activated,
-                        minimized: toplevel.minimized,
-                    })
-                    .collect();
-                script.toplevels(&listed)
-            }
-            Event::Click(node) => script.click(node),
-            Event::Key(key) => script.key(ScriptKey {
-                name: key.keysym.name().unwrap_or_default(),
-                text: key.text,
-                shift: key.modifiers.shift,
-                ctrl: key.modifiers.ctrl,
-                alt: key.modifiers.alt,
-                logo: key.modifiers.logo,
-            }),
+    let mut app = App::new(options, scene)?;
+    let mut placed = HashMap::new();
+    loop {
+        let wake = Wake {
+            deadline: script.next_deadline(),
+            fds: feeds.iter().filter_map(|feed| feed.fd()).collect(),
         };
-        if let Err(error) = handled {
-            failure.get_or_insert(error);
+        let Some(events) = app.wait(wake)? else {
+            return Ok(());
+        };
+        for event in events {
+            match event {
+                Event::Toplevels => {
+                    let listed = app.window().toplevels();
+                    script.toplevels(&toplevels(&listed))?;
+                }
+                Event::Click(node) => script.click(node)?,
+                Event::Key(key) => script.key(ScriptKey {
+                    name: key.keysym.name().unwrap_or_default(),
+                    text: key.text,
+                    shift: key.modifiers.shift,
+                    ctrl: key.modifiers.ctrl,
+                    alt: key.modifiers.alt,
+                    logo: key.modifiers.logo,
+                })?,
+                Event::Scroll(delta) => script.scroll(delta)?,
+                Event::Ready(index) => emit(&mut script, feeds[index].read())?,
+                Event::Due => script.fire_due()?,
+            }
         }
         for request in script.take_requests() {
+            let window = app.window();
             match request {
-                ToplevelRequest::Activate(id) => window.activate_toplevel(id),
-                ToplevelRequest::Minimize(id) => window.minimize_toplevel(id),
-                ToplevelRequest::Close(id) => window.close_toplevel(id),
+                Request::Activate(id) => window.activate_toplevel(id),
+                Request::Minimize(id) => window.minimize_toplevel(id),
+                Request::Close(id) => window.close_toplevel(id),
             }
         }
-        script.apply(scene);
-    })?;
-    failure.map_or(Ok(()), Err)
+        if script.quitting() {
+            return Ok(());
+        }
+        script.apply(app.scene());
+        app.present()?;
+        place(&mut app, &script, &mut placed);
+    }
+}
+
+fn emit(script: &mut Script, updates: Vec<Update>) -> Result<(), Error> {
+    for update in updates {
+        script.emit(update.topic, &update.json)?;
+    }
+    Ok(())
+}
+
+fn toplevels(listed: &[adler_wayland::Toplevel]) -> Vec<Toplevel<'_>> {
+    listed
+        .iter()
+        .map(|toplevel| Toplevel {
+            id: toplevel.id,
+            title: &toplevel.title,
+            app_id: &toplevel.app_id,
+            activated: toplevel.activated,
+            minimized: toplevel.minimized,
+        })
+        .collect()
+}
+
+fn place(app: &mut App, script: &Script, placed: &mut HashMap<u32, [i32; 4]>) {
+    let represented: Vec<(Node, u32)> = script.represented().collect();
+    placed.retain(|id, _| represented.iter().any(|&(_, shown)| shown == *id));
+    for (node, id) in represented {
+        let Some([x, y, width, height]) = app.scene().rect(node) else {
+            continue;
+        };
+        let rect = [
+            x.round() as i32,
+            y.round() as i32,
+            width.round() as i32,
+            height.round() as i32,
+        ];
+        if placed.insert(id, rect) != Some(rect) {
+            app.window().place_toplevel(id, rect);
+        }
+    }
 }

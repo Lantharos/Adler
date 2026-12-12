@@ -1,9 +1,11 @@
+import type { Color } from "./scheme.ts";
+
 export type Length = number | `${number}%` | "auto";
 export type Align = "start" | "center" | "end" | "stretch" | "between" | "around" | "evenly";
 
 export interface Surface {
-  background?: string;
-  borderColor?: string;
+  background?: Color;
+  borderColor?: Color;
 }
 
 export interface Style extends Surface {
@@ -26,9 +28,10 @@ export interface Style extends Surface {
   borderWidth?: number;
   radius?: number;
   glass?: boolean;
-  color?: string;
+  color?: Color;
   fontSize?: number;
   fontWeight?: number;
+  textAlign?: "start" | "center" | "end";
   hover?: Surface;
   pressed?: Surface;
 }

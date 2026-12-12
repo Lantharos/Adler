@@ -5,9 +5,11 @@ interface Computation {
   sources: Subscribers[];
   cleanups: (() => void)[];
   children: Computation[];
+  destroyed: boolean;
 }
 
 let observer: Computation | null = null;
+let tracking = false;
 let batching = 0;
 const queued = new Set<Computation>();
 
@@ -18,7 +20,7 @@ export function createSignal<T>(initial: T): [Accessor<T>, Setter<T>] {
   let value = initial;
   const subscribers: Subscribers = new Set();
   const read = () => {
-    if (observer) {
+    if (observer && tracking) {
       subscribers.add(observer);
       observer.sources.push(subscribers);
     }
@@ -36,18 +38,23 @@ export function createSignal<T>(initial: T): [Accessor<T>, Setter<T>] {
 export function createEffect(effect: () => void): void {
   const computation: Computation = {
     run: () => {
+      if (computation.destroyed) return;
       dispose(computation);
       const parent = observer;
+      const parentTracking = tracking;
       observer = computation;
+      tracking = true;
       try {
         effect();
       } finally {
         observer = parent;
+        tracking = parentTracking;
       }
     },
     sources: [],
     cleanups: [],
     children: [],
+    destroyed: false,
   };
   observer?.children.push(computation);
   computation.run();
@@ -69,12 +76,12 @@ export function batch<T>(work: () => T): T {
 }
 
 export function untrack<T>(read: () => T): T {
-  const parent = observer;
-  observer = null;
+  const parentTracking = tracking;
+  tracking = false;
   try {
     return read();
   } finally {
-    observer = parent;
+    tracking = parentTracking;
   }
 }
 
@@ -95,7 +102,13 @@ function flushQueued() {
 function dispose(computation: Computation) {
   computation.sources.forEach((subscribers) => subscribers.delete(computation));
   computation.sources = [];
-  computation.children.forEach(dispose);
+  computation.children.forEach(destroy);
   computation.children = [];
   computation.cleanups.splice(0).forEach((cleanup) => cleanup());
+}
+
+function destroy(computation: Computation) {
+  computation.destroyed = true;
+  queued.delete(computation);
+  dispose(computation);
 }

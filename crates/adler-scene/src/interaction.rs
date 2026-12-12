@@ -73,6 +73,20 @@ impl Scene {
         }
     }
 
+    pub fn rect(&self, node: Node) -> Option<[f32; 4]> {
+        let size = self.tree.layout(node.0).ok()?.size;
+        let mut x = 0.0;
+        let mut y = 0.0;
+        let mut current = Some(node.0);
+        while let Some(id) = current {
+            let location = self.tree.layout(id).ok()?.location;
+            x += location.x;
+            y += location.y;
+            current = self.tree.parent(id);
+        }
+        Some([x, y, size.width, size.height])
+    }
+
     fn hit(&self, id: NodeId, origin: (f32, f32), point: (f32, f32)) -> Option<NodeId> {
         let layout = self.tree.layout(id).ok()?;
         let x = origin.0 + layout.location.x;

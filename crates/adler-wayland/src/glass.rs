@@ -15,10 +15,16 @@ pub enum GlassMaterial {
     Maris,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GlassArea {
+    pub rect: [i32; 4],
+    pub radius: i32,
+}
+
 pub(crate) struct Glass {
     effect: ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1,
-    _glass: Option<kestrel_glass_v1::KestrelGlassV1>,
-    region: Vec<[i32; 4]>,
+    glass: Option<kestrel_glass_v1::KestrelGlassV1>,
+    areas: Vec<GlassArea>,
 }
 
 impl Glass {
@@ -28,32 +34,49 @@ impl Glass {
     ) -> Self {
         Self {
             effect,
-            _glass: glass,
-            region: Vec::new(),
+            glass,
+            areas: Vec::new(),
         }
     }
 
     pub(crate) fn set_region(
         &mut self,
-        rects: &[[i32; 4]],
+        areas: &[GlassArea],
         compositor: &wl_compositor::WlCompositor,
         qh: &QueueHandle<State>,
     ) {
-        if self.region == rects {
+        if self.areas == areas {
             return;
         }
-        self.region = rects.to_vec();
-        if rects.is_empty() {
+        self.areas = areas.to_vec();
+        if let Some(glass) = &self.glass {
+            glass.set_corners(corners(areas));
+        }
+        if areas.is_empty() {
             self.effect.set_blur_region(None);
             return;
         }
         let region = compositor.create_region(qh, ());
-        for &[x, y, width, height] in rects {
+        for area in areas {
+            let [x, y, width, height] = area.rect;
             region.add(x, y, width, height);
         }
         self.effect.set_blur_region(Some(&region));
         region.destroy();
     }
+}
+
+fn corners(areas: &[GlassArea]) -> Vec<u8> {
+    areas
+        .iter()
+        .filter(|area| area.radius > 0)
+        .flat_map(|area| {
+            let [x, y, width, height] = area.rect;
+            let shape = kestrel_glass_v1::CornerShape::Squircle as i32;
+            [x, y, width, height, area.radius, shape]
+        })
+        .flat_map(i32::to_ne_bytes)
+        .collect()
 }
 
 impl Dispatch<kestrel_glass_v1::KestrelGlassV1, ()> for State {

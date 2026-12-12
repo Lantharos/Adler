@@ -67,6 +67,7 @@ fn main() -> Result<(), adler::Error> {
             TextStyle {
                 size: 28.0,
                 weight: 600.0,
+                ..Default::default()
             },
             ink,
         ),
@@ -101,6 +102,7 @@ fn main() -> Result<(), adler::Error> {
                     TextStyle {
                         size: 15.0,
                         weight: 500.0,
+                        ..Default::default()
                     },
                     ink,
                 ),
@@ -131,6 +133,7 @@ fn main() -> Result<(), adler::Error> {
             TextStyle {
                 size: 14.0,
                 weight: 400.0,
+                ..Default::default()
             },
             quiet,
         ),
@@ -168,6 +171,6 @@ fn main() -> Result<(), adler::Error> {
             }
             scene.set_text(card, &typed);
         }
-        Event::Toplevels => {}
+        Event::Toplevels | Event::Scroll(_) | Event::Ready(_) | Event::Due => {}
     })
 }

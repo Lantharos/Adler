@@ -14,6 +14,13 @@ pub enum Layer {
     Overlay,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyboardMode {
+    None,
+    OnDemand,
+    Exclusive,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Edges {
     pub top: bool,
@@ -37,7 +44,7 @@ pub struct LayerOptions {
     pub namespace: String,
     pub anchor: Edges,
     pub exclusive_zone: i32,
-    pub keyboard: bool,
+    pub keyboard: KeyboardMode,
 }
 
 #[derive(Clone, Debug)]
@@ -98,10 +105,14 @@ impl RoleObjects {
                     stretch(size.1, options.anchor.top && options.anchor.bottom),
                 );
                 layer_surface.set_exclusive_zone(options.exclusive_zone);
-                layer_surface.set_keyboard_interactivity(if options.keyboard {
-                    zwlr_layer_surface_v1::KeyboardInteractivity::OnDemand
-                } else {
-                    zwlr_layer_surface_v1::KeyboardInteractivity::None
+                layer_surface.set_keyboard_interactivity(match options.keyboard {
+                    KeyboardMode::None => zwlr_layer_surface_v1::KeyboardInteractivity::None,
+                    KeyboardMode::OnDemand => {
+                        zwlr_layer_surface_v1::KeyboardInteractivity::OnDemand
+                    }
+                    KeyboardMode::Exclusive => {
+                        zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive
+                    }
                 });
                 Self::Layer {
                     _surface: layer_surface,

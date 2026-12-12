@@ -1,11 +1,48 @@
-import type { Toplevel, ToplevelAction } from "./host.ts";
-import { createSignal } from "./signals.ts";
+import type { AppInfo, Toplevel, ToplevelAction } from "./host.ts";
+import { createSignal, type Accessor, type Setter } from "./signals.ts";
 
 const [list, setList] = createSignal<Toplevel[]>([]);
+const feeds = new Map<string, [Accessor<unknown>, Setter<unknown>]>();
+
 adler.toplevels = setList;
+adler.emit = (topic, value) => channel(topic)[1](value);
+
+function channel(topic: string): [Accessor<unknown>, Setter<unknown>] {
+  let found = feeds.get(topic);
+  if (!found) feeds.set(topic, (found = createSignal<unknown>(undefined)));
+  return found;
+}
 
 export const toplevels = list;
 
+export function feed<T>(topic: string): Accessor<T | undefined> {
+  return channel(topic)[0] as Accessor<T | undefined>;
+}
+
 export function controlToplevel(id: number, action: ToplevelAction): void {
   adler.toplevel(id, action);
+}
+
+export function app(appId: string): AppInfo {
+  return adler.app(appId);
+}
+
+export function apps(): AppInfo[] {
+  return adler.apps();
+}
+
+export function symbol(name: string): string {
+  return adler.symbol(name);
+}
+
+export function spawn(...command: string[]): void {
+  adler.spawn(command);
+}
+
+export function quit(): void {
+  adler.quit();
+}
+
+export function launch(appId: string): void {
+  adler.launch(appId);
 }

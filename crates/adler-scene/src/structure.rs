@@ -15,6 +15,7 @@ impl Scene {
                 Typography {
                     size: Some(style.size),
                     weight: Some(style.weight),
+                    align: Some(style.align),
                     color: Some(color),
                 },
                 Some(Text {

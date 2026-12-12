@@ -57,5 +57,5 @@ fn squircle_distance(p: vec2<f32>, half_size: vec2<f32>, radius: f32) -> f32 {
 @fragment
 fn fs_main(image: ImageOut) -> @location(0) vec4<f32> {
     let coverage = clamp(0.5 - squircle_distance(image.local, image.half_size, image.radius), 0.0, 1.0);
-    return textureSampleLevel(picture, picture_sampler, image.uv, 0.0) * coverage;
+    return textureSample(picture, picture_sampler, image.uv) * coverage;
 }

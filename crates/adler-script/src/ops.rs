@@ -1,6 +1,6 @@
-use adler_scene::Fit;
+use adler_scene::{Color, Fit};
 
-use crate::props::Props;
+use crate::props::{Props, parse_color};
 
 pub(crate) enum Op {
     Create(u32),
@@ -11,7 +11,8 @@ pub(crate) enum Op {
     Remove(u32),
     Mount(u32),
     Listen(u32),
-    Image(u32, String, Fit),
+    Image(u32, String, Fit, Option<Color>),
+    Represent(u32, u32),
 }
 
 #[derive(Default)]
@@ -48,8 +49,10 @@ pub(crate) fn decode<'s>(
                     "contain" => Fit::Contain,
                     _ => Fit::Cover,
                 };
-                Op::Image(first, source, fit)
+                let tint = parse_color(&next().to_rust_string_lossy(scope));
+                Op::Image(first, source, fit, tint)
             }
+            9 => Op::Represent(first, number(scope, next())),
             unknown => panic!("Adler's script host sent op {unknown}"),
         });
     }

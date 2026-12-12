@@ -12,5 +12,6 @@ fn main() -> Result<(), adler::Error> {
             list_toplevels: false,
         },
         include_str!(concat!(env!("OUT_DIR"), "/main.js")),
+        Vec::new(),
     )
 }

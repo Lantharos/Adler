@@ -1,6 +1,6 @@
 use adler_scene::taffy::prelude::*;
 use adler_scene::taffy::{Dimension, LengthPercentage, LengthPercentageAuto};
-use adler_scene::{Border, Color, Typography, Visual};
+use adler_scene::{Border, Color, TextAlign, Typography, Visual};
 
 pub(crate) struct Props {
     pub(crate) layout: Style,
@@ -104,6 +104,11 @@ impl Props {
         let typography = Typography {
             size: read.number("fontSize"),
             weight: read.number("fontWeight"),
+            align: read.string("textAlign").map(|align| match align.as_str() {
+                "center" => TextAlign::Center,
+                "end" => TextAlign::End,
+                _ => TextAlign::Start,
+            }),
             color: read.color("color"),
         };
         Self {
@@ -230,7 +235,7 @@ fn justify(value: &str) -> JustifyContent {
     }
 }
 
-fn parse_color(hex: &str) -> Option<Color> {
+pub(crate) fn parse_color(hex: &str) -> Option<Color> {
     let digits = hex.strip_prefix('#')?;
     let expanded: String = match digits.len() {
         3 => digits

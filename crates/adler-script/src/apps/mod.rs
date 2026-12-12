@@ -1,0 +1,104 @@
+mod entry;
+mod icons;
+
+use std::collections::HashMap;
+use std::env;
+use std::os::unix::process::CommandExt;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::thread;
+
+use entry::{Entry, command_words, data_dirs, entries, find_entry};
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct AppInfo {
+    pub(crate) name: String,
+    pub(crate) icon: Option<PathBuf>,
+    pub(crate) exec: Option<String>,
+}
+
+pub(crate) struct Listed {
+    pub(crate) id: String,
+    pub(crate) info: AppInfo,
+}
+
+#[derive(Default)]
+pub(crate) struct Apps {
+    known: HashMap<String, AppInfo>,
+    symbols: HashMap<String, Option<PathBuf>>,
+}
+
+impl Apps {
+    pub(crate) fn info(&mut self, app_id: &str) -> &AppInfo {
+        let app_id = app_id.strip_suffix(".desktop").unwrap_or(app_id);
+        self.known.entry(app_id.to_owned()).or_insert_with(|| {
+            lookup(app_id).unwrap_or_else(|| AppInfo {
+                name: app_id.rsplit('.').next().unwrap_or(app_id).to_owned(),
+                ..AppInfo::default()
+            })
+        })
+    }
+
+    pub(crate) fn symbol(&mut self, name: &str) -> Option<&PathBuf> {
+        self.symbols
+            .entry(name.to_owned())
+            .or_insert_with(|| icons::symbol(name))
+            .as_ref()
+    }
+
+    pub(crate) fn all(&mut self) -> Vec<Listed> {
+        let dirs = data_dirs();
+        let mut listed: Vec<Listed> = entries(&dirs)
+            .into_iter()
+            .filter(|(_, entry)| entry.shown && entry.exec.is_some())
+            .filter_map(|(id, entry)| {
+                let info = info_of(&dirs, entry)?;
+                self.known.insert(id.clone(), info.clone());
+                Some(Listed { id, info })
+            })
+            .collect();
+        listed.sort_by_cached_key(|app| app.info.name.to_lowercase());
+        listed
+    }
+
+    pub(crate) fn launch(&mut self, app_id: &str) {
+        if let Some(exec) = self.info(app_id).exec.clone() {
+            spawn(&command_words(&exec));
+        }
+    }
+}
+
+fn lookup(app_id: &str) -> Option<AppInfo> {
+    let dirs = data_dirs();
+    info_of(&dirs, Entry::read(&find_entry(&dirs, app_id)?)?)
+}
+
+fn info_of(dirs: &[PathBuf], entry: Entry) -> Option<AppInfo> {
+    Some(AppInfo {
+        name: entry.name?,
+        icon: entry.icon.and_then(|icon| icons::app_icon(dirs, &icon)),
+        exec: entry.exec,
+    })
+}
+
+pub(crate) fn spawn(command: &[String]) {
+    let Some((program, arguments)) = command.split_first() else {
+        return;
+    };
+    let beside = env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.join(program)))
+        .filter(|path| !program.contains('/') && path.is_file());
+    let program = beside.unwrap_or_else(|| PathBuf::from(program));
+    match Command::new(&program)
+        .args(arguments)
+        .process_group(0)
+        .stdin(Stdio::null())
+        .spawn()
+    {
+        Ok(mut child) => {
+            thread::spawn(move || child.wait());
+        }
+        Err(error) => eprintln!("adler: couldn't start {}: {error}", program.display()),
+    }
+}
