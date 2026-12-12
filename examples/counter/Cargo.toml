@@ -1,0 +1,11 @@
+[package]
+name = "counter"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+adler.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,8 @@
+{
+  "name": "adler-counter",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@lantharos/adler": "workspace:*"
+  }
+}

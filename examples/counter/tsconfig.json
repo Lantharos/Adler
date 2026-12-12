@@ -1,0 +1,4 @@
+{
+  "extends": "../../packages/adler/tsconfig.json",
+  "include": ["app", "build.ts"]
+}

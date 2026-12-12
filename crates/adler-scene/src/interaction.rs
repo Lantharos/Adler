@@ -31,9 +31,12 @@ impl Scene {
         if data.states.hover != hover || data.states.pressed != pressed {
             data.states.hover = hover;
             data.states.pressed = pressed;
-            data.states.interactive = true;
             self.mark_changed();
         }
+    }
+
+    pub fn set_listening(&mut self, node: Node, listening: bool) {
+        self.data_mut(node).states.listening = listening;
     }
 
     pub(crate) fn effective_visual(&self, id: NodeId) -> Visual {
@@ -88,7 +91,7 @@ impl Scene {
             .find_map(|&child| self.hit(child, (x, y), point))
             .or_else(|| {
                 let data = self.tree.get_node_context(id)?;
-                data.states.interactive.then_some(id)
+                data.states.hit_testable().then_some(id)
             })
     }
 }

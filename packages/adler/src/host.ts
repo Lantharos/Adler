@@ -1,0 +1,120 @@
+import type { Style } from "./style.ts";
+
+const enum Op {
+  Create = 0,
+  Style = 1,
+  Text = 2,
+  Append = 3,
+  Insert = 4,
+  Remove = 5,
+  Mount = 6,
+  Listen = 7,
+}
+
+export interface Key {
+  key: string;
+  text: string | null;
+  shift: boolean;
+  ctrl: boolean;
+  alt: boolean;
+  logo: boolean;
+}
+
+interface Native {
+  flush(ops: unknown[]): void;
+  log(message: string): void;
+}
+
+declare global {
+  var adler: Native & {
+    dispatch(node: number, event: string): void;
+    key(key: Key): void;
+  };
+}
+
+let ops: unknown[] = [];
+let scheduled = false;
+let nextId = 1;
+const handlers = new Map<number, Map<string, () => void>>();
+const children = new Map<number, number[]>();
+const parents = new Map<number, number>();
+const keyListeners = new Set<(key: Key) => void>();
+
+globalThis.console = { log: (...parts: unknown[]) => adler.log(parts.map(String).join(" ")) } as Console;
+adler.dispatch = (node, event) => handlers.get(node)?.get(event)?.();
+adler.key = (key) => keyListeners.forEach((listener) => listener(key));
+
+function push(...op: unknown[]) {
+  ops.push(...op);
+  if (!scheduled) {
+    scheduled = true;
+    Promise.resolve().then(flush);
+  }
+}
+
+function adopt(parent: number, child: number, place: (siblings: number[]) => void) {
+  let siblings = children.get(parent);
+  if (!siblings) children.set(parent, (siblings = []));
+  place(siblings);
+  parents.set(child, parent);
+}
+
+function forget(id: number) {
+  children.get(id)?.forEach(forget);
+  children.delete(id);
+  parents.delete(id);
+  handlers.delete(id);
+}
+
+function flush() {
+  scheduled = false;
+  const batch = ops;
+  ops = [];
+  adler.flush(batch);
+}
+
+export const host = {
+  create(): number {
+    const id = nextId++;
+    push(Op.Create, id);
+    return id;
+  },
+  style(id: number, style: Style) {
+    push(Op.Style, id, style);
+  },
+  text(id: number, content: string) {
+    push(Op.Text, id, content);
+  },
+  append(parent: number, child: number) {
+    push(Op.Append, parent, child);
+    adopt(parent, child, (siblings) => siblings.push(child));
+  },
+  insert(parent: number, child: number, before: number) {
+    push(Op.Insert, parent, child, before);
+    adopt(parent, child, (siblings) => siblings.splice(siblings.indexOf(before), 0, child));
+  },
+  remove(id: number) {
+    push(Op.Remove, id);
+    const parent = parents.get(id);
+    if (parent !== undefined) {
+      const siblings = children.get(parent)!;
+      siblings.splice(siblings.indexOf(id), 1);
+    }
+    forget(id);
+  },
+  mount(id: number) {
+    push(Op.Mount, id);
+  },
+  on(id: number, event: string, handler: () => void) {
+    let events = handlers.get(id);
+    if (!events) {
+      handlers.set(id, (events = new Map()));
+      push(Op.Listen, id);
+    }
+    events.set(event, handler);
+  },
+  onKey(listener: (key: Key) => void): () => void {
+    keyListeners.add(listener);
+    return () => keyListeners.delete(listener);
+  },
+};

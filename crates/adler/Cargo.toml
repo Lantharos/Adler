@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 adler-render.workspace = true
 adler-scene.workspace = true
+adler-script.workspace = true
 adler-text.workspace = true
 adler-wayland.workspace = true
 

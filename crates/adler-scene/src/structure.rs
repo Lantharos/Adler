@@ -1,0 +1,130 @@
+use taffy::{NodeId, Style};
+
+use crate::element::ElementText;
+use crate::scene::{NodeData, Text};
+use crate::{Element, Node, Scene, Typography, Visual};
+
+impl Scene {
+    pub fn create(&mut self, element: Element) -> Node {
+        let (typography, text) = match element.text {
+            Some(ElementText {
+                content,
+                style,
+                color,
+            }) => (
+                Typography {
+                    size: Some(style.size),
+                    weight: Some(style.weight),
+                    color: Some(color),
+                },
+                Some(Text {
+                    content,
+                    layout: None,
+                }),
+            ),
+            None => (Typography::default(), None),
+        };
+        let has_text = text.is_some();
+        let id = self
+            .tree
+            .new_leaf_with_context(
+                element.layout,
+                NodeData {
+                    visual: element.visual,
+                    states: element.states,
+                    typography,
+                    text,
+                },
+            )
+            .expect("taffy accepts new leaves");
+        if has_text {
+            self.text_nodes.push(id);
+        }
+        Node(id)
+    }
+
+    pub fn add(&mut self, parent: Node, element: Element) -> Node {
+        let node = self.create(element);
+        self.append(parent, node);
+        node
+    }
+
+    pub fn append(&mut self, parent: Node, child: Node) {
+        self.tree
+            .add_child(parent.0, child.0)
+            .expect("both nodes belong to this scene");
+        self.needs_layout = true;
+    }
+
+    pub fn insert_before(&mut self, parent: Node, child: Node, before: Node) {
+        let index = self
+            .tree
+            .children(parent.0)
+            .expect("parent belongs to this scene")
+            .iter()
+            .position(|&sibling| sibling == before.0)
+            .expect("the anchor is a child of this parent");
+        self.tree
+            .insert_child_at_index(parent.0, index, child.0)
+            .expect("both nodes belong to this scene");
+        self.needs_layout = true;
+    }
+
+    pub fn remove(&mut self, node: Node) -> Vec<Node> {
+        let mut doomed = vec![node.0];
+        let mut next = 0;
+        while let Some(&id) = doomed.get(next) {
+            doomed.extend(self.tree.children(id).expect("node belongs to this scene"));
+            next += 1;
+        }
+        for &id in doomed.iter().rev() {
+            self.tree.remove(id).expect("node belongs to this scene");
+        }
+        self.text_nodes.retain(|id| !doomed.contains(id));
+        let gone = |slot: Option<NodeId>| slot.filter(|id| !doomed.contains(id));
+        self.hovered = gone(self.hovered);
+        self.pressed = gone(self.pressed);
+        self.needs_layout = true;
+        doomed.into_iter().map(Node).collect()
+    }
+
+    pub fn set_layout(&mut self, node: Node, layout: Style) {
+        self.tree
+            .set_style(node.0, layout)
+            .expect("node belongs to this scene");
+        self.needs_layout = true;
+    }
+
+    pub fn set_visual(&mut self, node: Node, visual: Visual) {
+        let data = self.data_mut(node);
+        if data.visual != visual {
+            data.visual = visual;
+            self.mark_changed();
+        }
+    }
+
+    pub fn set_text(&mut self, node: Node, content: &str) {
+        match &mut self.data_mut(node).text {
+            Some(text) if text.content == content => return,
+            Some(text) => text.content = content.to_owned(),
+            slot @ None => {
+                *slot = Some(Text {
+                    content: content.to_owned(),
+                    layout: None,
+                });
+                self.text_nodes.push(node.0);
+            }
+        }
+        self.relayout_text(node);
+    }
+
+    fn relayout_text(&mut self, node: Node) {
+        if let Some(text) = &mut self.data_mut(node).text {
+            text.layout = None;
+            self.tree
+                .mark_dirty(node.0)
+                .expect("node belongs to this scene");
+            self.needs_layout = true;
+        }
+    }
+}

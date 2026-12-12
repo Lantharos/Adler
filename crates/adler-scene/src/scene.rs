@@ -1,35 +1,36 @@
-use adler_text::{GlyphAtlas, TextLayout, TextStyle, TextSystem};
+use adler_text::{GlyphAtlas, TextLayout, TextSystem};
 use taffy::{AvailableSpace, NodeId, Size, Style, TaffyTree};
 
 use crate::damage::DamageTracker;
-use crate::element::{Element, ElementText, States};
-use crate::{Color, DisplayList, Visual};
+use crate::element::States;
+use crate::paint::Painter;
+use crate::typography::ResolvedTypography;
+use crate::{DisplayList, Typography, Visual};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Node(pub(crate) NodeId);
 
 pub(crate) struct Text {
     pub(crate) content: String,
-    pub(crate) style: TextStyle,
-    pub(crate) color: Color,
     pub(crate) layout: Option<TextLayout>,
 }
 
 pub(crate) struct NodeData {
     pub(crate) visual: Visual,
     pub(crate) states: States,
+    pub(crate) typography: Typography,
     pub(crate) text: Option<Text>,
 }
 
 pub struct Scene {
     pub(crate) tree: TaffyTree<NodeData>,
     pub(crate) root: NodeId,
-    text_nodes: Vec<NodeId>,
+    pub(crate) text_nodes: Vec<NodeId>,
     pub(crate) hovered: Option<NodeId>,
     pub(crate) pressed: Option<NodeId>,
     damage: DamageTracker,
     size: (f32, f32),
-    needs_layout: bool,
+    pub(crate) needs_layout: bool,
     changed: bool,
 }
 
@@ -42,6 +43,7 @@ impl Scene {
                 NodeData {
                     visual,
                     states: States::default(),
+                    typography: Typography::default(),
                     text: None,
                 },
             )
@@ -63,65 +65,6 @@ impl Scene {
         Node(self.root)
     }
 
-    pub fn add(&mut self, parent: Node, element: Element) -> Node {
-        let text = element.text.map(
-            |ElementText {
-                 content,
-                 style,
-                 color,
-             }| Text {
-                content,
-                style,
-                color,
-                layout: None,
-            },
-        );
-        let has_text = text.is_some();
-        let id = self
-            .tree
-            .new_leaf_with_context(
-                element.layout,
-                NodeData {
-                    visual: element.visual,
-                    states: element.states,
-                    text,
-                },
-            )
-            .expect("taffy accepts new leaves");
-        self.tree
-            .add_child(parent.0, id)
-            .expect("parent belongs to this scene");
-        if has_text {
-            self.text_nodes.push(id);
-        }
-        self.needs_layout = true;
-        Node(id)
-    }
-
-    pub fn set_visual(&mut self, node: Node, visual: Visual) {
-        let data = self.data_mut(node);
-        if data.visual != visual {
-            data.visual = visual;
-            self.changed = true;
-        }
-    }
-
-    pub fn set_text(&mut self, node: Node, content: &str) {
-        let text = self
-            .data_mut(node)
-            .text
-            .as_mut()
-            .expect("node was created with text");
-        if text.content != content {
-            text.content = content.to_owned();
-            text.layout = None;
-            self.tree
-                .mark_dirty(node.0)
-                .expect("node belongs to this scene");
-            self.needs_layout = true;
-        }
-    }
-
     pub(crate) fn mark_changed(&mut self) {
         self.changed = true;
     }
@@ -135,13 +78,21 @@ impl Scene {
             return;
         }
         self.size = (width, height);
-        for &id in &self.text_nodes {
-            let text = self
+        for index in 0..self.text_nodes.len() {
+            let id = self.text_nodes[index];
+            let unshaped = self
                 .tree
-                .get_node_context_mut(id)
-                .and_then(|data| data.text.as_mut());
-            if let Some(text) = text.filter(|text| text.layout.is_none()) {
-                text.layout = Some(text_system.layout(&text.content, text.style));
+                .get_node_context(id)
+                .and_then(|data| data.text.as_ref())
+                .is_some_and(|text| text.layout.is_none());
+            if unshaped {
+                let style = self.resolved_typography(id).style;
+                let text = self
+                    .data_mut(Node(id))
+                    .text
+                    .as_mut()
+                    .expect("checked above");
+                text.layout = Some(text_system.layout(&text.content, style));
             }
         }
         let available = Size {
@@ -192,24 +143,23 @@ impl Scene {
     }
 
     pub fn paint(&mut self, scale: f32, atlas: &mut GlyphAtlas) -> DisplayList {
-        let mut list = DisplayList::default();
         let mut damage = std::mem::take(&mut self.damage);
         damage.begin();
-        crate::paint::node(
-            self,
-            self.root,
-            (0.0, 0.0),
+        let mut painter = Painter {
+            scene: self,
             scale,
             atlas,
-            &mut damage,
-            &mut list,
-        );
+            damage: &mut damage,
+            list: DisplayList::default(),
+        };
+        painter.node(self.root, (0.0, 0.0), ResolvedTypography::default());
+        let mut list = painter.list;
         damage.finish(&mut list);
         self.damage = damage;
         list
     }
 
-    fn data_mut(&mut self, node: Node) -> &mut NodeData {
+    pub(crate) fn data_mut(&mut self, node: Node) -> &mut NodeData {
         self.tree
             .get_node_context_mut(node.0)
             .expect("every node carries its data")

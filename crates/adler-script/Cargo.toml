@@ -1,0 +1,15 @@
+[package]
+name = "adler-script"
+description = "The V8 runtime that runs Adler interfaces written in TSX"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+adler-scene.workspace = true
+v8.workspace = true
+
+[lints]
+workspace = true

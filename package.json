@@ -1,0 +1,12 @@
+{
+  "name": "adler-workspace",
+  "private": true,
+  "workspaces": ["packages/*", "examples/*"],
+  "scripts": {
+    "check": "tsc --noEmit -p packages/adler && tsc --noEmit -p examples/counter"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "latest"
+  }
+}

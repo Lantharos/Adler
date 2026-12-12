@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use kbvm::lookup::LookupTable;
 use kbvm::xkb::Context;
-use kbvm::xkb::diagnostic::WriteToStderr;
+use kbvm::xkb::diagnostic::{Severity, WriteToStderr};
 use kbvm::{Components, GroupIndex, Keycode, ModifierMask};
 
 use crate::input::{InputEvent, Key, Modifiers};
@@ -49,7 +49,7 @@ impl Keyboard {
             bytes.pop();
         }
         self.table = Context::default()
-            .keymap_from_bytes(WriteToStderr, None, &bytes)
+            .keymap_from_bytes((WriteToStderr, Severity::Error), None, &bytes)
             .ok()
             .map(|keymap| keymap.to_builder().build_lookup_table());
     }

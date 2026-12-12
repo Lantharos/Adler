@@ -32,7 +32,13 @@ pub struct ElementText {
 pub(crate) struct States {
     pub(crate) hover: Option<Visual>,
     pub(crate) pressed: Option<Visual>,
-    pub(crate) interactive: bool,
+    pub(crate) listening: bool,
+}
+
+impl States {
+    pub(crate) fn hit_testable(&self) -> bool {
+        self.listening || self.hover.is_some() || self.pressed.is_some()
+    }
 }
 
 pub struct Element {
@@ -59,16 +65,16 @@ impl Element {
 
     pub fn hover(mut self, visual: Visual) -> Self {
         self.states.hover = Some(visual);
-        self.interactive()
+        self
     }
 
     pub fn pressed(mut self, visual: Visual) -> Self {
         self.states.pressed = Some(visual);
-        self.interactive()
+        self
     }
 
-    pub fn interactive(mut self) -> Self {
-        self.states.interactive = true;
+    pub fn listening(mut self) -> Self {
+        self.states.listening = true;
         self
     }
 

@@ -1,0 +1,49 @@
+use crate::props::Props;
+
+pub(crate) enum Op {
+    Create(u32),
+    Style(u32, Box<Props>),
+    Text(u32, String),
+    Append(u32, u32),
+    Insert(u32, u32, u32),
+    Remove(u32),
+    Mount(u32),
+    Listen(u32),
+}
+
+#[derive(Default)]
+pub(crate) struct Pending(pub(crate) Vec<Op>);
+
+pub(crate) fn decode<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    batch: v8::Local<'s, v8::Array>,
+    ops: &mut Vec<Op>,
+) {
+    let items: Vec<_> = (0..batch.length())
+        .map(|index| batch.get_index(scope, index).expect("ops are dense"))
+        .collect();
+    let mut items = items.into_iter();
+    while let Some(code) = items.next() {
+        let mut next = || items.next().expect("every op carries its arguments");
+        let code = number(scope, code);
+        let first = number(scope, next());
+        ops.push(match code {
+            0 => Op::Create(first),
+            1 => Op::Style(first, Box::new(Props::decode(scope, next()))),
+            2 => Op::Text(first, next().to_rust_string_lossy(scope)),
+            3 => Op::Append(first, number(scope, next())),
+            4 => {
+                let child = number(scope, next());
+                Op::Insert(first, child, number(scope, next()))
+            }
+            5 => Op::Remove(first),
+            6 => Op::Mount(first),
+            7 => Op::Listen(first),
+            unknown => panic!("Adler's script host sent op {unknown}"),
+        });
+    }
+}
+
+fn number(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> u32 {
+    value.uint32_value(scope).expect("node ids are numbers")
+}
