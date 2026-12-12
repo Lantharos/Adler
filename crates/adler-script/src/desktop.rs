@@ -11,12 +11,14 @@ pub struct Toplevel<'a> {
     pub app_id: &'a str,
     pub activated: bool,
     pub minimized: bool,
+    pub decorated: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
     Activate(u32),
     Minimize(u32),
+    ToggleMaximized(u32),
     Close(u32),
     Post(String, String),
 }
@@ -86,6 +88,7 @@ pub(crate) fn decode_request(action: &str, id: u32) -> Option<Request> {
     match action {
         "activate" => Some(Request::Activate(id)),
         "minimize" => Some(Request::Minimize(id)),
+        "maximize" => Some(Request::ToggleMaximized(id)),
         "close" => Some(Request::Close(id)),
         _ => None,
     }

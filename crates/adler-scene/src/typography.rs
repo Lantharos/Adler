@@ -9,6 +9,7 @@ pub struct Typography {
     pub weight: Option<f32>,
     pub align: Option<TextAlign>,
     pub color: Option<Color>,
+    pub truncate: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -33,6 +34,7 @@ impl ResolvedTypography {
                 size: own.size.unwrap_or(self.style.size),
                 weight: own.weight.unwrap_or(self.style.weight),
                 align: own.align.unwrap_or(self.style.align),
+                truncate: own.truncate.unwrap_or(self.style.truncate),
             },
             color: own.color.unwrap_or(self.color),
         }
@@ -47,7 +49,8 @@ impl Scene {
         }
         let shaping_changed = data.typography.size != typography.size
             || data.typography.weight != typography.weight
-            || data.typography.align != typography.align;
+            || data.typography.align != typography.align
+            || data.typography.truncate != typography.truncate;
         data.typography = typography;
         self.touch(node.0);
         if shaping_changed {

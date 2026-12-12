@@ -144,6 +144,7 @@ impl Props {
                 _ => TextAlign::Start,
             }),
             color: read.color("color"),
+            truncate: read.boolean("truncate").then_some(true),
         };
         Self {
             layout,

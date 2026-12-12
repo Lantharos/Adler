@@ -14,6 +14,7 @@ pub(crate) enum Op {
     Image(u32, String, Fit, Option<Color>),
     Represent(u32, u32),
     Popup(u32, PopupPlacement),
+    Decoration(u32, u32),
 }
 
 #[derive(Default)]
@@ -78,6 +79,7 @@ pub(crate) fn decode<'s>(
                     },
                 )
             }
+            11 => Op::Decoration(first, number(scope, next())),
             unknown => panic!("Adler's script host sent op {unknown}"),
         });
     }

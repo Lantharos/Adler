@@ -2,7 +2,7 @@ use adler_scene::{Node, Popup};
 use adler_wayland::SurfaceId;
 
 use crate::Error;
-use crate::app::{App, Shown};
+use crate::app::{App, Kind, Shown};
 use crate::placement::position;
 
 impl App {
@@ -13,13 +13,13 @@ impl App {
         let gone: Vec<SurfaceId> = self
             .surfaces
             .iter()
-            .filter(|&(&id, shown)| {
-                id != SurfaceId::MAIN && !popups.iter().any(|popup| popup.root == shown.root)
+            .filter(|(_, shown)| {
+                shown.kind == Kind::Popup && !popups.iter().any(|popup| popup.root == shown.root)
             })
             .map(|(&id, _)| id)
             .collect();
         for id in gone {
-            self.close_popup(id)?;
+            self.close_surface(id)?;
         }
         let mut waiting: Vec<Popup> = popups
             .into_iter()
@@ -74,8 +74,7 @@ impl App {
                 let id = self.window.open_popup(parent, wanted)?;
                 self.renderer
                     .add_surface(id.0, self.window.physical_size(id));
-                self.surfaces
-                    .insert(id, Shown::new(popup.root, Some(wanted)));
+                self.surfaces.insert(id, Shown::popup(popup.root, wanted));
             }
         }
         Ok(true)

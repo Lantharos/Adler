@@ -5,6 +5,8 @@ use parley::{
 
 use crate::atlas::GlyphAtlas;
 
+const ELLIPSIS: &str = "…";
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TextAlign {
     #[default]
@@ -18,6 +20,7 @@ pub struct TextStyle {
     pub size: f32,
     pub weight: f32,
     pub align: TextAlign,
+    pub truncate: bool,
 }
 
 impl Default for TextStyle {
@@ -26,6 +29,7 @@ impl Default for TextStyle {
             size: 14.0,
             weight: 400.0,
             align: TextAlign::Start,
+            truncate: false,
         }
     }
 }
@@ -46,6 +50,14 @@ impl Default for TextSystem {
 
 impl TextSystem {
     pub fn layout(&mut self, text: &str, style: TextStyle) -> TextLayout {
+        TextLayout {
+            layout: self.shape(text, style),
+            ellipsis: style.truncate.then(|| self.shape(ELLIPSIS, style)),
+            max_width: None,
+        }
+    }
+
+    fn shape(&mut self, text: &str, style: TextStyle) -> Layout<()> {
         let mut builder = self
             .layouts
             .ranged_builder(&mut self.fonts, text, 1.0, true);
@@ -62,10 +74,7 @@ impl TextSystem {
         };
         layout.set_alignment(alignment, AlignmentOptions::default());
         layout.break_all_lines(None);
-        TextLayout {
-            layout,
-            max_width: None,
-        }
+        layout
     }
 }
 
@@ -77,12 +86,22 @@ pub struct PlacedGlyph {
 
 pub struct TextLayout {
     layout: Layout<()>,
+    ellipsis: Option<Layout<()>>,
     max_width: Option<f32>,
 }
 
 impl TextLayout {
     pub fn width(&self) -> f32 {
-        self.layout.width()
+        match self.cut() {
+            Some(_) => self.max_width.unwrap_or_default(),
+            None => self.layout.width(),
+        }
+    }
+
+    fn cut(&self) -> Option<(f32, &Layout<()>)> {
+        let ellipsis = self.ellipsis.as_ref()?;
+        let max_width = self.max_width?;
+        (self.layout.width() > max_width).then(|| (max_width - ellipsis.width(), ellipsis))
     }
 
     pub fn height(&self) -> f32 {
@@ -92,7 +111,9 @@ impl TextLayout {
     pub fn fit(&mut self, max_width: Option<f32>) {
         if self.max_width != max_width {
             self.max_width = max_width;
-            self.layout.break_all_lines(max_width);
+            if self.ellipsis.is_none() {
+                self.layout.break_all_lines(max_width);
+            }
         }
     }
 
@@ -103,29 +124,64 @@ impl TextLayout {
         atlas: &mut GlyphAtlas,
         mut place: impl FnMut(PlacedGlyph),
     ) {
-        for line in self.layout.lines() {
-            for item in line.items() {
-                let PositionedLayoutItem::GlyphRun(run) = item else {
+        let Some((room, ellipsis)) = self.cut() else {
+            place_glyphs(
+                &self.layout,
+                origin,
+                scale,
+                f32::INFINITY,
+                atlas,
+                &mut place,
+            );
+            return;
+        };
+        let end = place_glyphs(&self.layout, origin, scale, room, atlas, &mut place);
+        place_glyphs(
+            ellipsis,
+            (origin.0 + end, origin.1),
+            scale,
+            f32::INFINITY,
+            atlas,
+            &mut place,
+        );
+    }
+}
+
+fn place_glyphs(
+    layout: &Layout<()>,
+    origin: (f32, f32),
+    scale: f32,
+    room: f32,
+    atlas: &mut GlyphAtlas,
+    place: &mut impl FnMut(PlacedGlyph),
+) -> f32 {
+    let mut end: f32 = 0.0;
+    for line in layout.lines() {
+        for item in line.items() {
+            let PositionedLayoutItem::GlyphRun(run) = item else {
+                continue;
+            };
+            let font = run.run().font();
+            let size = run.run().font_size() * scale;
+            let coords: &[i16] = bytemuck::cast_slice(run.run().normalized_coords());
+            for glyph in run.positioned_glyphs() {
+                if glyph.x + glyph.advance > room {
+                    return end;
+                }
+                end = end.max(glyph.x + glyph.advance);
+                let x = (origin.0 + glyph.x) * scale;
+                let y = ((origin.1 + glyph.y) * scale).round();
+                let column = x.floor();
+                let Some(rasterized) = atlas.glyph(font, coords, glyph.id, size, x - column) else {
                     continue;
                 };
-                let font = run.run().font();
-                let size = run.run().font_size() * scale;
-                let coords: &[i16] = bytemuck::cast_slice(run.run().normalized_coords());
-                for glyph in run.positioned_glyphs() {
-                    let x = (origin.0 + glyph.x) * scale;
-                    let y = ((origin.1 + glyph.y) * scale).round();
-                    let column = x.floor();
-                    let Some(rasterized) = atlas.glyph(font, coords, glyph.id, size, x - column)
-                    else {
-                        continue;
-                    };
-                    place(PlacedGlyph {
-                        x: column + rasterized.left as f32,
-                        y: y - rasterized.top as f32,
-                        glyph: rasterized,
-                    });
-                }
+                place(PlacedGlyph {
+                    x: column + rasterized.left as f32,
+                    y: y - rasterized.top as f32,
+                    glyph: rasterized,
+                });
             }
         }
     }
+    end
 }

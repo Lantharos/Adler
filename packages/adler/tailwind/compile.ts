@@ -91,6 +91,7 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
     absolute: { position: "absolute" },
     relative: { position: "relative" },
     "ease-release": { settle: "release" },
+    truncate: { truncate: true },
   };
   if (utility in fixed) {
     Object.assign(style, fixed[utility]);

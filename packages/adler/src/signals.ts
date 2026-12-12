@@ -60,6 +60,20 @@ export function createEffect(effect: () => void): void {
   computation.run();
 }
 
+export function createRoot<T>(work: (dispose: () => void) => T): T {
+  const root: Computation = { run: () => {}, sources: [], cleanups: [], children: [], destroyed: false };
+  const parent = observer;
+  const parentTracking = tracking;
+  observer = root;
+  tracking = false;
+  try {
+    return work(() => destroy(root));
+  } finally {
+    observer = parent;
+    tracking = parentTracking;
+  }
+}
+
 export function createMemo<T>(compute: () => T): Accessor<T> {
   const [value, setValue] = createSignal<T>(undefined as T);
   createEffect(() => setValue(() => compute()));

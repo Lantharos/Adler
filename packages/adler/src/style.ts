@@ -42,6 +42,7 @@ export interface Style extends Surface {
   fontSize?: number;
   fontWeight?: number;
   textAlign?: "start" | "center" | "end";
+  truncate?: boolean;
   origin?: [number, number];
   delay?: number;
   settle?: "snappy" | "release";

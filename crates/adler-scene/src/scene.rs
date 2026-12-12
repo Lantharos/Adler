@@ -34,6 +34,7 @@ pub(crate) struct NodeData {
 #[derive(Default)]
 pub(crate) struct Root {
     pub(crate) anchored: Option<Anchored>,
+    pub(crate) decorates: Option<u32>,
     damage: DamageTracker,
     pub(crate) motions: Motions,
     frame: Option<Resize>,

@@ -12,6 +12,7 @@ const enum Op {
   Image = 8,
   Represent = 9,
   Popup = 10,
+  Decoration = 11,
 }
 
 export interface Key {
@@ -39,9 +40,10 @@ export interface Toplevel {
   icon: string;
   activated: boolean;
   minimized: boolean;
+  decorated: boolean;
 }
 
-export type ToplevelAction = "activate" | "minimize" | "close";
+export type ToplevelAction = "activate" | "minimize" | "maximize" | "close";
 
 interface Native {
   flush(ops: unknown[]): void;
@@ -150,6 +152,9 @@ export const host = {
   },
   popup(id: number, side: string, align: string, gap: number, fromCenter: boolean) {
     push(Op.Popup, id, side, align, gap, fromCenter);
+  },
+  decoration(id: number, toplevel: number) {
+    push(Op.Decoration, id, toplevel);
   },
   mount(id: number) {
     push(Op.Mount, id);

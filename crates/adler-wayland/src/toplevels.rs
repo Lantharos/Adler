@@ -5,6 +5,7 @@ use wayland_protocols::ext::foreign_toplevel_list::v1::client::{
     ext_foreign_toplevel_list_v1::{self, ExtForeignToplevelListV1},
 };
 
+use kestrel_protocols::decoration::client::kestrel_decoration_manager_v1::KestrelDecorationManagerV1;
 use kestrel_protocols::toplevel_control::client::{
     kestrel_toplevel_control_manager_v1::KestrelToplevelControlManagerV1,
     kestrel_toplevel_control_v1::{self, KestrelToplevelControlV1},
@@ -19,6 +20,7 @@ pub struct Toplevel {
     pub app_id: String,
     pub activated: bool,
     pub minimized: bool,
+    pub decorated: bool,
 }
 
 pub(crate) struct Entry {
@@ -31,6 +33,7 @@ pub(crate) struct Entry {
 pub(crate) struct Toplevels {
     _list: ExtForeignToplevelListV1,
     controls: Option<KestrelToplevelControlManagerV1>,
+    pub(crate) decorations: Option<KestrelDecorationManagerV1>,
     pub(crate) entries: Vec<Entry>,
     next_id: u32,
 }
@@ -39,10 +42,12 @@ impl Toplevels {
     pub(crate) fn new(
         list: ExtForeignToplevelListV1,
         controls: Option<KestrelToplevelControlManagerV1>,
+        decorations: Option<KestrelDecorationManagerV1>,
     ) -> Self {
         Self {
             _list: list,
             controls,
+            decorations,
             entries: Vec::new(),
             next_id: 1,
         }
@@ -53,6 +58,13 @@ impl Toplevels {
             .iter()
             .filter_map(|entry| entry.shown.clone())
             .collect()
+    }
+
+    pub(crate) fn handle(&self, id: u32) -> Option<&ExtForeignToplevelHandleV1> {
+        self.entries
+            .iter()
+            .find(|entry| entry.pending.id == id)
+            .map(|entry| &entry.handle)
     }
 
     fn control(&self, id: u32) -> Option<&KestrelToplevelControlV1> {
@@ -203,12 +215,18 @@ impl Dispatch<KestrelToplevelControlV1, ExtForeignToplevelHandleV1> for State {
         };
         entry.pending.activated = flags.contains(kestrel_toplevel_control_v1::State::Activated);
         entry.pending.minimized = flags.contains(kestrel_toplevel_control_v1::State::Minimized);
+        entry.pending.decorated = flags.contains(kestrel_toplevel_control_v1::State::Decorated);
         if let Some(shown) = &mut entry.shown
-            && (shown.activated, shown.minimized)
-                != (entry.pending.activated, entry.pending.minimized)
+            && (shown.activated, shown.minimized, shown.decorated)
+                != (
+                    entry.pending.activated,
+                    entry.pending.minimized,
+                    entry.pending.decorated,
+                )
         {
             shown.activated = entry.pending.activated;
             shown.minimized = entry.pending.minimized;
+            shown.decorated = entry.pending.decorated;
             state.changes.toplevels = true;
         }
     }

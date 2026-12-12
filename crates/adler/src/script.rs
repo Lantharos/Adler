@@ -62,6 +62,7 @@ pub fn run_script(
             match request {
                 Request::Activate(id) => window.activate_toplevel(id),
                 Request::Minimize(id) => window.minimize_toplevel(id),
+                Request::ToggleMaximized(id) => window.toggle_maximized(id),
                 Request::Close(id) => window.close_toplevel(id),
                 Request::Post(topic, json) => {
                     for feed in &mut feeds {
@@ -109,6 +110,7 @@ fn toplevels(listed: &[adler_wayland::Toplevel]) -> Vec<Toplevel<'_>> {
             app_id: &toplevel.app_id,
             activated: toplevel.activated,
             minimized: toplevel.minimized,
+            decorated: toplevel.decorated,
         })
         .collect()
 }

@@ -56,6 +56,14 @@ impl Scene {
         released.filter(|&id| Some(id) == self.hovered).map(Node)
     }
 
+    pub fn pointer_on_listener(&self) -> bool {
+        self.lineage(self.hovered).into_iter().any(|id| {
+            self.tree
+                .get_node_context(id)
+                .is_some_and(|data| data.states.listening)
+        })
+    }
+
     pub fn set_states(&mut self, node: Node, variants: Variants) {
         let data = self.data_mut(node);
         if data.states.variants != variants {

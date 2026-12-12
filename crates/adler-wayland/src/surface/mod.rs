@@ -1,3 +1,4 @@
+pub(crate) mod decoration;
 pub(crate) mod dmabuf;
 pub(crate) mod glass;
 pub(crate) mod pane;

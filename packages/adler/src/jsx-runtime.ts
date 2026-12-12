@@ -37,6 +37,13 @@ export interface PopupProps {
   children?: Child;
 }
 
+export interface DecorationProps {
+  class?: string;
+  style?: Style | (() => Style);
+  toplevel: number;
+  children?: Child;
+}
+
 type Component<P> = (props: P) => Child;
 
 export declare namespace JSX {
@@ -45,16 +52,18 @@ export declare namespace JSX {
     view: ViewProps;
     image: ImageProps;
     popup: PopupProps;
+    decoration: DecorationProps;
   }
   interface ElementChildrenAttribute {
     children: {};
   }
 }
 
-export function jsx<P>(type: "view" | "image" | "popup" | Component<P>, props: P): Child {
+export function jsx<P>(type: "view" | "image" | "popup" | "decoration" | Component<P>, props: P): Child {
   if (typeof type === "function") return untrack(() => type(props));
   if (type === "image") return image(props as ImageProps);
   if (type === "popup") return popup(props as PopupProps);
+  if (type === "decoration") return decoration(props as DecorationProps);
   return view(props as ViewProps);
 }
 
@@ -91,6 +100,15 @@ function popup(props: PopupProps): AdlerNode {
   return { id };
 }
 
+function decoration(props: DecorationProps): AdlerNode {
+  const id = host.create();
+  const { style, toplevel, children } = props;
+  host.decoration(id, toplevel);
+  applyStyle(id, style);
+  adopt(id, children);
+  return { id };
+}
+
 function image(props: ImageProps): AdlerNode {
   const id = host.create();
   const { style, src, fit = "cover", tint = "", onClick } = props;
@@ -122,10 +140,16 @@ function region(parent: number, read: () => Child) {
       host.text(textNode, String(value));
       return;
     }
-    current.forEach(host.remove);
-    current = nodes(value);
+    const next = nodes(value);
+    const kept = new Set(next.filter((child) => current.includes(child)));
+    current.filter((child) => !kept.has(child)).forEach(host.remove);
+    next.forEach((child, index) => {
+      if (kept.has(child)) return;
+      const before = next.slice(index + 1).find((later) => kept.has(later)) ?? end;
+      host.insert(parent, child, before);
+    });
+    current = next;
     textNode = isText(value) ? current[0]! : null;
-    current.forEach((child) => host.insert(parent, child, end));
   });
 }
 

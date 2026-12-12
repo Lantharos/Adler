@@ -3,9 +3,10 @@ import { nodes, type Child } from "./jsx-runtime.ts";
 import { onCleanup, untrack } from "./signals.ts";
 import type { Style } from "./style.ts";
 
-export { batch, createEffect, createMemo, createSignal, onCleanup, untrack } from "./signals.ts";
+export { batch, createEffect, createMemo, createRoot, createSignal, onCleanup, untrack } from "./signals.ts";
+export { For, type ForProps } from "./keyed.ts";
 export type { Accessor, Setter } from "./signals.ts";
-export type { AdlerNode, Child, ImageProps, PopupProps, ViewProps } from "./jsx-runtime.ts";
+export type { AdlerNode, Child, DecorationProps, ImageProps, PopupProps, ViewProps } from "./jsx-runtime.ts";
 export type { Style } from "./style.ts";
 export type { AppInfo, Key, Toplevel, ToplevelAction };
 export { app, apps, controlToplevel, feed, launch, post, quit, spawn, symbol, toplevels } from "./desktop.ts";

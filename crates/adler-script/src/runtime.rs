@@ -31,6 +31,7 @@ pub struct Script {
     images: Images,
     represented: HashMap<u32, Node>,
     popups: HashMap<u32, PopupPlacement>,
+    decorations: HashMap<u32, u32>,
 }
 
 impl Script {
@@ -62,6 +63,7 @@ impl Script {
             images: Images::default(),
             represented: HashMap::new(),
             popups: HashMap::new(),
+            decorations: HashMap::new(),
         };
         script.evaluate(source)?;
         Ok(script)
@@ -156,6 +158,7 @@ impl Script {
                     for (field, value) in [
                         ("activated", toplevel.activated),
                         ("minimized", toplevel.minimized),
+                        ("decorated", toplevel.decorated),
                     ] {
                         let value = v8::Boolean::new(scope, value).into();
                         set(scope, field, value);
@@ -252,12 +255,18 @@ impl Script {
                     scene.set_typography(node, props.typography);
                 }
                 Op::Text(id, content) => scene.set_text(self.nodes[&id], &content),
+                Op::Append(_, child) if self.decorations.contains_key(&child) => {
+                    scene.add_decoration(self.nodes[&child], self.decorations[&child]);
+                }
                 Op::Append(parent, child) => match self.popups.get(&child) {
                     Some(&placement) => {
                         scene.add_popup(self.nodes[&child], self.nodes[&parent], placement)
                     }
                     None => scene.append(self.nodes[&parent], self.nodes[&child]),
                 },
+                Op::Insert(_, child, _) if self.decorations.contains_key(&child) => {
+                    scene.add_decoration(self.nodes[&child], self.decorations[&child]);
+                }
                 Op::Insert(parent, child, before) => match self.popups.get(&child) {
                     Some(&placement) => {
                         scene.add_popup(self.nodes[&child], self.nodes[&parent], placement)
@@ -271,6 +280,9 @@ impl Script {
                 Op::Popup(id, placement) => {
                     self.popups.insert(id, placement);
                 }
+                Op::Decoration(id, toplevel) => {
+                    self.decorations.insert(id, toplevel);
+                }
                 Op::Remove(id) => {
                     let node = self.nodes[&id];
                     let removed = scene.remove(node);
@@ -279,6 +291,7 @@ impl Script {
                         if let Some(id) = self.ids.remove(&node) {
                             self.nodes.remove(&id);
                             self.popups.remove(&id);
+                            self.decorations.remove(&id);
                         }
                     }
                 }

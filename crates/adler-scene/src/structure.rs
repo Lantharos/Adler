@@ -16,6 +16,7 @@ impl Scene {
                     size: Some(style.size),
                     weight: Some(style.weight),
                     align: Some(style.align),
+                    truncate: Some(style.truncate),
                     color: Some(color),
                 },
                 Some(Text {

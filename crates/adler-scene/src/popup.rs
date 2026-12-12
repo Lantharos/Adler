@@ -52,6 +52,18 @@ impl Scene {
         );
     }
 
+    pub fn add_decoration(&mut self, node: Node, toplevel: u32) {
+        let mut root = Root::new(None);
+        root.decorates = Some(toplevel);
+        self.roots.insert(node.0, root);
+    }
+
+    pub fn decorations(&self) -> impl Iterator<Item = (Node, u32)> + '_ {
+        self.roots
+            .iter()
+            .filter_map(|(&root, surface)| Some((Node(root), surface.decorates?)))
+    }
+
     pub fn popups(&self) -> impl Iterator<Item = Popup> + '_ {
         self.roots.iter().filter_map(|(&root, surface)| {
             let anchored = surface.anchored?;

@@ -9,6 +9,7 @@ use adler_wayland::{
 };
 
 use crate::Error;
+use crate::decorations::BarPointer;
 
 const ATLAS_SIZE: u32 = 2048;
 
@@ -30,8 +31,16 @@ pub struct AppOptions {
     pub list_toplevels: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Main,
+    Popup,
+    Decoration,
+}
+
 pub(crate) struct Shown {
     pub(crate) root: Node,
+    pub(crate) kind: Kind,
     pub(crate) configured: bool,
     pub(crate) frame_pending: bool,
     pub(crate) needs_redraw: bool,
@@ -40,10 +49,26 @@ pub(crate) struct Shown {
 }
 
 impl Shown {
-    pub(crate) fn new(root: Node, position: Option<PopupPosition>) -> Self {
+    fn main(root: Node) -> Self {
+        Self {
+            configured: true,
+            ..Self::new(root, Kind::Main, None)
+        }
+    }
+
+    pub(crate) fn popup(root: Node, position: PopupPosition) -> Self {
+        Self::new(root, Kind::Popup, Some(position))
+    }
+
+    pub(crate) fn decoration(root: Node) -> Self {
+        Self::new(root, Kind::Decoration, None)
+    }
+
+    fn new(root: Node, kind: Kind, position: Option<PopupPosition>) -> Self {
         Self {
             root,
-            configured: position.is_none(),
+            kind,
+            configured: false,
             frame_pending: false,
             needs_redraw: true,
             unanswered: false,
@@ -60,6 +85,7 @@ pub struct App {
     atlas: GlyphAtlas,
     pub(crate) surfaces: HashMap<SurfaceId, Shown>,
     pub(crate) dismissed: HashSet<Node>,
+    pub(crate) bar: BarPointer,
 }
 
 impl App {
@@ -80,8 +106,9 @@ impl App {
             scene,
             text: TextSystem::default(),
             atlas: GlyphAtlas::new(ATLAS_SIZE),
-            surfaces: HashMap::from([(SurfaceId::MAIN, Shown::new(root, None))]),
+            surfaces: HashMap::from([(SurfaceId::MAIN, Shown::main(root))]),
             dismissed: HashSet::new(),
+            bar: BarPointer::default(),
         })
     }
 
@@ -138,6 +165,7 @@ impl App {
 
     pub fn present(&mut self) -> Result<(), Error> {
         self.sync_popups()?;
+        self.sync_decorations()?;
         let ids: Vec<SurfaceId> = self.surfaces.keys().copied().collect();
         for id in ids {
             let shown = self.surfaces.get_mut(&id).expect("listed above");
@@ -171,9 +199,9 @@ impl App {
         Ok(())
     }
 
-    pub(crate) fn close_popup(&mut self, id: SurfaceId) -> Result<(), Error> {
+    pub(crate) fn close_surface(&mut self, id: SurfaceId) -> Result<(), Error> {
         if self.surfaces.remove(&id).is_some() {
-            self.window.close_popup(id);
+            self.window.close_surface(id);
             self.renderer.remove_surface(id.0)?;
         }
         Ok(())
@@ -184,12 +212,14 @@ impl App {
             InputEvent::PointerMoved { surface, x, y } => {
                 let root = self.surfaces.get(&surface)?.root;
                 self.scene.pointer_moved(root, x, y);
+                self.bar_pointer_moved(surface, x, y);
             }
             InputEvent::PointerLeft => self.scene.pointer_left(),
             InputEvent::PointerButton {
                 button: PointerButton::Primary,
                 pressed,
             } => {
+                self.bar_button(pressed);
                 return self.scene.pointer_button(pressed).map(Event::Click);
             }
             InputEvent::KeyPressed(key) => return Some(Event::Key(key)),
@@ -202,7 +232,7 @@ impl App {
 
     fn draw(&mut self, id: SurfaceId) -> Result<bool, Error> {
         let root = self.surfaces[&id].root;
-        let size = (id == SurfaceId::MAIN).then(|| {
+        let size = (self.surfaces[&id].kind != Kind::Popup).then(|| {
             let (width, height) = self.window.logical_size(id);
             (width as f32, height as f32)
         });

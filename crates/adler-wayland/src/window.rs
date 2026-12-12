@@ -24,6 +24,7 @@ use crate::surface::glass::{GlassArea, GlassMaterial};
 use crate::surface::pane::{Frame, Globals, Pane, SurfaceId};
 use crate::surface::popup::{PopupObjects, PopupPosition, positioner};
 use crate::surface::present::Dmabuf;
+use kestrel_protocols::decoration::client::kestrel_decoration_v1::KestrelDecorationV1;
 use kestrel_protocols::glass::client::kestrel_glass_manager_v1;
 use kestrel_protocols::toplevel_control::client::kestrel_toplevel_control_manager_v1::KestrelToplevelControlManagerV1;
 
@@ -142,9 +143,10 @@ impl Window {
         state.surface_ids.insert(main.object(), SurfaceId::MAIN);
         if options.list_toplevels {
             let list: ExtForeignToplevelListV1 = globals.bind(&qh, 1..=1, ())?;
+            let decorations = globals.bind(&qh, 1..=1, ()).ok();
             let controls: Option<KestrelToplevelControlManagerV1> =
                 globals.bind(&qh, 1..=1, ()).ok();
-            state.toplevels = Some(Toplevels::new(list, controls));
+            state.toplevels = Some(Toplevels::new(list, controls, decorations));
         }
         while !state.panes[&SurfaceId::MAIN].configured || state.formats.is_none() {
             queue.blocking_dispatch(&mut state)?;
@@ -228,6 +230,51 @@ impl Window {
         Ok(id)
     }
 
+    pub fn open_decoration(&mut self, toplevel: u32) -> Option<SurfaceId> {
+        let qh = self.queue.handle();
+        let toplevels = self.state.toplevels.as_ref()?;
+        let manager = toplevels.decorations.as_ref()?;
+        let handle = toplevels.handle(toplevel)?;
+        let id = SurfaceId(self.next_id);
+        self.next_id += 1;
+        let mut pane = Pane::new(&self.globals, id, &qh);
+        pane.decoration = Some((
+            manager.get_decoration(&pane.surface, handle, &qh, id),
+            toplevel,
+        ));
+        self.state.panes.insert(id, PaneState::new((0, 0)));
+        self.state.surface_ids.insert(pane.object(), id);
+        self.panes.insert(id, pane);
+        Some(id)
+    }
+
+    pub fn move_by_decoration(&self, id: SurfaceId) {
+        if let Some((decoration, _)) = self.decoration(id) {
+            decoration._move(&self.globals.seat, self.state.last_serial);
+        }
+    }
+
+    pub fn toggle_maximized_by_decoration(&self, id: SurfaceId) {
+        if let Some((decoration, _)) = self.decoration(id) {
+            decoration.toggle_maximized();
+        }
+    }
+
+    pub fn toggle_maximized(&self, toplevel: u32) {
+        if let Some((decoration, _)) = self
+            .panes
+            .values()
+            .filter_map(|pane| pane.decoration.as_ref())
+            .find(|(_, decorated)| *decorated == toplevel)
+        {
+            decoration.toggle_maximized();
+        }
+    }
+
+    fn decoration(&self, id: SurfaceId) -> Option<&(KestrelDecorationV1, u32)> {
+        self.panes.get(&id)?.decoration.as_ref()
+    }
+
     pub fn move_popup(&mut self, id: SurfaceId, position: PopupPosition) {
         let qh = self.queue.handle();
         if let (Some(wm_base), Some(popup)) = (
@@ -238,7 +285,7 @@ impl Window {
         }
     }
 
-    pub fn close_popup(&mut self, id: SurfaceId) {
+    pub fn close_surface(&mut self, id: SurfaceId) {
         if let Some(pane) = self.panes.remove(&id) {
             self.state.surface_ids.remove(&pane.object());
             self.state.panes.remove(&id);

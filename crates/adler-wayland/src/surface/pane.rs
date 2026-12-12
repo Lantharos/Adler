@@ -1,5 +1,6 @@
 use std::os::fd::OwnedFd;
 
+use kestrel_protocols::decoration::client::kestrel_decoration_v1::KestrelDecorationV1;
 use kestrel_protocols::glass::client::kestrel_glass_manager_v1;
 use wayland_client::protocol::{wl_compositor, wl_seat, wl_surface};
 use wayland_client::{Proxy, QueueHandle};
@@ -50,6 +51,7 @@ pub(crate) struct Pane {
     glass: Option<Glass>,
     buffers: Buffers,
     pub(crate) popup: Option<PopupObjects>,
+    pub(crate) decoration: Option<(KestrelDecorationV1, u32)>,
 }
 
 impl Pane {
@@ -77,6 +79,7 @@ impl Pane {
                 surface_sync,
             ),
             popup: None,
+            decoration: None,
         }
     }
 
@@ -144,6 +147,9 @@ impl Pane {
     pub(crate) fn destroy(mut self) {
         if let Some(popup) = self.popup.take() {
             popup.destroy();
+        }
+        if let Some((decoration, _)) = self.decoration.take() {
+            decoration.destroy();
         }
         if let Some(glass) = self.glass.take() {
             glass.destroy();
