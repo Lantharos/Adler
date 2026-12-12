@@ -13,6 +13,7 @@ use wayland_protocols::wp::cursor_shape::v1::client::{
 };
 
 use crate::Changes;
+use crate::dmabuf::{DmabufFormats, FeedbackBuilder};
 use crate::input::{CursorShape, InputEvent};
 use crate::keyboard::Keyboard;
 
@@ -32,6 +33,8 @@ pub(crate) struct State {
     pub(crate) cursor_device: Option<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1>,
     pub(crate) cursor: CursorShape,
     pub(crate) enter_serial: Option<u32>,
+    pub(crate) feedback: FeedbackBuilder,
+    pub(crate) formats: Option<DmabufFormats>,
 }
 
 impl State {
@@ -53,6 +56,8 @@ impl State {
             cursor_device: None,
             cursor: CursorShape::Default,
             enter_serial: None,
+            feedback: FeedbackBuilder::default(),
+            formats: None,
         }
     }
 }

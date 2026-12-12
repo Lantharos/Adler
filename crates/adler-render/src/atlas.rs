@@ -4,7 +4,7 @@ use ash::vk;
 use crate::Error;
 use crate::buffer::HostBuffer;
 use crate::gpu::Gpu;
-use crate::swapchain::color_range;
+use crate::gpu::color_range;
 
 pub(crate) struct AtlasTexture {
     image: vk::Image,

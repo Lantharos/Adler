@@ -9,7 +9,6 @@ repository.workspace = true
 
 [dependencies]
 wayland-client.workspace = true
-wayland-backend.workspace = true
 wayland-protocols.workspace = true
 kbvm.workspace = true
 rustix.workspace = true

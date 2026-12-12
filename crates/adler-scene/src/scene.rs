@@ -1,6 +1,7 @@
 use adler_text::{GlyphAtlas, TextLayout, TextStyle, TextSystem};
 use taffy::{AvailableSpace, NodeId, Size, Style, TaffyTree};
 
+use crate::damage::DamageTracker;
 use crate::element::{Element, ElementText, States};
 use crate::{Color, DisplayList, Visual};
 
@@ -26,6 +27,7 @@ pub struct Scene {
     text_nodes: Vec<NodeId>,
     pub(crate) hovered: Option<NodeId>,
     pub(crate) pressed: Option<NodeId>,
+    damage: DamageTracker,
     size: (f32, f32),
     needs_layout: bool,
     changed: bool,
@@ -50,6 +52,7 @@ impl Scene {
             text_nodes: Vec::new(),
             hovered: None,
             pressed: None,
+            damage: DamageTracker::default(),
             size: (0.0, 0.0),
             needs_layout: true,
             changed: true,
@@ -188,9 +191,21 @@ impl Scene {
         self.changed = true;
     }
 
-    pub fn paint(&self, scale: f32, atlas: &mut GlyphAtlas) -> DisplayList {
+    pub fn paint(&mut self, scale: f32, atlas: &mut GlyphAtlas) -> DisplayList {
         let mut list = DisplayList::default();
-        crate::paint::node(self, self.root, (0.0, 0.0), scale, atlas, &mut list);
+        let mut damage = std::mem::take(&mut self.damage);
+        damage.begin();
+        crate::paint::node(
+            self,
+            self.root,
+            (0.0, 0.0),
+            scale,
+            atlas,
+            &mut damage,
+            &mut list,
+        );
+        damage.finish(&mut list);
+        self.damage = damage;
         list
     }
 

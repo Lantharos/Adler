@@ -1,7 +1,7 @@
-use adler_render::Renderer;
+use adler_render::{NewTarget, Presentation, Renderer};
 use adler_scene::{Node, Scene};
 use adler_text::{GlyphAtlas, TextSystem};
-use adler_wayland::{InputEvent, Key, PointerButton, Window, WindowOptions};
+use adler_wayland::{Dmabuf, InputEvent, Key, PointerButton, Window, WindowOptions};
 
 use crate::Error;
 
@@ -36,8 +36,8 @@ impl App {
             height: options.height,
         })?;
         let renderer = Renderer::new(
-            window.display_ptr(),
-            window.surface_ptr(),
+            window.main_device(),
+            window.preferred_formats(),
             window.physical_size(),
             ATLAS_SIZE,
         )?;
@@ -62,7 +62,7 @@ impl App {
                 frame_pending = false;
             }
             if changes.resized {
-                self.renderer.resize(self.window.physical_size());
+                self.renderer.resize(self.window.physical_size())?;
                 needs_redraw = true;
             }
             for input in changes.input {
@@ -72,9 +72,8 @@ impl App {
             }
             needs_redraw |= self.scene.take_changed();
             if needs_redraw && !frame_pending {
-                self.draw()?;
+                frame_pending = self.draw()?;
                 needs_redraw = false;
-                frame_pending = true;
             }
         }
     }
@@ -97,12 +96,54 @@ impl App {
         None
     }
 
-    fn draw(&mut self) -> Result<(), Error> {
+    fn draw(&mut self) -> Result<bool, Error> {
         let (width, height) = self.window.logical_size();
         self.scene
             .compute(width as f32, height as f32, &mut self.text);
         let list = self.scene.paint(self.window.scale(), &mut self.atlas);
-        self.window.before_present();
-        self.renderer.render(&list, &mut self.atlas, [0.0; 4])
+        let presentation = self.renderer.render(&list, &mut self.atlas, [0.0; 4])?;
+        for id in self.renderer.take_retired() {
+            self.window.remove_buffer(id);
+        }
+        for target in self.renderer.take_new_targets() {
+            share(&mut self.window, target);
+        }
+        let Some(Presentation {
+            target,
+            acquire,
+            release,
+            damage,
+        }) = presentation
+        else {
+            return Ok(false);
+        };
+        let damage: Vec<[i32; 4]> = damage
+            .iter()
+            .map(|region| {
+                [
+                    region.x0,
+                    region.y0,
+                    region.width() as i32,
+                    region.height() as i32,
+                ]
+            })
+            .collect();
+        self.window.present(target, acquire, release, &damage);
+        Ok(true)
     }
+}
+
+fn share(window: &mut Window, target: NewTarget) {
+    let image = Dmabuf {
+        size: target.size,
+        fourcc: target.fourcc,
+        modifier: target.modifier,
+        planes: target
+            .planes
+            .iter()
+            .map(|plane| (plane.offset, plane.stride))
+            .collect(),
+        fd: target.memory,
+    };
+    window.add_buffer(target.id, image, target.timeline);
 }

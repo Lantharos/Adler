@@ -1,4 +1,5 @@
 use ash::vk;
+use ash::vk::TaggedStructure;
 
 use crate::Error;
 use crate::buffer::HostBuffer;
@@ -11,7 +12,7 @@ pub(crate) struct Frame {
     pool: vk::CommandPool,
     pub(crate) cmd: vk::CommandBuffer,
     pub(crate) fence: vk::Fence,
-    pub(crate) acquired: vk::Semaphore,
+    pub(crate) rendered: vk::Semaphore,
     pub(crate) quads: HostBuffer,
     pub(crate) glyphs: HostBuffer,
     pub(crate) staging: HostBuffer,
@@ -42,13 +43,16 @@ impl Frame {
                 None,
             )?
         };
-        let acquired =
-            unsafe { device.create_semaphore(&vk::SemaphoreCreateInfo::default(), None)? };
+        let mut export = vk::ExportSemaphoreCreateInfo::default()
+            .handle_types(vk::ExternalSemaphoreHandleTypeFlags::SYNC_FD);
+        let rendered = unsafe {
+            device.create_semaphore(&vk::SemaphoreCreateInfo::default().push(&mut export), None)?
+        };
         Ok(Self {
             pool,
             cmd,
             fence,
-            acquired,
+            rendered,
             quads: HostBuffer::new(
                 gpu,
                 INITIAL_INSTANCE_BYTES,
@@ -85,7 +89,7 @@ impl Frame {
         self.glyphs.destroy(gpu);
         self.staging.destroy(gpu);
         unsafe {
-            gpu.device.destroy_semaphore(self.acquired, None);
+            gpu.device.destroy_semaphore(self.rendered, None);
             gpu.device.destroy_fence(self.fence, None);
             gpu.device.destroy_command_pool(self.pool, None);
         }

@@ -1,4 +1,4 @@
-use std::ffi::c_void;
+use std::os::fd::OwnedFd;
 use std::time::Instant;
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -6,16 +6,19 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use wayland_client::backend::WaylandError;
 use wayland_client::globals::registry_queue_init;
 use wayland_client::protocol::{wl_compositor, wl_seat, wl_surface};
-use wayland_client::{Connection, EventQueue, Proxy};
+use wayland_client::{Connection, EventQueue};
 use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_manager_v1;
 use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1, wp_fractional_scale_v1,
 };
+use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1;
+use wayland_protocols::wp::linux_drm_syncobj::v1::client::wp_linux_drm_syncobj_manager_v1;
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 use crate::Error;
 use crate::input::{CursorShape, InputEvent};
+use crate::present::{Buffers, Dmabuf};
 use crate::state::{SCALE_DENOMINATOR, State};
 
 pub struct WindowOptions {
@@ -45,6 +48,9 @@ pub struct Window {
     state: State,
     surface: wl_surface::WlSurface,
     viewport: wp_viewport::WpViewport,
+    buffers: Buffers,
+    main_device: u64,
+    preferred_formats: Vec<(u32, u64)>,
     _fractional_scale: wp_fractional_scale_v1::WpFractionalScaleV1,
     _toplevel: xdg_toplevel::XdgToplevel,
     _xdg_surface: xdg_surface::XdgSurface,
@@ -64,10 +70,15 @@ impl Window {
         let cursor_shapes: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1 =
             globals.bind(&qh, 1..=1, ())?;
         let _seat: wl_seat::WlSeat = globals.bind(&qh, 1..=9, ())?;
+        let dmabuf: zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1 = globals.bind(&qh, 4..=5, ())?;
+        let syncobj: wp_linux_drm_syncobj_manager_v1::WpLinuxDrmSyncobjManagerV1 =
+            globals.bind(&qh, 1..=1, ())?;
 
         let surface = compositor.create_surface(&qh, ());
         let viewport = viewporter.get_viewport(&surface, &qh, ());
         let fractional_scale = scales.get_fractional_scale(&surface, &qh, ());
+        dmabuf.get_surface_feedback(&surface, &qh, ());
+        let surface_sync = syncobj.get_surface(&surface, &qh, ());
         let xdg_surface = wm_base.get_xdg_surface(&surface, &qh, ());
         let toplevel = xdg_surface.get_toplevel(&qh, ());
         toplevel.set_title(options.title);
@@ -75,9 +86,10 @@ impl Window {
         surface.commit();
 
         let mut state = State::new((options.width, options.height), cursor_shapes);
-        while !state.configured {
+        while !state.configured || state.formats.is_none() {
             queue.blocking_dispatch(&mut state)?;
         }
+        let formats = state.formats.take().expect("the loop waited for formats");
 
         Ok(Self {
             connection,
@@ -85,18 +97,21 @@ impl Window {
             state,
             surface,
             viewport,
+            buffers: Buffers::new(dmabuf, syncobj, surface_sync),
+            main_device: formats.main_device,
+            preferred_formats: formats.preferred,
             _fractional_scale: fractional_scale,
             _toplevel: toplevel,
             _xdg_surface: xdg_surface,
         })
     }
 
-    pub fn display_ptr(&self) -> *mut c_void {
-        self.connection.backend().display_ptr().cast()
+    pub fn main_device(&self) -> u64 {
+        self.main_device
     }
 
-    pub fn surface_ptr(&self) -> *mut c_void {
-        self.surface.id().as_ptr().cast()
+    pub fn preferred_formats(&self) -> &[(u32, u64)] {
+        &self.preferred_formats
     }
 
     pub fn logical_size(&self) -> (u32, u32) {
@@ -155,9 +170,23 @@ impl Window {
         }
     }
 
-    pub fn before_present(&mut self) {
+    pub fn add_buffer(&mut self, id: u32, image: Dmabuf, timeline: OwnedFd) {
+        self.buffers.add(id, image, timeline, &self.queue.handle());
+    }
+
+    pub fn remove_buffer(&mut self, id: u32) {
+        self.buffers.remove(id);
+    }
+
+    pub fn present(&mut self, buffer: u32, acquire: u64, release: u64, damage: &[[i32; 4]]) {
         let (width, height) = self.state.size;
+        self.surface
+            .attach(Some(self.buffers.attach(buffer, acquire, release)), 0, 0);
+        for &[x, y, width, height] in damage {
+            self.surface.damage_buffer(x, y, width, height);
+        }
         self.viewport.set_destination(width as i32, height as i32);
         self.surface.frame(&self.queue.handle(), ());
+        self.surface.commit();
     }
 }

@@ -12,6 +12,9 @@ adler-scene.workspace = true
 adler-text.workspace = true
 ash.workspace = true
 bytemuck.workspace = true
+drm.workspace = true
+drm-ffi.workspace = true
+rustix.workspace = true
 
 [build-dependencies]
 naga.workspace = true

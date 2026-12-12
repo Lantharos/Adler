@@ -16,16 +16,17 @@ adler-scene = { path = "crates/adler-scene" }
 adler-text = { path = "crates/adler-text" }
 adler-wayland = { path = "crates/adler-wayland" }
 ash = { git = "https://github.com/ash-rs/ash" }
+drm = "0.15"
+drm-ffi = "0.9"
 bytemuck = { version = "1.25", features = ["derive"] }
 naga = { version = "31", features = ["wgsl-in", "spv-out"] }
 parley = { version = "0.14", features = ["bytemuck"] }
 swash = "0.2"
 taffy = "0.16"
 wayland-client = "0.31"
-wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
 kbvm = "0.2"
-rustix = { version = "1.1", features = ["event"] }
+rustix = { version = "1.1", features = ["event", "fs", "mm"] }
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }

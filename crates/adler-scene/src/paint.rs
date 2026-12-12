@@ -1,6 +1,7 @@
 use adler_text::GlyphAtlas;
 use taffy::NodeId;
 
+use crate::damage::DamageTracker;
 use crate::{DisplayList, GlyphQuad, Quad, Scene};
 
 pub(crate) fn node(
@@ -9,6 +10,7 @@ pub(crate) fn node(
     origin: (f32, f32),
     scale: f32,
     atlas: &mut GlyphAtlas,
+    damage: &mut DamageTracker,
     list: &mut DisplayList,
 ) {
     let layout = scene
@@ -22,6 +24,7 @@ pub(crate) fn node(
         .get_node_context(id)
         .expect("every node carries its data");
 
+    let mark = DamageTracker::mark(list);
     let visual = scene.effective_visual(id);
     if visual.is_visible() {
         let left = (x * scale).round();
@@ -63,12 +66,14 @@ pub(crate) fn node(
         });
     }
 
+    damage.record(id, mark, list);
+
     for &child in scene
         .tree
         .children(id)
         .expect("node belongs to this scene")
         .iter()
     {
-        node(scene, child, (x, y), scale, atlas, list);
+        node(scene, child, (x, y), scale, atlas, damage, list);
     }
 }

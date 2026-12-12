@@ -7,12 +7,12 @@ Adler is a framework for native desktop shells and apps. Interfaces are laid out
 | `adler` | Apps: a window, a scene and the loop that draws it when something changes |
 | `adler-scene` | The node tree, its visual style and layout |
 | `adler-text` | Text shaping and layout, and the glyph atlas |
-| `adler-render` | The Vulkan renderer |
-| `adler-wayland` | Wayland windows with fractional scaling |
+| `adler-render` | The Vulkan renderer, which redraws only what changed |
+| `adler-wayland` | Wayland windows, input and buffer sharing |
 
 ## Try it
 
-Building needs Rust 1.99 and a Vulkan 1.4 driver.
+Building needs Rust 1.99 and a Vulkan 1.4 driver. Adler hands its frames to the compositor as dmabufs with explicit sync, so the compositor needs `linux-dmabuf` 4 and `linux-drm-syncobj`.
 
 ```sh
 cargo run -p hello

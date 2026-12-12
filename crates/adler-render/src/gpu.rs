@@ -1,94 +1,88 @@
-use std::ffi::{CStr, c_void};
+use std::ffi::CStr;
 
 use ash::vk;
 use ash::vk::TaggedStructure;
 
 use crate::Error;
+use crate::render_node::RenderNode;
+
+const DEVICE_EXTENSIONS: [&CStr; 6] = [
+    ash::khr::external_memory_fd::NAME,
+    ash::ext::external_memory_dma_buf::NAME,
+    ash::ext::image_drm_format_modifier::NAME,
+    ash::khr::external_semaphore_fd::NAME,
+    ash::ext::queue_family_foreign::NAME,
+    ash::ext::physical_device_drm::NAME,
+];
 
 pub(crate) struct Gpu {
     _entry: ash::Entry,
     pub(crate) instance: ash::Instance,
-    pub(crate) surface_fns: ash::khr::surface::Instance,
     pub(crate) physical: vk::PhysicalDevice,
     pub(crate) memory: vk::PhysicalDeviceMemoryProperties,
     pub(crate) device: ash::Device,
-    pub(crate) swapchain_fns: ash::khr::swapchain::Device,
+    pub(crate) memory_fd: ash::khr::external_memory_fd::Device,
+    pub(crate) semaphore_fd: ash::khr::external_semaphore_fd::Device,
+    pub(crate) modifiers: ash::ext::image_drm_format_modifier::Device,
     pub(crate) queue: vk::Queue,
     pub(crate) family: u32,
+    pub(crate) render_node: RenderNode,
 }
 
 impl Gpu {
-    pub(crate) fn new(
-        display: *mut c_void,
-        surface: *mut c_void,
-    ) -> Result<(Self, vk::SurfaceKHR), Error> {
+    pub(crate) fn new(main_device: u64) -> Result<Self, Error> {
         let entry = unsafe { ash::Entry::load()? };
         let app = vk::ApplicationInfo::default()
             .application_name(c"Adler")
             .engine_name(c"Adler")
             .api_version(vk::API_VERSION_1_4);
-        let extensions = [
-            ash::khr::surface::NAME.as_ptr(),
-            ash::khr::wayland_surface::NAME.as_ptr(),
-        ];
         let instance = unsafe {
             entry.create_instance(
-                &vk::InstanceCreateInfo::default()
-                    .application_info(&app)
-                    .enabled_extension_names(&extensions),
+                &vk::InstanceCreateInfo::default().application_info(&app),
                 None,
             )?
         };
-        let surface_fns = ash::khr::surface::Instance::load(&entry, &instance);
-        let wayland_fns = ash::khr::wayland_surface::Instance::load(&entry, &instance);
-        let vk_surface = unsafe {
-            wayland_fns.create_wayland_surface(
-                &vk::WaylandSurfaceCreateInfoKHR::default()
-                    .display(display.cast())
-                    .surface(surface.cast()),
-                None,
-            )?
-        };
-
-        let (physical, family) =
-            pick_device(&instance, &surface_fns, &wayland_fns, vk_surface, display)?;
+        let (physical, family, render_minor) = pick_device(&instance, main_device)?;
+        let render_node = RenderNode::open(render_minor)?;
         let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
 
         let priorities = [1.0];
         let queues = [vk::DeviceQueueCreateInfo::default()
             .queue_family_index(family)
             .queue_priorities(&priorities)];
-        let device_extensions = [ash::khr::swapchain::NAME.as_ptr()];
+        let extensions = DEVICE_EXTENSIONS.map(CStr::as_ptr);
+        let mut features12 = vk::PhysicalDeviceVulkan12Features::default().timeline_semaphore(true);
         let mut features13 = vk::PhysicalDeviceVulkan13Features::default()
             .dynamic_rendering(true)
             .synchronization2(true);
+        let mut features14 = vk::PhysicalDeviceVulkan14Features::default().push_descriptor(true);
         let device = unsafe {
             instance.create_device(
                 physical,
                 &vk::DeviceCreateInfo::default()
                     .queue_create_infos(&queues)
-                    .enabled_extension_names(&device_extensions)
-                    .push(&mut features13),
+                    .enabled_extension_names(&extensions)
+                    .push(&mut features12)
+                    .push(&mut features13)
+                    .push(&mut features14),
                 None,
             )?
         };
         let queue = unsafe { device.get_device_queue(family, 0) };
-        let swapchain_fns = ash::khr::swapchain::Device::load(&instance, &device);
 
-        Ok((
-            Self {
-                _entry: entry,
-                instance,
-                surface_fns,
-                physical,
-                memory,
-                device,
-                swapchain_fns,
-                queue,
-                family,
-            },
-            vk_surface,
-        ))
+        Ok(Self {
+            memory_fd: ash::khr::external_memory_fd::Device::load(&instance, &device),
+            semaphore_fd: ash::khr::external_semaphore_fd::Device::load(&instance, &device),
+            modifiers: ash::ext::image_drm_format_modifier::Device::load(&instance, &device),
+            _entry: entry,
+            instance,
+            physical,
+            memory,
+            device,
+            queue,
+            family,
+            render_node,
+        })
     }
 
     pub(crate) fn memory_type(
@@ -109,55 +103,62 @@ impl Gpu {
 
 fn pick_device(
     instance: &ash::Instance,
-    surface_fns: &ash::khr::surface::Instance,
-    wayland_fns: &ash::khr::wayland_surface::Instance,
-    surface: vk::SurfaceKHR,
-    display: *mut c_void,
-) -> Result<(vk::PhysicalDevice, u32), Error> {
-    let mut candidates = Vec::new();
+    main_device: u64,
+) -> Result<(vk::PhysicalDevice, u32, i64), Error> {
+    let wanted = (
+        i64::from(rustix::fs::major(main_device)),
+        i64::from(rustix::fs::minor(main_device)),
+    );
     for physical in unsafe { instance.enumerate_physical_devices()? } {
         let properties = unsafe { instance.get_physical_device_properties(physical) };
-        if properties.api_version < vk::API_VERSION_1_4 {
+        if properties.api_version < vk::API_VERSION_1_4 || !supports_extensions(instance, physical)?
+        {
+            continue;
+        }
+        let mut drm = vk::PhysicalDeviceDrmPropertiesEXT::default();
+        unsafe {
+            instance.get_physical_device_properties2(
+                physical,
+                &mut vk::PhysicalDeviceProperties2::default().push(&mut drm),
+            )
+        };
+        let primary =
+            drm.has_primary == vk::TRUE && (drm.primary_major, drm.primary_minor) == wanted;
+        let render = drm.has_render == vk::TRUE && (drm.render_major, drm.render_minor) == wanted;
+        if drm.has_render != vk::TRUE || (!primary && !render) {
             continue;
         }
         let families = unsafe { instance.get_physical_device_queue_family_properties(physical) };
-        let family = families.iter().enumerate().position(|(index, family)| {
-            let index = index as u32;
-            family.queue_flags.contains(vk::QueueFlags::GRAPHICS)
-                && unsafe {
-                    wayland_fns.get_physical_device_wayland_presentation_support(
-                        physical,
-                        index,
-                        display.cast(),
-                    ) && surface_fns
-                        .get_physical_device_surface_support(physical, index, surface)
-                        .unwrap_or(false)
-                }
-        });
-        if let Some(family) = family {
-            candidates.push((
-                device_rank(properties.device_type),
-                physical,
-                family as u32,
-                properties,
-            ));
+        if let Some(family) = families
+            .iter()
+            .position(|family| family.queue_flags.contains(vk::QueueFlags::GRAPHICS))
+        {
+            let name = unsafe { CStr::from_ptr(properties.device_name.as_ptr()) };
+            eprintln!("adler: rendering on {}", name.to_string_lossy());
+            return Ok((physical, family as u32, drm.render_minor));
         }
     }
-    candidates.sort_by_key(|candidate| candidate.0);
-    let (_, physical, family, properties) = candidates
-        .into_iter()
-        .next()
-        .ok_or("no Vulkan 1.4 device can present to this display")?;
-    let name = unsafe { CStr::from_ptr(properties.device_name.as_ptr()) };
-    eprintln!("adler: rendering on {}", name.to_string_lossy());
-    Ok((physical, family))
+    Err("no Vulkan 1.4 device matches the compositor's GPU".into())
 }
 
-fn device_rank(kind: vk::PhysicalDeviceType) -> u8 {
-    match kind {
-        vk::PhysicalDeviceType::DISCRETE_GPU => 0,
-        vk::PhysicalDeviceType::INTEGRATED_GPU => 1,
-        vk::PhysicalDeviceType::VIRTUAL_GPU => 2,
-        _ => 3,
+fn supports_extensions(
+    instance: &ash::Instance,
+    physical: vk::PhysicalDevice,
+) -> Result<bool, Error> {
+    let available = unsafe { instance.enumerate_device_extension_properties(physical)? };
+    Ok(DEVICE_EXTENSIONS.iter().all(|wanted| {
+        available
+            .iter()
+            .any(|extension| extension.extension_name_as_c_str() == Ok(*wanted))
+    }))
+}
+
+pub(crate) fn color_range() -> vk::ImageSubresourceRange {
+    vk::ImageSubresourceRange {
+        aspect_mask: vk::ImageAspectFlags::COLOR,
+        base_mip_level: 0,
+        level_count: 1,
+        base_array_layer: 0,
+        layer_count: 1,
     }
 }

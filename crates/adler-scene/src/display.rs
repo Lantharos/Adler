@@ -1,5 +1,7 @@
 use bytemuck::{Pod, Zeroable};
 
+use crate::Region;
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct Quad {
@@ -35,6 +37,7 @@ pub struct DisplayList {
     pub quads: Vec<Quad>,
     pub glyphs: Vec<GlyphQuad>,
     pub batches: Vec<Batch>,
+    pub damage: Vec<Region>,
 }
 
 impl DisplayList {
