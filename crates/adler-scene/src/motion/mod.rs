@@ -1,0 +1,150 @@
+mod affine;
+mod animated;
+mod pose;
+mod spring;
+
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::time::{Duration, Instant};
+
+use taffy::NodeId;
+
+pub(crate) use affine::{Affine, bounds};
+use animated::Animated;
+pub(crate) use animated::Phase;
+pub(crate) use pose::Pose;
+pub use spring::Spring;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Motion {
+    pub origin: [f32; 2],
+    pub delay: Duration,
+    pub settle: Spring,
+    pub layout_id: Option<String>,
+}
+
+impl Default for Motion {
+    fn default() -> Self {
+        Self {
+            origin: [0.5, 0.5],
+            delay: Duration::ZERO,
+            settle: Spring::SNAPPY,
+            layout_id: None,
+        }
+    }
+}
+
+struct Place {
+    position: (f32, f32),
+    slide: Animated,
+}
+
+pub(crate) struct Motions {
+    nodes: HashMap<NodeId, Animated>,
+    places: HashMap<String, Place>,
+    generation: u64,
+    now: Instant,
+}
+
+impl Default for Motions {
+    fn default() -> Self {
+        Self {
+            nodes: HashMap::new(),
+            places: HashMap::new(),
+            generation: 0,
+            now: Instant::now(),
+        }
+    }
+}
+
+impl Motions {
+    pub(crate) fn begin(&mut self) {
+        self.generation += 1;
+        self.now = Instant::now();
+    }
+
+    pub(crate) fn node(
+        &mut self,
+        id: NodeId,
+        target: Pose,
+        phase: Phase,
+        start: Option<Pose>,
+        motion: &Motion,
+    ) -> Pose {
+        let animated = match self.nodes.entry(id) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
+                let from = start.unwrap_or(target);
+                if from == Pose::REST && target == Pose::REST {
+                    return Pose::REST;
+                }
+                let settled = if start.is_some() { Phase::Rest } else { phase };
+                entry.insert(Animated::at(from, settled))
+            }
+        };
+        animated.seen = self.generation;
+        let (spring, delay) = match (animated.phase, phase) {
+            (_, Phase::Pressed) => (Spring::PRESS, Duration::ZERO),
+            (Phase::Pressed, _) => (Spring::RELEASE, motion.delay),
+            (_, Phase::Rest) => (motion.settle, motion.delay),
+            _ => (Spring::SNAPPY, motion.delay),
+        };
+        animated.phase = phase;
+        animated.aim(target, spring, delay, self.now);
+        animated.advance(self.now)
+    }
+
+    pub(crate) fn place(&mut self, key: &str, position: (f32, f32)) -> Pose {
+        let generation = self.generation;
+        let now = self.now;
+        let place = self.places.entry(key.to_owned()).or_insert_with(|| {
+            let mut slide = Animated::at(Pose::REST.transparent(), Phase::Rest);
+            slide.aim(Pose::REST, Spring::QUICK, Duration::ZERO, now);
+            Place { position, slide }
+        });
+        if place.position != position {
+            place.slide.nudge(
+                place.position.0 - position.0,
+                place.position.1 - position.1,
+                Spring::SNAPPY,
+                now,
+            );
+            place.position = position;
+        }
+        place.slide.seen = generation;
+        place.slide.advance(now)
+    }
+
+    pub(crate) fn finish(&mut self) {
+        let generation = self.generation;
+        self.nodes
+            .retain(|_, animated| animated.seen == generation && !animated.resting());
+        self.places
+            .retain(|_, place| place.slide.seen == generation);
+    }
+
+    pub(crate) fn moving(&self) -> bool {
+        self.nodes.values().any(Animated::moving)
+            || self.places.values().any(|place| place.slide.moving())
+    }
+
+    pub(crate) fn shown(&self, id: NodeId, layout_id: Option<&str>) -> Pose {
+        let pose = self
+            .nodes
+            .get(&id)
+            .map_or(Pose::REST, |animated| animated.shown);
+        match layout_id.and_then(|key| self.places.get(key)) {
+            Some(place) => {
+                let slide = place.slide.shown;
+                Pose::new(
+                    pose.x() + slide.x(),
+                    pose.y() + slide.y(),
+                    pose.scale(),
+                    pose.rotate(),
+                    pose.opacity() * slide.opacity(),
+                )
+            }
+            None => pose,
+        }
+    }
+}

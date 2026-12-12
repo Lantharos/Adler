@@ -1,10 +1,42 @@
 use taffy::NodeId;
 
-use crate::{Node, Scene, Visual};
+use crate::motion::{Affine, Phase};
+use crate::{Motion, Node, Scene, Variants, Visual};
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Group {
+    hovered: bool,
+    pressed: bool,
+}
+
+pub(crate) struct Pointer {
+    hovered: Vec<NodeId>,
+    pressed: Vec<NodeId>,
+}
+
+impl Pointer {
+    pub(crate) fn group(&self, id: NodeId, inherited: Group) -> Group {
+        Group {
+            hovered: self.hovered.contains(&id),
+            pressed: self.pressed.contains(&id),
+        }
+        .or(inherited)
+    }
+}
+
+impl Group {
+    fn or(self, inherited: Self) -> Self {
+        if self.hovered || self.pressed {
+            self
+        } else {
+            inherited
+        }
+    }
+}
 
 impl Scene {
     pub fn pointer_moved(&mut self, x: f32, y: f32) {
-        let target = self.hit(self.root, (0.0, 0.0), (x, y));
+        let target = self.hit(self.root, Affine::IDENTITY, (0.0, 0.0), (x, y));
         self.set_hovered(target);
     }
 
@@ -23,14 +55,18 @@ impl Scene {
         released.filter(|&id| Some(id) == self.hovered).map(Node)
     }
 
-    pub fn set_states(&mut self, node: Node, hover: Option<Visual>, pressed: Option<Visual>) {
-        let data = self
-            .tree
-            .get_node_context_mut(node.0)
-            .expect("every node carries its data");
-        if data.states.hover != hover || data.states.pressed != pressed {
-            data.states.hover = hover;
-            data.states.pressed = pressed;
+    pub fn set_states(&mut self, node: Node, variants: Variants) {
+        let data = self.data_mut(node);
+        if data.states.variants != variants {
+            data.states.variants = variants;
+            self.mark_changed();
+        }
+    }
+
+    pub fn set_motion(&mut self, node: Node, motion: Motion) {
+        let data = self.data_mut(node);
+        if data.motion != motion {
+            data.motion = motion;
             self.mark_changed();
         }
     }
@@ -39,21 +75,48 @@ impl Scene {
         self.data_mut(node).states.listening = listening;
     }
 
-    pub(crate) fn effective_visual(&self, id: NodeId) -> Visual {
+    pub(crate) fn pointer(&self) -> Pointer {
+        let pressed = self.pressed.filter(|_| self.pressed == self.hovered);
+        Pointer {
+            hovered: self.lineage(self.hovered),
+            pressed: self.lineage(pressed),
+        }
+    }
+
+    pub(crate) fn effective_visual(&self, id: NodeId, group: Group) -> (Visual, Phase) {
         let data = self
             .tree
             .get_node_context(id)
             .expect("every node carries its data");
+        let variants = &data.states.variants;
         let hovered = self.hovered == Some(id);
         let pressed = hovered && self.pressed == Some(id);
-        let state = if pressed {
-            data.states.pressed.or(data.states.hover)
+        let own = if pressed {
+            variants.pressed.or(variants.hover)
+        } else if hovered {
+            variants.hover
         } else {
             None
         };
-        state
-            .or(if hovered { data.states.hover } else { None })
-            .unwrap_or(data.visual)
+        let grouped = if group.pressed {
+            variants.group_pressed.or(variants.group_hover)
+        } else if group.hovered {
+            variants.group_hover
+        } else {
+            None
+        };
+        let phase = if pressed || group.pressed {
+            Phase::Pressed
+        } else if hovered || group.hovered {
+            Phase::Hover
+        } else {
+            Phase::Rest
+        };
+        (own.or(grouped).unwrap_or(data.visual), phase)
+    }
+
+    fn lineage(&self, id: Option<NodeId>) -> Vec<NodeId> {
+        std::iter::successors(id, |&id| self.tree.parent(id)).collect()
     }
 
     fn set_hovered(&mut self, target: Option<NodeId>) {
@@ -65,9 +128,11 @@ impl Scene {
     }
 
     fn restyle(&mut self, id: Option<NodeId>) {
-        let styled = id
-            .and_then(|id| self.tree.get_node_context(id))
-            .is_some_and(|data| data.states.hover.is_some() || data.states.pressed.is_some());
+        let styled = self.lineage(id).into_iter().any(|id| {
+            self.tree
+                .get_node_context(id)
+                .is_some_and(|data| data.states.variants.styled() || data.states.variants.group)
+        });
         if styled {
             self.mark_changed();
         }
@@ -87,14 +152,33 @@ impl Scene {
         Some([x, y, size.width, size.height])
     }
 
-    fn hit(&self, id: NodeId, origin: (f32, f32), point: (f32, f32)) -> Option<NodeId> {
+    pub(crate) fn local_affine(&self, id: NodeId, [x, y, width, height]: [f32; 4]) -> Affine {
+        let data = self
+            .tree
+            .get_node_context(id)
+            .expect("every node carries its data");
+        let pose = self.motions.shown(id, data.motion.layout_id.as_deref());
+        let [origin_x, origin_y] = data.motion.origin;
+        Affine::around((x + width * origin_x, y + height * origin_y), pose)
+    }
+
+    fn hit(
+        &self,
+        id: NodeId,
+        parent: Affine,
+        origin: (f32, f32),
+        point: (f32, f32),
+    ) -> Option<NodeId> {
         let layout = self.tree.layout(id).ok()?;
         let x = origin.0 + layout.location.x;
         let y = origin.1 + layout.location.y;
-        let inside = point.0 >= x
-            && point.1 >= y
-            && point.0 < x + layout.size.width
-            && point.1 < y + layout.size.height;
+        let rect = [x, y, layout.size.width, layout.size.height];
+        let affine = parent.then(self.local_affine(id, rect));
+        let (local_x, local_y) = affine.unapply(point);
+        let inside = local_x >= x
+            && local_y >= y
+            && local_x < x + layout.size.width
+            && local_y < y + layout.size.height;
         if !inside {
             return None;
         }
@@ -102,7 +186,7 @@ impl Scene {
         children
             .iter()
             .rev()
-            .find_map(|&child| self.hit(child, (x, y), point))
+            .find_map(|&child| self.hit(child, affine, (x, y), point))
             .or_else(|| {
                 let data = self.tree.get_node_context(id)?;
                 data.states.hit_testable().then_some(id)

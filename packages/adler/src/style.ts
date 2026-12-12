@@ -6,10 +6,18 @@ export type Align = "start" | "center" | "end" | "stretch" | "between" | "around
 export interface Surface {
   background?: Color;
   borderColor?: Color;
+  x?: number;
+  y?: number;
+  scale?: number;
+  rotate?: number;
+  opacity?: number;
+  squeeze?: boolean;
 }
 
 export interface Style extends Surface {
   display?: "flex" | "grid" | "none";
+  position?: "relative" | "absolute";
+  inset?: [number, number, number, number];
   direction?: "row" | "column";
   wrap?: boolean;
   grow?: number;
@@ -32,6 +40,14 @@ export interface Style extends Surface {
   fontSize?: number;
   fontWeight?: number;
   textAlign?: "start" | "center" | "end";
+  origin?: [number, number];
+  delay?: number;
+  settle?: "snappy" | "release";
+  layoutId?: string;
+  group?: boolean;
   hover?: Surface;
   pressed?: Surface;
+  groupHover?: Surface;
+  groupPressed?: Surface;
+  starting?: Surface;
 }

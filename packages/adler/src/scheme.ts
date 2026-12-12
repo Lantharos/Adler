@@ -17,13 +17,14 @@ export function tone(color: Color): string {
 }
 
 const SURFACE_COLORS = ["background", "borderColor"] as const;
+const VARIANTS = ["hover", "pressed", "groupHover", "groupPressed", "starting"] as const;
 
 function surfaceToned(surface: Surface | undefined): boolean {
   return !!surface && SURFACE_COLORS.some((key) => typeof surface[key] === "object");
 }
 
 export function toned(style: Style): boolean {
-  return typeof style.color === "object" || surfaceToned(style) || surfaceToned(style.hover) || surfaceToned(style.pressed);
+  return typeof style.color === "object" || surfaceToned(style) || VARIANTS.some((variant) => surfaceToned(style[variant]));
 }
 
 function resolveSurface<T extends Surface>(surface: T): T {
@@ -35,7 +36,9 @@ function resolveSurface<T extends Surface>(surface: T): T {
 export function resolve(style: Style): Style {
   const resolved = resolveSurface(style);
   if (style.color !== undefined) resolved.color = tone(style.color);
-  if (style.hover) resolved.hover = resolveSurface(style.hover);
-  if (style.pressed) resolved.pressed = resolveSurface(style.pressed);
+  for (const variant of VARIANTS) {
+    const surface = style[variant];
+    if (surface) resolved[variant] = resolveSurface(surface);
+  }
   return resolved;
 }

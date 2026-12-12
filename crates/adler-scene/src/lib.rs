@@ -4,6 +4,7 @@ mod display;
 mod element;
 mod image;
 mod interaction;
+mod motion;
 mod paint;
 mod region;
 mod scene;
@@ -16,7 +17,8 @@ pub use display::{Batch, BatchKind, DisplayList, GlassArea, GlyphQuad, ImageQuad
 pub use image::{Fit, Image};
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
-pub use element::{Border, Element, Visual};
+pub use element::{Border, Element, Transform, Variants, Visual};
+pub use motion::{Motion, Spring};
 pub use region::Region;
 pub use scene::{Node, Scene};
 pub use taffy;

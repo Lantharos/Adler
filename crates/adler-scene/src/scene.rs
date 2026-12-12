@@ -3,9 +3,11 @@ use taffy::{AvailableSpace, NodeId, Size, Style, TaffyTree};
 
 use crate::damage::DamageTracker;
 use crate::element::States;
-use crate::paint::Painter;
+use crate::interaction::Group;
+use crate::motion::{Affine, Motions};
+use crate::paint::{Painter, Placement};
 use crate::typography::ResolvedTypography;
-use crate::{DisplayList, Fit, Image, Typography, Visual};
+use crate::{DisplayList, Fit, Image, Motion, Typography, Visual};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Node(pub(crate) NodeId);
@@ -21,6 +23,7 @@ pub(crate) struct NodeData {
     pub(crate) typography: Typography,
     pub(crate) text: Option<Text>,
     pub(crate) image: Option<(Image, Fit)>,
+    pub(crate) motion: Motion,
 }
 
 pub struct Scene {
@@ -30,6 +33,7 @@ pub struct Scene {
     pub(crate) hovered: Option<NodeId>,
     pub(crate) pressed: Option<NodeId>,
     damage: DamageTracker,
+    pub(crate) motions: Motions,
     pub(crate) glass_tint: bool,
     size: (f32, f32),
     pub(crate) needs_layout: bool,
@@ -48,6 +52,7 @@ impl Scene {
                     typography: Typography::default(),
                     text: None,
                     image: None,
+                    motion: Motion::default(),
                 },
             )
             .expect("a fresh tree accepts its root");
@@ -58,6 +63,7 @@ impl Scene {
             hovered: None,
             pressed: None,
             damage: DamageTracker::default(),
+            motions: Motions::default(),
             glass_tint: true,
             size: (0.0, 0.0),
             needs_layout: true,
@@ -78,6 +84,10 @@ impl Scene {
 
     pub(crate) fn mark_changed(&mut self) {
         self.changed = true;
+    }
+
+    pub fn animating(&self) -> bool {
+        self.motions.moving()
     }
 
     pub fn take_changed(&mut self) -> bool {
@@ -155,18 +165,33 @@ impl Scene {
 
     pub fn paint(&mut self, scale: f32, atlas: &mut GlyphAtlas) -> DisplayList {
         let mut damage = std::mem::take(&mut self.damage);
+        let mut motions = std::mem::take(&mut self.motions);
         damage.begin();
+        motions.begin();
         let mut painter = Painter {
             scene: self,
             scale,
             atlas,
             damage: &mut damage,
+            motions: &mut motions,
+            pointer: self.pointer(),
             list: DisplayList::default(),
         };
-        painter.node(self.root, (0.0, 0.0), ResolvedTypography::default());
+        painter.node(
+            self.root,
+            Placement {
+                origin: (0.0, 0.0),
+                affine: Affine::IDENTITY,
+                opacity: 1.0,
+                group: Group::default(),
+                typography: ResolvedTypography::default(),
+            },
+        );
         let mut list = painter.list;
         damage.finish(&mut list);
+        motions.finish();
         self.damage = damage;
+        self.motions = motions;
         list
     }
 

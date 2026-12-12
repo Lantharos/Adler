@@ -13,6 +13,7 @@ const ATLAS_SIZE: u32 = 2048;
 pub enum Event {
     Click(Node),
     Key(Key),
+    KeyReleased(Key),
     Toplevels,
     Scroll(f32),
     Ready(usize),
@@ -103,7 +104,11 @@ impl App {
         self.needs_redraw |= self.scene.take_changed();
         if self.needs_redraw && !self.frame_pending {
             self.frame_pending = self.draw()?;
-            self.needs_redraw = false;
+            self.needs_redraw = self.scene.animating();
+            if self.needs_redraw && !self.frame_pending {
+                self.window.request_frame();
+                self.frame_pending = true;
+            }
         }
         Ok(())
     }
@@ -129,8 +134,9 @@ impl App {
                 return self.scene.pointer_button(pressed).map(Event::Click);
             }
             InputEvent::KeyPressed(key) => return Some(Event::Key(key)),
+            InputEvent::KeyReleased(key) => return Some(Event::KeyReleased(key)),
             InputEvent::Scroll { dy, .. } => return Some(Event::Scroll(dy)),
-            InputEvent::PointerButton { .. } | InputEvent::KeyReleased(_) => {}
+            InputEvent::PointerButton { .. } => {}
         }
         None
     }

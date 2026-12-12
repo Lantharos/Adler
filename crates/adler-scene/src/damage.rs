@@ -3,6 +3,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use taffy::NodeId;
 
+use crate::motion::bounds;
 use crate::{BatchKind, DisplayList, Region};
 
 struct Painted {
@@ -27,6 +28,10 @@ pub(crate) struct NodeMark {
 impl DamageTracker {
     pub(crate) fn begin(&mut self) {
         self.generation += 1;
+    }
+
+    pub(crate) fn knows(&self, id: NodeId) -> bool {
+        self.painted.contains_key(&id)
     }
 
     pub(crate) fn mark(list: &DisplayList) -> NodeMark {
@@ -58,9 +63,17 @@ impl DamageTracker {
         let signature = hasher.finish();
         let bounds = quads
             .iter()
-            .map(|quad| quad.rect)
-            .chain(glyphs.iter().map(|glyph| glyph.rect))
-            .chain(images.iter().map(|image| image.rect))
+            .map(|quad| bounds(quad.rect, [quad.shape[2], quad.shape[3]]))
+            .chain(
+                glyphs
+                    .iter()
+                    .map(|glyph| bounds(glyph.rect, [glyph.turn[0], glyph.turn[1]])),
+            )
+            .chain(
+                images
+                    .iter()
+                    .map(|image| bounds(image.rect, [image.shape[2], image.shape[3]])),
+            )
             .map(Region::covering)
             .fold(Region::default(), Region::union);
 

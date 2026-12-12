@@ -20,6 +20,7 @@ pub struct ScriptKey<'a> {
     pub ctrl: bool,
     pub alt: bool,
     pub logo: bool,
+    pub pressed: bool,
 }
 
 pub struct Script {
@@ -98,6 +99,7 @@ impl Script {
                 ("ctrl", key.ctrl),
                 ("alt", key.alt),
                 ("logo", key.logo),
+                ("pressed", key.pressed),
             ] {
                 let value = v8::Boolean::new(scope, value).into();
                 set(scope, field, value);
@@ -231,7 +233,8 @@ impl Script {
                     let node = self.nodes[&id];
                     scene.set_layout(node, props.layout);
                     scene.set_visual(node, props.visual);
-                    scene.set_states(node, props.hover, props.pressed);
+                    scene.set_states(node, props.variants);
+                    scene.set_motion(node, props.motion);
                     scene.set_typography(node, props.typography);
                 }
                 Op::Text(id, content) => scene.set_text(self.nodes[&id], &content),

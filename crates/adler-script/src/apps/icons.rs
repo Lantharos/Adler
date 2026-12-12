@@ -6,13 +6,14 @@ const ICON_SIZES: [&str; 7] = [
     "scalable", "512x512", "256x256", "128x128", "96x96", "64x64", "48x48",
 ];
 const SYMBOL_THEMES: [&str; 2] = ["Mochi", "Adwaita"];
-const SYMBOL_CONTEXTS: [&str; 8] = [
+const SYMBOL_CONTEXTS: [&str; 9] = [
     "status",
     "actions",
     "devices",
     "places",
     "apps",
     "categories",
+    "mimetypes",
     "ui",
     "legacy",
 ];

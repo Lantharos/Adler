@@ -26,16 +26,15 @@ pub fn run_script(
     );
     let mut script = Script::new(source)?;
     for feed in &mut feeds {
-        if feed.fd().is_none() {
-            emit(&mut script, feed.read())?;
-            continue;
-        }
         emit(&mut script, feed.read())?;
     }
     script.apply(&mut scene);
     let mut app = App::new(options, scene)?;
     let mut placed = HashMap::new();
     loop {
+        let watched: Vec<usize> = (0..feeds.len())
+            .filter(|&index| feeds[index].fd().is_some())
+            .collect();
         let wake = Wake {
             deadline: script.next_deadline(),
             fds: feeds.iter().filter_map(|feed| feed.fd()).collect(),
@@ -50,16 +49,10 @@ pub fn run_script(
                     script.toplevels(&toplevels(&listed))?;
                 }
                 Event::Click(node) => script.click(node)?,
-                Event::Key(key) => script.key(ScriptKey {
-                    name: key.keysym.name().unwrap_or_default(),
-                    text: key.text,
-                    shift: key.modifiers.shift,
-                    ctrl: key.modifiers.ctrl,
-                    alt: key.modifiers.alt,
-                    logo: key.modifiers.logo,
-                })?,
+                Event::Key(key) => script.key(script_key(&key, true))?,
+                Event::KeyReleased(key) => script.key(script_key(&key, false))?,
                 Event::Scroll(delta) => script.scroll(delta)?,
-                Event::Ready(index) => emit(&mut script, feeds[index].read())?,
+                Event::Ready(index) => emit(&mut script, feeds[watched[index]].read())?,
                 Event::Due => script.fire_due()?,
             }
         }
@@ -69,6 +62,13 @@ pub fn run_script(
                 Request::Activate(id) => window.activate_toplevel(id),
                 Request::Minimize(id) => window.minimize_toplevel(id),
                 Request::Close(id) => window.close_toplevel(id),
+                Request::Post(topic, json) => {
+                    for feed in &mut feeds {
+                        if feed.receive(&topic, &json) {
+                            emit(&mut script, feed.read())?;
+                        }
+                    }
+                }
             }
         }
         if script.quitting() {
@@ -77,6 +77,18 @@ pub fn run_script(
         script.apply(app.scene());
         app.present()?;
         place(&mut app, &script, &mut placed);
+    }
+}
+
+fn script_key(key: &adler_wayland::Key, pressed: bool) -> ScriptKey<'_> {
+    ScriptKey {
+        name: key.keysym.name().unwrap_or_default(),
+        text: key.text,
+        shift: key.modifiers.shift,
+        ctrl: key.modifiers.ctrl,
+        alt: key.modifiers.alt,
+        logo: key.modifiers.logo,
+        pressed,
     }
 }
 

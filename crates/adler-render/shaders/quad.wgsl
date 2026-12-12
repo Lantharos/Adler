@@ -24,10 +24,16 @@ struct QuadOut {
 const CORNER_REACH: f32 = 1.8666667;
 const CORNER_CUT: f32 = 0.29289322;
 
+fn turned(rect: vec4<f32>, corner: vec2<f32>, turn: vec2<f32>) -> vec2<f32> {
+    let local = (corner - 0.5) * rect.zw;
+    let spun = vec2<f32>(turn.x * local.x - turn.y * local.y, turn.y * local.x + turn.x * local.y);
+    return rect.xy + rect.zw * 0.5 + spun;
+}
+
 @vertex
 fn vs_main(@builtin(vertex_index) index: u32, quad: QuadIn) -> QuadOut {
     let corner = vec2<f32>(f32(index & 1u), f32(index >> 1u));
-    let point = quad.rect.xy + corner * quad.rect.zw;
+    let point = turned(quad.rect, corner, quad.shape.zw);
     var out: QuadOut;
     out.position = vec4<f32>(point / frame.viewport * 2.0 - 1.0, 0.0, 1.0);
     out.local = (corner - 0.5) * quad.rect.zw;

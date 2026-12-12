@@ -20,6 +20,7 @@ export interface Key {
   ctrl: boolean;
   alt: boolean;
   logo: boolean;
+  pressed: boolean;
 }
 
 export interface AppInfo {
@@ -50,6 +51,7 @@ interface Native {
   symbol(name: string): string;
   quit(): void;
   spawn(command: string[]): void;
+  post(topic: string, json: string): void;
   launch(appId: string): void;
   timer(milliseconds: number): number;
   cancelTimer(id: number): void;
@@ -73,11 +75,12 @@ const handlers = new Map<number, Map<string, () => void>>();
 const children = new Map<number, number[]>();
 const parents = new Map<number, number>();
 const keyListeners = new Set<(key: Key) => void>();
+const releaseListeners = new Set<(key: Key) => void>();
 const scrollListeners = new Set<(delta: number) => void>();
 
 globalThis.console = { log: (...parts: unknown[]) => adler.log(parts.map(String).join(" ")) } as Console;
 adler.dispatch = (node, event) => handlers.get(node)?.get(event)?.();
-adler.key = (key) => keyListeners.forEach((listener) => listener(key));
+adler.key = (key) => (key.pressed ? keyListeners : releaseListeners).forEach((listener) => listener(key));
 adler.scroll = (delta) => scrollListeners.forEach((listener) => listener(delta));
 
 function push(...op: unknown[]) {
@@ -158,6 +161,10 @@ export const host = {
   onKey(listener: (key: Key) => void): () => void {
     keyListeners.add(listener);
     return () => keyListeners.delete(listener);
+  },
+  onKeyRelease(listener: (key: Key) => void): () => void {
+    releaseListeners.add(listener);
+    return () => releaseListeners.delete(listener);
   },
   onScroll(listener: (delta: number) => void): () => void {
     scrollListeners.add(listener);

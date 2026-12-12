@@ -2,19 +2,53 @@ use adler_text::GlyphAtlas;
 use taffy::NodeId;
 
 use crate::damage::DamageTracker;
+use crate::interaction::{Group, Pointer};
+use crate::motion::{Affine, Motions, Pose, bounds};
 use crate::typography::ResolvedTypography;
-use crate::{Color, DisplayList, Fit, GlassArea, GlyphQuad, Image, ImageQuad, Quad, Scene};
+use crate::{Color, DisplayList, Fit, GlassArea, GlyphQuad, Image, ImageQuad, Quad, Scene, Visual};
+
+const DEEPEST_PRESS: f32 = 0.96;
+const PRESS_DEPTH: f32 = 4.0;
 
 pub(crate) struct Painter<'a> {
     pub(crate) scene: &'a Scene,
     pub(crate) scale: f32,
     pub(crate) atlas: &'a mut GlyphAtlas,
     pub(crate) damage: &'a mut DamageTracker,
+    pub(crate) motions: &'a mut Motions,
+    pub(crate) pointer: Pointer,
     pub(crate) list: DisplayList,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct Placement {
+    pub(crate) origin: (f32, f32),
+    pub(crate) affine: Affine,
+    pub(crate) opacity: f32,
+    pub(crate) group: Group,
+    pub(crate) typography: ResolvedTypography,
+}
+
+struct Drawn {
+    affine: Affine,
+    opacity: f32,
+}
+
+impl Drawn {
+    fn fade(&self, color: Color) -> [f32; 4] {
+        color.premultiplied().map(|channel| channel * self.opacity)
+    }
+}
+
 impl Painter<'_> {
-    fn image(&mut self, image: &Image, fit: Fit, [x, y, width, height]: [f32; 4], radius: f32) {
+    fn image(
+        &mut self,
+        image: &Image,
+        fit: Fit,
+        [x, y, width, height]: [f32; 4],
+        radius: f32,
+        drawn: &Drawn,
+    ) {
         let scale = self.scale;
         let box_aspect = width / height.max(1.0);
         let image_aspect = image.width as f32 / image.height.max(1) as f32;
@@ -34,85 +68,144 @@ impl Painter<'_> {
                 )
             }
             Fit::Contain if image_aspect > box_aspect => {
-                let drawn = width / image_aspect;
+                let shown = width / image_aspect;
                 (
-                    [x, y + (height - drawn) / 2.0, width, drawn],
+                    [x, y + (height - shown) / 2.0, width, shown],
                     [0.0, 0.0, 1.0, 1.0],
                 )
             }
             Fit::Contain => {
-                let drawn = height * image_aspect;
+                let shown = height * image_aspect;
                 (
-                    [x + (width - drawn) / 2.0, y, drawn, height],
+                    [x + (width - shown) / 2.0, y, shown, height],
                     [0.0, 0.0, 1.0, 1.0],
                 )
             }
         };
-        let left = (rect[0] * scale).round();
-        let top = (rect[1] * scale).round();
-        let right = ((rect[0] + rect[2]) * scale).round();
-        let bottom = ((rect[1] + rect[3]) * scale).round();
+        let (rect, [cos, sin]) = drawn.affine.fold(pixels(rect, scale));
         self.list.push_image(
             image,
             ImageQuad {
-                rect: [left, top, right - left, bottom - top],
+                rect,
                 uv,
-                shape: [radius * scale, 0.0, 0.0, 0.0],
+                shape: [
+                    radius * scale * drawn.affine.scale(),
+                    drawn.opacity,
+                    cos,
+                    sin,
+                ],
             },
         );
     }
 
-    pub(crate) fn node(&mut self, id: NodeId, origin: (f32, f32), inherited: ResolvedTypography) {
+    fn pose(
+        &mut self,
+        id: NodeId,
+        visual: &Visual,
+        phase: crate::motion::Phase,
+        rect: [f32; 4],
+    ) -> Pose {
+        let data = self
+            .scene
+            .tree
+            .get_node_context(id)
+            .expect("every node carries its data");
+        let squeeze = if visual.squeeze {
+            pressed_scale(rect[2] * self.scale, self.scale)
+        } else {
+            1.0
+        };
+        let target = pose_of(visual, squeeze);
+        let start = if self.damage.knows(id) {
+            Some(Pose::REST)
+        } else {
+            data.states
+                .variants
+                .starting
+                .map(|visual| pose_of(&visual, 1.0))
+        };
+        let pose = self.motions.node(id, target, phase, start, &data.motion);
+        match &data.motion.layout_id {
+            Some(key) => {
+                let slide = self.motions.place(key, (rect[0], rect[1]));
+                Pose::new(
+                    pose.x() + slide.x(),
+                    pose.y() + slide.y(),
+                    pose.scale(),
+                    pose.rotate(),
+                    pose.opacity() * slide.opacity(),
+                )
+            }
+            None => pose,
+        }
+    }
+
+    pub(crate) fn node(&mut self, id: NodeId, placement: Placement) {
         let scene = self.scene;
         let scale = self.scale;
         let layout = scene
             .tree
             .layout(id)
             .expect("scene was laid out before painting");
-        let x = origin.0 + layout.location.x;
-        let y = origin.1 + layout.location.y;
+        let x = placement.origin.0 + layout.location.x;
+        let y = placement.origin.1 + layout.location.y;
+        let rect = [x, y, layout.size.width, layout.size.height];
         let data = scene
             .tree
             .get_node_context(id)
             .expect("every node carries its data");
-        let typography = inherited.inherit(data.typography);
+        let typography = placement.typography.inherit(data.typography);
+        let group = if data.states.variants.group {
+            self.pointer.group(id, placement.group)
+        } else {
+            placement.group
+        };
+
+        let (mut visual, phase) = scene.effective_visual(id, placement.group);
+        let pose = self.pose(id, &visual, phase, rect);
+        let [origin_x, origin_y] = data.motion.origin;
+        let local = Affine::around((x + rect[2] * origin_x, y + rect[3] * origin_y), pose);
+        let affine = placement.affine.then(local);
+        let drawn = Drawn {
+            affine: affine.magnified(scale),
+            opacity: placement.opacity * pose.opacity(),
+        };
 
         let mark = DamageTracker::mark(&self.list);
-        let mut visual = scene.effective_visual(id);
         if visual.glass {
+            let (folded, turn) = affine.fold(rect);
+            let [gx, gy, gw, gh] = bounds(folded, turn);
             self.list.glass.push(GlassArea {
                 rect: [
-                    x.round() as i32,
-                    y.round() as i32,
-                    layout.size.width.round() as i32,
-                    layout.size.height.round() as i32,
+                    gx.round() as i32,
+                    gy.round() as i32,
+                    gw.round() as i32,
+                    gh.round() as i32,
                 ],
-                radius: visual.radius.round() as i32,
+                radius: (visual.radius * affine.scale()).round() as i32,
             });
             if !scene.glass_tint {
                 visual.background = Color::default();
             }
         }
         if visual.is_visible() {
-            let left = (x * scale).round();
-            let top = (y * scale).round();
-            let right = ((x + layout.size.width) * scale).round();
-            let bottom = ((y + layout.size.height) * scale).round();
+            let (rect, [cos, sin]) = drawn.affine.fold(pixels(rect, scale));
+            let magnify = scale * drawn.affine.scale();
             self.list.push_quad(Quad {
-                rect: [left, top, right - left, bottom - top],
-                color: visual.background.premultiplied(),
-                border_color: visual.border.color.premultiplied(),
-                shape: [visual.radius * scale, visual.border.width * scale, 0.0, 0.0],
+                rect,
+                color: drawn.fade(visual.background),
+                border_color: drawn.fade(visual.border.color),
+                shape: [
+                    visual.radius * magnify,
+                    visual.border.width * magnify,
+                    cos,
+                    sin,
+                ],
             });
         }
 
         if let Some((image, fit)) = &data.image {
-            self.image(
-                image,
-                *fit,
-                [x, y, layout.size.width, layout.size.height],
-                visual.radius,
-            );
+            self.image(image, *fit, rect, visual.radius, &drawn);
         }
 
         if let Some(text_layout) = data.text.as_ref().and_then(|text| text.layout.as_ref()) {
@@ -120,12 +213,13 @@ impl Painter<'_> {
                 x + layout.padding.left + layout.border.left,
                 y + layout.padding.top + layout.border.top,
             );
-            let color = typography.color.premultiplied();
+            let color = drawn.fade(typography.color);
             let list = &mut self.list;
             text_layout.glyphs(content, scale, self.atlas, |placed| {
                 let size = [placed.glyph.width as f32, placed.glyph.height as f32];
+                let (rect, [cos, sin]) = drawn.affine.fold([placed.x, placed.y, size[0], size[1]]);
                 list.push_glyph(GlyphQuad {
-                    rect: [placed.x, placed.y, size[0], size[1]],
+                    rect,
                     uv: [
                         placed.glyph.u as f32,
                         placed.glyph.v as f32,
@@ -133,18 +227,55 @@ impl Painter<'_> {
                         size[1],
                     ],
                     color,
+                    turn: [cos, sin, 0.0, 0.0],
                 });
             });
         }
         self.damage.record(id, mark, &mut self.list);
 
+        let inner = Placement {
+            origin: (x, y),
+            affine,
+            opacity: drawn.opacity,
+            group,
+            typography,
+        };
         for &child in scene
             .tree
             .children(id)
             .expect("node belongs to this scene")
             .iter()
         {
-            self.node(child, (x, y), typography);
+            self.node(child, inner);
         }
     }
+}
+
+fn pose_of(visual: &Visual, squeeze: f32) -> Pose {
+    let transform = visual.transform;
+    Pose::new(
+        transform.x,
+        transform.y,
+        transform.scale * squeeze,
+        transform.rotate,
+        visual.opacity,
+    )
+}
+
+fn pixels([x, y, width, height]: [f32; 4], scale: f32) -> [f32; 4] {
+    let left = (x * scale).round();
+    let top = (y * scale).round();
+    let right = ((x + width) * scale).round();
+    let bottom = ((y + height) * scale).round();
+    [left, top, right - left, bottom - top]
+}
+
+fn pressed_scale(width: f32, scale: f32) -> f32 {
+    let pixels = width.round();
+    let deepest = (pixels * (1.0 - DEEPEST_PRESS)).min(2.0 * PRESS_DEPTH * scale);
+    let depth = 2.0 * (deepest / 2.0).round().max(1.0);
+    if pixels <= depth {
+        return 1.0;
+    }
+    (pixels - depth) / pixels
 }

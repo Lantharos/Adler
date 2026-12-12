@@ -1,12 +1,16 @@
 use adler_scene::taffy::prelude::*;
 use adler_scene::taffy::{Dimension, LengthPercentage, LengthPercentageAuto};
-use adler_scene::{Border, Color, TextAlign, Typography, Visual};
+use std::time::Duration;
+
+use adler_scene::{
+    Border, Color, Motion, Spring, TextAlign, Transform, Typography, Variants, Visual,
+};
 
 pub(crate) struct Props {
     pub(crate) layout: Style,
     pub(crate) visual: Visual,
-    pub(crate) hover: Option<Visual>,
-    pub(crate) pressed: Option<Visual>,
+    pub(crate) variants: Variants,
+    pub(crate) motion: Motion,
     pub(crate) typography: Typography,
 }
 
@@ -39,6 +43,10 @@ impl Props {
             } else {
                 FlexWrap::NoWrap
             },
+            position: match read.string("position").as_deref() {
+                Some("absolute") => Position::Absolute,
+                _ => Position::Relative,
+            },
             flex_grow: read.number("grow").unwrap_or(0.0),
             flex_shrink: read.number("shrink").unwrap_or(1.0),
             align_items: read
@@ -64,6 +72,14 @@ impl Props {
         }
         if let Some([top, right, bottom, left]) = read.box_sides("margin") {
             layout.margin = Rect {
+                top: margin(top),
+                right: margin(right),
+                bottom: margin(bottom),
+                left: margin(left),
+            };
+        }
+        if let Some([top, right, bottom, left]) = read.box_sides("inset") {
+            layout.inset = Rect {
                 top: margin(top),
                 right: margin(right),
                 bottom: margin(bottom),
@@ -98,9 +114,27 @@ impl Props {
             },
             radius: read.number("radius").unwrap_or(0.0),
             glass: read.boolean("glass"),
+            ..Visual::default()
         };
-        let hover = read.surface("hover", visual);
-        let pressed = read.surface("pressed", visual);
+        let visual = read.moved(visual);
+        let variants = Variants {
+            hover: read.surface("hover", visual),
+            pressed: read.surface("pressed", visual),
+            group_hover: read.surface("groupHover", visual),
+            group_pressed: read.surface("groupPressed", visual),
+            starting: read.surface("starting", visual),
+            group: read.boolean("group"),
+        };
+        let origin = read.box_sides::<2>("origin").unwrap_or([0.5, 0.5]);
+        let motion = Motion {
+            origin,
+            delay: Duration::from_secs_f32(read.number("delay").unwrap_or(0.0).max(0.0) / 1000.0),
+            settle: match read.string("settle").as_deref() {
+                Some("release") => Spring::RELEASE,
+                _ => Spring::SNAPPY,
+            },
+            layout_id: read.string("layoutId"),
+        };
         let typography = Typography {
             size: read.number("fontSize"),
             weight: read.number("fontWeight"),
@@ -114,8 +148,8 @@ impl Props {
         Self {
             layout,
             visual,
-            hover,
-            pressed,
+            variants,
+            motion,
             typography,
         }
     }
@@ -177,9 +211,9 @@ impl<'s> Reader<'_, 's, '_> {
         Some(Length::Percent(percent / 100.0))
     }
 
-    fn box_sides(&mut self, key: &str) -> Option<[f32; 4]> {
+    fn box_sides<const N: usize>(&mut self, key: &str) -> Option<[f32; N]> {
         let array = v8::Local::<v8::Array>::try_from(self.get(key)?).ok()?;
-        let mut sides = [0.0; 4];
+        let mut sides = [0.0; N];
         for (index, side) in sides.iter_mut().enumerate() {
             let value = array.get_index(self.scope, index as u32)?;
             *side = value.number_value(self.scope)? as f32;
@@ -193,14 +227,29 @@ impl<'s> Reader<'_, 's, '_> {
             scope: self.scope,
             object,
         };
-        Some(Visual {
+        let visual = Visual {
             background: nested.color("background").unwrap_or(base.background),
             border: Border {
                 color: nested.color("borderColor").unwrap_or(base.border.color),
                 ..base.border
             },
             ..base
-        })
+        };
+        Some(nested.moved(visual))
+    }
+
+    fn moved(&mut self, base: Visual) -> Visual {
+        Visual {
+            transform: Transform {
+                x: self.number("x").unwrap_or(base.transform.x),
+                y: self.number("y").unwrap_or(base.transform.y),
+                scale: self.number("scale").unwrap_or(base.transform.scale),
+                rotate: self.number("rotate").unwrap_or(base.transform.rotate),
+            },
+            opacity: self.number("opacity").unwrap_or(base.opacity),
+            squeeze: self.boolean("squeeze") || base.squeeze,
+            ..base
+        }
     }
 }
 

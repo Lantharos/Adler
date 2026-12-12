@@ -18,6 +18,7 @@ pub enum Request {
     Activate(u32),
     Minimize(u32),
     Close(u32),
+    Post(String, String),
 }
 
 #[derive(Default)]

@@ -23,6 +23,7 @@ pub struct GlyphQuad {
     pub rect: [f32; 4],
     pub uv: [f32; 4],
     pub color: [f32; 4],
+    pub turn: [f32; 4],
 }
 
 #[repr(C)]

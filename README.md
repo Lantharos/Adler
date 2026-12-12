@@ -13,9 +13,11 @@ Adler is a framework for native desktop shells and apps. Interfaces are laid out
 
 Interfaces are written in TSX with signals, using `@lantharos/adler` from `packages/adler`. Static `class` names and `tw("…")` calls are compiled from Tailwind at build time, and `glass` blurs what is behind a node where the compositor offers it. `<image>` shows PNG, JPEG, WebP and SVG files, and `tint` recolours symbolic icons.
 
+Nodes move on springs. Tailwind's `hover:`, `active:`, `group-hover:` and `group-active:` variants animate translation, scale, rotation and opacity; `starting:` sets where a node comes in from, `squeeze` presses a node in by whole pixels, and nodes sharing a `layoutId` slide from one place to the next.
+
 Theme colours can come in a light and a dark tone. `setScheme` picks which one shows, and every node using such a colour follows it.
 
-An app can be a window or a layer-shell surface such as a panel or wallpaper. Shells can ask for the list of open windows, which `toplevels()` gives as a signal with each app's name and icon, and act on them with `controlToplevel`. A shell button that names windows in `represents` tells the compositor where they minimize to. Apps can also read desktop entries with `apps()`, launch them, start programs, run timers and receive data from Rust through feeds.
+An app can be a window or a layer-shell surface such as a panel or wallpaper. Shells can ask for the list of open windows, which `toplevels()` gives as a signal with each app's name and icon, and act on them with `controlToplevel`. A shell button that names windows in `represents` tells the compositor where they minimize to. Apps can also read desktop entries with `apps()`, launch them, start programs, run timers, and exchange data with Rust through feeds: feeds publish topics, and `post` sends a value back to them.
 
 ## Try it
 

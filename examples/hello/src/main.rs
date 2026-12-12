@@ -1,5 +1,7 @@
 use adler::taffy::prelude::*;
-use adler::{App, AppOptions, Border, Color, Element, Event, Role, Scene, TextStyle, Visual, syms};
+use adler::{
+    App, AppOptions, Border, Color, Element, Event, Role, Scene, TextStyle, Variants, Visual, syms,
+};
 
 fn main() -> Result<(), adler::Error> {
     let surface = Color::hex(0x18181c);
@@ -110,7 +112,14 @@ fn main() -> Result<(), adler::Error> {
         })
         .collect();
     scene.set_visual(buttons[0], selected);
-    scene.set_states(buttons[0], Some(selected_hover), Some(selected_pressed));
+    scene.set_states(
+        buttons[0],
+        Variants {
+            hover: Some(selected_hover),
+            pressed: Some(selected_pressed),
+            ..Default::default()
+        },
+    );
 
     let mut typed = String::from("Type here");
     let card = scene.add(
@@ -156,10 +165,24 @@ fn main() -> Result<(), adler::Error> {
             for &button in &buttons {
                 if button == clicked {
                     scene.set_visual(button, selected);
-                    scene.set_states(button, Some(selected_hover), Some(selected_pressed));
+                    scene.set_states(
+                        button,
+                        Variants {
+                            hover: Some(selected_hover),
+                            pressed: Some(selected_pressed),
+                            ..Default::default()
+                        },
+                    );
                 } else {
                     scene.set_visual(button, idle);
-                    scene.set_states(button, Some(hovered), Some(pressed));
+                    scene.set_states(
+                        button,
+                        Variants {
+                            hover: Some(hovered),
+                            pressed: Some(pressed),
+                            ..Default::default()
+                        },
+                    );
                 }
             }
         }
@@ -171,6 +194,10 @@ fn main() -> Result<(), adler::Error> {
             }
             scene.set_text(card, &typed);
         }
-        Event::Toplevels | Event::Scroll(_) | Event::Ready(_) | Event::Due => {}
+        Event::Toplevels
+        | Event::KeyReleased(_)
+        | Event::Scroll(_)
+        | Event::Ready(_)
+        | Event::Due => {}
     })
 }

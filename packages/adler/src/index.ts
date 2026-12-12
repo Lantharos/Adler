@@ -8,7 +8,7 @@ export type { Accessor, Setter } from "./signals.ts";
 export type { AdlerNode, Child, ImageProps, ViewProps } from "./jsx-runtime.ts";
 export type { Style } from "./style.ts";
 export type { AppInfo, Key, Toplevel, ToplevelAction };
-export { app, apps, controlToplevel, feed, launch, quit, spawn, symbol, toplevels } from "./desktop.ts";
+export { app, apps, controlToplevel, feed, launch, post, quit, spawn, symbol, toplevels } from "./desktop.ts";
 export { after, every } from "./timers.ts";
 export { scheme, setScheme, tone } from "./scheme.ts";
 export type { Color, Scheme, Toned } from "./scheme.ts";
@@ -23,6 +23,10 @@ export function render(app: () => Child): void {
 
 export function onKey(listener: (key: Key) => void): void {
   onCleanup(host.onKey(listener));
+}
+
+export function onKeyRelease(listener: (key: Key) => void): void {
+  onCleanup(host.onKeyRelease(listener));
 }
 
 export function onScroll(listener: (delta: number) => void): void {

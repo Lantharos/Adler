@@ -20,21 +20,29 @@ struct ImageOut {
     @location(1) half_size: vec2<f32>,
     @location(2) uv: vec2<f32>,
     @location(3) radius: f32,
+    @location(4) opacity: f32,
 }
 
 const CORNER_REACH: f32 = 1.8666667;
 const CORNER_CUT: f32 = 0.29289322;
 
+fn turned(rect: vec4<f32>, corner: vec2<f32>, turn: vec2<f32>) -> vec2<f32> {
+    let local = (corner - 0.5) * rect.zw;
+    let spun = vec2<f32>(turn.x * local.x - turn.y * local.y, turn.y * local.x + turn.x * local.y);
+    return rect.xy + rect.zw * 0.5 + spun;
+}
+
 @vertex
 fn vs_main(@builtin(vertex_index) index: u32, image: ImageIn) -> ImageOut {
     let corner = vec2<f32>(f32(index & 1u), f32(index >> 1u));
-    let point = image.rect.xy + corner * image.rect.zw;
+    let point = turned(image.rect, corner, image.shape.zw);
     var out: ImageOut;
     out.position = vec4<f32>(point / frame.viewport * 2.0 - 1.0, 0.0, 1.0);
     out.local = (corner - 0.5) * image.rect.zw;
     out.half_size = image.rect.zw * 0.5;
     out.uv = image.uv.xy + corner * image.uv.zw;
     out.radius = image.shape.x;
+    out.opacity = image.shape.y;
     return out;
 }
 
@@ -57,5 +65,5 @@ fn squircle_distance(p: vec2<f32>, half_size: vec2<f32>, radius: f32) -> f32 {
 @fragment
 fn fs_main(image: ImageOut) -> @location(0) vec4<f32> {
     let coverage = clamp(0.5 - squircle_distance(image.local, image.half_size, image.radius), 0.0, 1.0);
-    return textureSample(picture, picture_sampler, image.uv) * coverage;
+    return textureSample(picture, picture_sampler, image.uv) * coverage * image.opacity;
 }

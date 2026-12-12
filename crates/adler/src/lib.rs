@@ -2,7 +2,10 @@ mod app;
 mod feed;
 mod script;
 
-pub use adler_scene::{Border, Color, Element, Fit, Image, Node, Scene, Visual, taffy};
+pub use adler_scene::{
+    Border, Color, Element, Fit, Image, Motion, Node, Scene, Spring, Transform, Variants, Visual,
+    taffy,
+};
 pub use adler_text::{TextAlign, TextStyle};
 pub use adler_wayland::{
     Edges, Key, KeyboardMode, Keysym, Layer, LayerOptions, Modifiers, Role, Wake, Window, syms,

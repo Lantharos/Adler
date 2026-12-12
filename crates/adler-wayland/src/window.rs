@@ -279,6 +279,11 @@ impl Window {
         self.buffers.remove(id);
     }
 
+    pub fn request_frame(&mut self) {
+        self.surface.frame(&self.queue.handle(), ());
+        self.surface.commit();
+    }
+
     pub fn present(&mut self, buffer: u32, acquire: u64, release: u64, damage: &[[i32; 4]]) {
         let (width, height) = self.state.size;
         self.surface

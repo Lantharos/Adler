@@ -39,6 +39,10 @@ export function spawn(...command: string[]): void {
   adler.spawn(command);
 }
 
+export function post(topic: string, value: unknown): void {
+  adler.post(topic, JSON.stringify(value));
+}
+
 export function quit(): void {
   adler.quit();
 }

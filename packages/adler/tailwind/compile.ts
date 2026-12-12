@@ -20,14 +20,15 @@ const aligns: Record<string, Align> = {
 const sides = { t: [0], r: [1], b: [2], l: [3], x: [1, 3], y: [0, 2], "": [0, 1, 2, 3] } as const;
 
 const textAligns: Record<string, "start" | "center" | "end"> = { left: "start", start: "start", center: "center", right: "end", end: "end" };
+const variants = { hover: "hover", active: "pressed", "group-hover": "groupHover", "group-active": "groupPressed", starting: "starting" } as const;
+const insetSides = { inset: [0, 1, 2, 3], "inset-x": [1, 3], "inset-y": [0, 2], top: [0], right: [1], bottom: [2], left: [3] } as const;
 
 export function compileClasses(classes: string, theme: Theme): Style {
   const style: Style = {};
   for (const name of classes.split(/\s+/).filter(Boolean)) {
     const [variant, utility] = name.includes(":") ? name.split(":", 2) as [string, string] : ["", name];
-    if (variant === "hover" || variant === "active") {
-      const surface = variant === "hover" ? (style.hover ??= {}) : (style.pressed ??= {});
-      applySurface(surface, utility, theme, name);
+    if (variant in variants) {
+      applySurface((style[variants[variant as keyof typeof variants]] ??= {}), utility, theme, name);
     } else if (variant === "") {
       apply(style, utility, theme, name);
     } else {
@@ -38,10 +39,39 @@ export function compileClasses(classes: string, theme: Theme): Style {
 }
 
 function applySurface(surface: Surface, utility: string, theme: Theme, name: string) {
+  if (applyMotion(surface, utility, name)) return;
   const [prefix, value] = split(utility);
   if (prefix === "bg") surface.background = color(value, theme, name);
   else if (prefix === "border") surface.borderColor = color(value, theme, name);
-  else throw new Error(`"${name}" can only change background or border colors`);
+  else throw new Error(`"${name}" can only change colors, transforms or opacity`);
+}
+
+function applyMotion(surface: Surface, utility: string, name: string): boolean {
+  if (utility === "squeeze") {
+    surface.squeeze = true;
+    return true;
+  }
+  const negative = utility.startsWith("-");
+  const [prefix, value] = split(negative ? utility.slice(1) : utility);
+  const sign = negative ? -1 : 1;
+  switch (prefix) {
+    case "translate-x":
+      surface.x = sign * length(value, name);
+      return true;
+    case "translate-y":
+      surface.y = sign * length(value, name);
+      return true;
+    case "scale":
+      surface.scale = value.startsWith("[") ? arbitrary(value, name) : Number(value) / 100;
+      return true;
+    case "rotate":
+      surface.rotate = sign * degrees(value, name);
+      return true;
+    case "opacity":
+      surface.opacity = value.startsWith("[") ? arbitrary(value, name) : Number(value) / 100;
+      return true;
+  }
+  return false;
 }
 
 function apply(style: Style, utility: string, theme: Theme, name: string) {
@@ -57,12 +87,22 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
     "shrink-0": { shrink: 0 },
     border: { borderWidth: 1 },
     glass: { glass: true },
+    group: { group: true },
+    absolute: { position: "absolute" },
+    relative: { position: "relative" },
+    "ease-release": { settle: "release" },
   };
   if (utility in fixed) {
     Object.assign(style, fixed[utility]);
     return;
   }
+  if (applyMotion(style, utility, name)) return;
   const [prefix, value] = split(utility);
+  if (prefix in insetSides) {
+    const box = (style.inset ??= [0, 0, 0, 0]);
+    for (const side of insetSides[prefix as keyof typeof insetSides]) box[side] = length(value, name);
+    return;
+  }
   const spacing = /^([pm])([trblxy]?)$/.exec(prefix);
   if (spacing) {
     const key = spacing[1] === "p" ? "padding" : "margin";
@@ -91,6 +131,12 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
     case "justify":
       style.justify = lookup(aligns, value, name);
       return;
+    case "origin":
+      style.origin = origin(value, name);
+      return;
+    case "delay":
+      style.delay = value.startsWith("[") ? milliseconds(value, name) : Number(value);
+      return;
     case "rounded":
       style.radius = value.startsWith("[") ? arbitrary(value, name) : lookup(radii, value, name);
       return;
@@ -117,7 +163,7 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
 function split(utility: string): [string, string] {
   const bracket = utility.indexOf("-[");
   if (bracket >= 0) return [utility.slice(0, bracket), utility.slice(bracket + 1)];
-  const known = /^(min-w|min-h|max-w|max-h|[a-z]+)(?:-(.+))?$/.exec(utility);
+  const known = /^(min-w|min-h|max-w|max-h|translate-x|translate-y|inset-x|inset-y|[a-z]+)(?:-(.+))?$/.exec(utility);
   return known ? [known[1]!, known[2] ?? ""] : [utility, ""];
 }
 
@@ -145,6 +191,25 @@ function arbitrary(value: string, name: string): number {
   const pixels = /^\[(\d+(?:\.\d+)?)(?:px)?\]$/.exec(value);
   if (!pixels) throw new Error(`"${name}" takes a size in pixels`);
   return Number(pixels[1]);
+}
+
+function degrees(value: string, name: string): number {
+  const angle = /^(?:\[(-?\d+(?:\.\d+)?)deg\]|(\d+))$/.exec(value);
+  if (!angle) throw new Error(`"${name}" takes an angle in degrees`);
+  return Number(angle[1] ?? angle[2]);
+}
+
+function milliseconds(value: string, name: string): number {
+  const time = /^\[(\d+(?:\.\d+)?)ms\]$/.exec(value);
+  if (!time) throw new Error(`"${name}" takes a time in milliseconds`);
+  return Number(time[1]);
+}
+
+function origin(value: string, name: string): [number, number] {
+  if (value === "center") return [0.5, 0.5];
+  const point = /^\[(\d+(?:\.\d+)?)%_(\d+(?:\.\d+)?)%\]$/.exec(value);
+  if (!point) throw new Error(`"${name}" takes a point in percent`);
+  return [Number(point[1]) / 100, Number(point[2]) / 100];
 }
 
 function color(value: string, theme: Theme, name: string): Color {

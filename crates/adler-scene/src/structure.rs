@@ -2,7 +2,7 @@ use taffy::{NodeId, Style};
 
 use crate::element::ElementText;
 use crate::scene::{NodeData, Text};
-use crate::{Element, Fit, Image, Node, Scene, Typography, Visual};
+use crate::{Element, Fit, Image, Motion, Node, Scene, Typography, Visual};
 
 impl Scene {
     pub fn create(&mut self, element: Element) -> Node {
@@ -36,6 +36,7 @@ impl Scene {
                     typography,
                     text,
                     image: element.image,
+                    motion: Motion::default(),
                 },
             )
             .expect("taffy accepts new leaves");

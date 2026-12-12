@@ -9,12 +9,48 @@ pub struct Border {
     pub color: Color,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Transform {
+    pub x: f32,
+    pub y: f32,
+    pub scale: f32,
+    pub rotate: f32,
+}
+
+impl Default for Transform {
+    fn default() -> Self {
+        Self {
+            x: 0.0,
+            y: 0.0,
+            scale: 1.0,
+            rotate: 0.0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Visual {
     pub background: Color,
     pub border: Border,
     pub radius: f32,
     pub glass: bool,
+    pub transform: Transform,
+    pub opacity: f32,
+    pub squeeze: bool,
+}
+
+impl Default for Visual {
+    fn default() -> Self {
+        Self {
+            background: Color::default(),
+            border: Border::default(),
+            radius: 0.0,
+            glass: false,
+            transform: Transform::default(),
+            opacity: 1.0,
+            squeeze: false,
+        }
+    }
 }
 
 impl Visual {
@@ -30,15 +66,33 @@ pub struct ElementText {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Variants {
+    pub hover: Option<Visual>,
+    pub pressed: Option<Visual>,
+    pub group_hover: Option<Visual>,
+    pub group_pressed: Option<Visual>,
+    pub starting: Option<Visual>,
+    pub group: bool,
+}
+
+impl Variants {
+    pub(crate) fn styled(&self) -> bool {
+        self.hover.is_some()
+            || self.pressed.is_some()
+            || self.group_hover.is_some()
+            || self.group_pressed.is_some()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct States {
-    pub(crate) hover: Option<Visual>,
-    pub(crate) pressed: Option<Visual>,
+    pub(crate) variants: Variants,
     pub(crate) listening: bool,
 }
 
 impl States {
     pub(crate) fn hit_testable(&self) -> bool {
-        self.listening || self.hover.is_some() || self.pressed.is_some()
+        self.listening || self.variants.hover.is_some() || self.variants.pressed.is_some()
     }
 }
 
@@ -72,12 +126,12 @@ impl Element {
     }
 
     pub fn hover(mut self, visual: Visual) -> Self {
-        self.states.hover = Some(visual);
+        self.states.variants.hover = Some(visual);
         self
     }
 
     pub fn pressed(mut self, visual: Visual) -> Self {
-        self.states.pressed = Some(visual);
+        self.states.variants.pressed = Some(visual);
         self
     }
 

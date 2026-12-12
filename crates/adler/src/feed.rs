@@ -8,4 +8,8 @@ pub struct Update {
 pub trait Feed {
     fn fd(&self) -> Option<BorrowedFd<'_>>;
     fn read(&mut self) -> Vec<Update>;
+
+    fn receive(&mut self, _topic: &str, _json: &str) -> bool {
+        false
+    }
 }
