@@ -7,7 +7,7 @@ mod window;
 pub use input::{CursorShape, InputEvent, Key, Modifiers, PointerButton};
 pub use kbvm::{Keysym, syms};
 pub use surface::glass::{GlassArea, GlassMaterial};
-pub use surface::pane::SurfaceId;
+pub use surface::pane::{Frame, SurfaceId};
 pub use surface::popup::{Direction, PopupPosition};
 pub use surface::present::Dmabuf;
 pub use surface::role::{Edges, KeyboardMode, Layer, LayerOptions, Role};

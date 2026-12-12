@@ -21,6 +21,7 @@ pub struct Presentation {
     pub acquire: u64,
     pub release: u64,
     pub damage: Vec<Region>,
+    pub extent: (u32, u32),
 }
 
 pub struct Renderer {
@@ -81,6 +82,13 @@ impl Renderer {
         Ok(())
     }
 
+    pub fn reserve(&mut self, surface: u32, size: (u32, u32)) -> Result<(), Error> {
+        let retired = pool(&mut self.surfaces, surface).reserve(&self.gpu, size)?;
+        self.retired
+            .extend(retired.into_iter().map(|target| (surface, target)));
+        Ok(())
+    }
+
     pub fn take_new_targets(&mut self) -> Vec<(u32, NewTarget)> {
         std::mem::take(&mut self.new_targets)
     }
@@ -128,6 +136,7 @@ impl Renderer {
         self.current = (self.current + 1) % FRAMES_IN_FLIGHT;
         let target_pool = pool(&mut self.surfaces, surface);
         target_pool.resized = false;
+        let extent = target_pool.size;
         let target = &mut target_pool.targets[index];
         let acquire = target.point + 1;
         let release = target.point + 2;
@@ -138,6 +147,7 @@ impl Renderer {
             acquire,
             release,
             damage,
+            extent,
         }))
     }
 

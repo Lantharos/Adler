@@ -99,7 +99,7 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
   if (applyMotion(style, utility, name)) return;
   const [prefix, value] = split(utility);
   if (prefix in insetSides) {
-    const box = (style.inset ??= [0, 0, 0, 0]);
+    const box = (style.inset ??= [null, null, null, null]);
     for (const side of insetSides[prefix as keyof typeof insetSides]) box[side] = length(value, name);
     return;
   }

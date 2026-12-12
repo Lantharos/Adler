@@ -10,6 +10,7 @@ pub(crate) struct Surface {
     pub(crate) targets: Vec<Target>,
     pub(crate) history: DamageHistory,
     pub(crate) size: (u32, u32),
+    capacity: (u32, u32),
     pub(crate) resized: bool,
 }
 
@@ -19,6 +20,7 @@ impl Surface {
             targets: Vec::new(),
             history: DamageHistory::default(),
             size,
+            capacity: size,
             resized: true,
         }
     }
@@ -31,11 +33,19 @@ impl Surface {
         if self.size == size {
             return Ok(Vec::new());
         }
-        unsafe { gpu.device.device_wait_idle()? };
-        let retired = self.destroy(gpu);
         self.size = size;
         self.resized = true;
-        Ok(retired)
+        self.reserve(gpu, size)
+    }
+
+    pub(crate) fn reserve(&mut self, gpu: &Gpu, size: (u32, u32)) -> Result<Vec<u32>, Error> {
+        if size.0 <= self.capacity.0 && size.1 <= self.capacity.1 {
+            return Ok(Vec::new());
+        }
+        unsafe { gpu.device.device_wait_idle()? };
+        self.capacity = (self.capacity.0.max(size.0), self.capacity.1.max(size.1));
+        self.resized = true;
+        Ok(self.destroy(gpu))
     }
 
     pub(crate) fn destroy(&mut self, gpu: &Gpu) -> Vec<u32> {
@@ -67,7 +77,7 @@ impl Surface {
             return Ok((index, None));
         }
         if self.targets.len() < MAX_TARGETS {
-            let (target, shared) = Target::new(gpu, *next_id, self.size, format)?;
+            let (target, shared) = Target::new(gpu, *next_id, self.capacity, format)?;
             *next_id += 1;
             self.targets.push(target);
             return Ok((self.targets.len() - 1, Some(shared)));

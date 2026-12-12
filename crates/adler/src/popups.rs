@@ -50,16 +50,27 @@ impl App {
             return Ok(false);
         };
         self.scene.compute(popup.root, None, &mut self.text);
-        let wanted = position(rect, self.scene.content_size(popup.root), popup.placement);
         match self.surface_of(popup.root) {
             Some(id) => {
+                let shown = &self.surfaces[&id];
+                if shown.frame_pending || !shown.configured {
+                    return Ok(true);
+                }
+                let (width, height) = self.scene.content_size(popup.root);
+                let reserved = self
+                    .window
+                    .physical_of(id, (width.ceil() as u32, height.ceil() as u32));
+                self.renderer.reserve(id.0, reserved)?;
+                let wanted = position(rect, self.scene.frame_size(popup.root), popup.placement);
                 let shown = self.surfaces.get_mut(&id).expect("found above");
                 if shown.position != Some(wanted) {
                     shown.position = Some(wanted);
+                    shown.configured = false;
                     self.window.move_popup(id, wanted);
                 }
             }
             None => {
+                let wanted = position(rect, self.scene.frame_size(popup.root), popup.placement);
                 let id = self.window.open_popup(parent, wanted)?;
                 self.renderer
                     .add_surface(id.0, self.window.physical_size(id));

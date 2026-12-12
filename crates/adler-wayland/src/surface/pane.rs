@@ -20,6 +20,13 @@ use crate::surface::present::{Buffers, Dmabuf};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SurfaceId(pub u32);
 
+pub struct Frame {
+    pub buffer: u32,
+    pub acquire: u64,
+    pub release: u64,
+    pub extent: (u32, u32),
+}
+
 impl SurfaceId {
     pub const MAIN: Self = Self(0);
 }
@@ -103,20 +110,32 @@ impl Pane {
         self.surface.commit();
     }
 
+    pub(crate) fn commit(&self) {
+        self.surface.commit();
+    }
+
     pub(crate) fn present(
         &self,
         id: SurfaceId,
         size: (u32, u32),
-        frame: (u32, u64, u64),
+        frame: Frame,
         damage: &[[i32; 4]],
         qh: &QueueHandle<State>,
     ) {
-        let (buffer, acquire, release) = frame;
-        self.surface
-            .attach(Some(self.buffers.attach(buffer, acquire, release)), 0, 0);
+        self.surface.attach(
+            Some(
+                self.buffers
+                    .attach(frame.buffer, frame.acquire, frame.release),
+            ),
+            0,
+            0,
+        );
         for &[x, y, width, height] in damage {
             self.surface.damage_buffer(x, y, width, height);
         }
+        let (width, height) = frame.extent;
+        self.viewport
+            .set_source(0.0, 0.0, f64::from(width), f64::from(height));
         self.viewport.set_destination(size.0 as i32, size.1 as i32);
         self.surface.frame(qh, id);
         self.surface.commit();

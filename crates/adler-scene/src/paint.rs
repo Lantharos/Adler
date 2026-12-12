@@ -17,6 +17,7 @@ pub(crate) struct Painter<'a> {
     pub(crate) damage: &'a mut DamageTracker,
     pub(crate) motions: &'a mut Motions,
     pub(crate) pointer: Pointer,
+    pub(crate) frame: Option<(NodeId, [f32; 2])>,
     pub(crate) list: DisplayList,
 }
 
@@ -149,7 +150,11 @@ impl Painter<'_> {
             .expect("scene was laid out before painting");
         let x = placement.origin.0 + layout.location.x;
         let y = placement.origin.1 + layout.location.y;
-        let rect = [x, y, layout.size.width, layout.size.height];
+        let [width, height] = match self.frame {
+            Some((root, size)) if root == id => size,
+            _ => [layout.size.width, layout.size.height],
+        };
+        let rect = [x, y, width, height];
         let data = scene
             .tree
             .get_node_context(id)

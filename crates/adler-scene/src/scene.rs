@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::time::Instant;
 
 use adler_text::{GlyphAtlas, TextLayout, TextSystem};
 use taffy::prelude::TaffyMaxContent;
@@ -7,7 +8,7 @@ use taffy::{AvailableSpace, NodeId, Size, Style, TaffyTree};
 use crate::damage::DamageTracker;
 use crate::element::States;
 use crate::interaction::Group;
-use crate::motion::{Affine, Motions};
+use crate::motion::{Affine, Motions, Resize};
 use crate::paint::{Painter, Placement};
 use crate::popup::Anchored;
 use crate::typography::ResolvedTypography;
@@ -35,6 +36,7 @@ pub(crate) struct Root {
     pub(crate) anchored: Option<Anchored>,
     damage: DamageTracker,
     pub(crate) motions: Motions,
+    frame: Option<Resize>,
     size: Option<(f32, f32)>,
     needs_layout: bool,
     changed: bool,
@@ -138,7 +140,18 @@ impl Scene {
     }
 
     pub fn animating(&self, root: Node) -> bool {
-        self.surface(root).motions.moving()
+        let surface = self.surface(root);
+        surface.motions.moving() || surface.frame.as_ref().is_some_and(Resize::moving)
+    }
+
+    pub fn frame_size(&mut self, root: Node) -> (f32, f32) {
+        let (width, height) = self.content_size(root);
+        let surface = self.surface_mut(root);
+        let frame = surface
+            .frame
+            .get_or_insert_with(|| Resize::at([width, height]));
+        let [width, height] = frame.advance([width, height], Instant::now());
+        (width, height)
     }
 
     pub fn take_changed(&mut self, root: Node) -> bool {
@@ -233,6 +246,7 @@ impl Scene {
 
     pub fn paint(&mut self, root: Node, scale: f32, atlas: &mut GlyphAtlas) -> DisplayList {
         let surface = self.surface_mut(root);
+        let frame = surface.frame.as_ref().map(|frame| (root.0, frame.shown));
         let mut damage = std::mem::take(&mut surface.damage);
         let mut motions = std::mem::take(&mut surface.motions);
         damage.begin();
@@ -244,6 +258,7 @@ impl Scene {
             damage: &mut damage,
             motions: &mut motions,
             pointer: self.pointer(),
+            frame,
             list: DisplayList::default(),
         };
         painter.node(

@@ -1,6 +1,7 @@
 mod affine;
 mod animated;
 mod pose;
+mod resize;
 mod spring;
 
 use std::collections::HashMap;
@@ -13,6 +14,7 @@ pub(crate) use affine::{Affine, bounds};
 use animated::Animated;
 pub(crate) use animated::Phase;
 pub(crate) use pose::Pose;
+pub(crate) use resize::Resize;
 pub use spring::Spring;
 
 #[derive(Clone, Debug, PartialEq)]

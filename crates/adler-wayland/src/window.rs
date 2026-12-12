@@ -21,7 +21,7 @@ use crate::Error;
 use crate::input::{CursorShape, InputEvent};
 use crate::state::{PaneState, SCALE_DENOMINATOR, State};
 use crate::surface::glass::{GlassArea, GlassMaterial};
-use crate::surface::pane::{Globals, Pane, SurfaceId};
+use crate::surface::pane::{Frame, Globals, Pane, SurfaceId};
 use crate::surface::popup::{PopupObjects, PopupPosition, positioner};
 use crate::surface::present::Dmabuf;
 use kestrel_protocols::glass::client::kestrel_glass_manager_v1;
@@ -181,11 +181,13 @@ impl Window {
     }
 
     pub fn physical_size(&self, id: SurfaceId) -> (u32, u32) {
-        let pane = &self.state.panes[&id];
-        let (width, height) = pane.size;
-        let scaled = |length: u32| {
-            ((length * pane.scale + SCALE_DENOMINATOR / 2) / SCALE_DENOMINATOR).max(1)
-        };
+        self.physical_of(id, self.state.panes[&id].size)
+    }
+
+    pub fn physical_of(&self, id: SurfaceId, (width, height): (u32, u32)) -> (u32, u32) {
+        let scale = self.state.panes[&id].scale;
+        let scaled =
+            |length: u32| ((length * scale + SCALE_DENOMINATOR / 2) / SCALE_DENOMINATOR).max(1);
         (scaled(width), scaled(height))
     }
 
@@ -369,21 +371,12 @@ impl Window {
         self.panes[&id].request_frame(id, &self.queue.handle());
     }
 
-    pub fn present(
-        &mut self,
-        id: SurfaceId,
-        buffer: u32,
-        acquire: u64,
-        release: u64,
-        damage: &[[i32; 4]],
-    ) {
+    pub fn present(&mut self, id: SurfaceId, frame: Frame, damage: &[[i32; 4]]) {
         let size = self.state.panes[&id].size;
-        self.panes[&id].present(
-            id,
-            size,
-            (buffer, acquire, release),
-            damage,
-            &self.queue.handle(),
-        );
+        self.panes[&id].present(id, size, frame, damage, &self.queue.handle());
+    }
+
+    pub fn commit(&mut self, id: SurfaceId) {
+        self.panes[&id].commit();
     }
 }

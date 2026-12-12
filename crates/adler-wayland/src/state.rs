@@ -43,11 +43,9 @@ impl PaneState {
     }
 
     pub(crate) fn settle(&mut self, size: (u32, u32), changes: &mut Changes, id: SurfaceId) {
-        if !self.configured || self.size != size {
-            self.size = size;
-            changes.resize(id);
-        }
+        self.size = size;
         self.configured = true;
+        changes.resize(id);
     }
 }
 

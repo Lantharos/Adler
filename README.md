@@ -17,7 +17,7 @@ Nodes move on springs. Tailwind's `hover:`, `active:`, `group-hover:` and `group
 
 Theme colours can come in a light and a dark tone. `setScheme` picks which one shows, and every node using such a colour follows it.
 
-An app can be a window or a layer-shell surface such as a panel or wallpaper. Shells can ask for the list of open windows, which `toplevels()` gives as a signal with each app's name and icon, and act on them with `controlToplevel`. A shell button that names windows in `represents` tells the compositor where they minimize to. A `<popup>` inside a node opens as its own surface next to it, such as a menu, and `onClose` runs when the compositor dismisses it. Apps can also read desktop entries with `apps()`, launch them, start programs, run timers, and exchange data with Rust through feeds: feeds publish topics, and `post` sends a value back to them.
+An app can be a window or a layer-shell surface such as a panel or wallpaper. Shells can ask for the list of open windows, which `toplevels()` gives as a signal with each app's name and icon, and act on them with `controlToplevel`. A shell button that names windows in `represents` tells the compositor where they minimize to. A `<popup>` inside a node opens as its own surface next to it, such as a menu. It springs to its new size when its content changes, and `onClose` runs when the compositor dismisses it. Apps can also read desktop entries with `apps()`, launch them, start programs, run timers, and exchange data with Rust through feeds: feeds publish topics, and `post` sends a value back to them.
 
 ## Try it
 

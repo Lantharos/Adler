@@ -4,7 +4,7 @@ use adler_render::{NewTarget, Presentation, Renderer};
 use adler_scene::{Node, Scene};
 use adler_text::{GlyphAtlas, TextSystem};
 use adler_wayland::{
-    Dmabuf, GlassArea, GlassMaterial, InputEvent, Key, PointerButton, PopupPosition, Role,
+    Dmabuf, Frame, GlassArea, GlassMaterial, InputEvent, Key, PointerButton, PopupPosition, Role,
     SurfaceId, Wake, Window, WindowOptions,
 };
 
@@ -35,6 +35,7 @@ pub(crate) struct Shown {
     pub(crate) configured: bool,
     pub(crate) frame_pending: bool,
     pub(crate) needs_redraw: bool,
+    pub(crate) unanswered: bool,
     pub(crate) position: Option<PopupPosition>,
 }
 
@@ -45,6 +46,7 @@ impl Shown {
             configured: position.is_none(),
             frame_pending: false,
             needs_redraw: true,
+            unanswered: false,
             position,
         }
     }
@@ -110,6 +112,7 @@ impl App {
                 self.renderer.resize(id.0, self.window.physical_size(id))?;
                 shown.configured = true;
                 shown.needs_redraw = true;
+                shown.unanswered = true;
             }
         }
         let mut events = Vec::new();
@@ -144,6 +147,9 @@ impl App {
             let presented = self.draw(id)?;
             let animating = self.scene.animating(self.surfaces[&id].root);
             let shown = self.surfaces.get_mut(&id).expect("listed above");
+            if std::mem::take(&mut shown.unanswered) && !presented {
+                self.window.commit(id);
+            }
             shown.frame_pending = presented;
             shown.needs_redraw = animating;
             if animating && !presented {
@@ -227,6 +233,7 @@ impl App {
             acquire,
             release,
             damage,
+            extent,
         }) = presentation
         else {
             return Ok(false);
@@ -242,7 +249,13 @@ impl App {
                 ]
             })
             .collect();
-        self.window.present(id, target, acquire, release, &damage);
+        let frame = Frame {
+            buffer: target,
+            acquire,
+            release,
+            extent,
+        };
+        self.window.present(id, frame, &damage);
         Ok(true)
     }
 }

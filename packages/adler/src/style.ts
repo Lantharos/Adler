@@ -14,10 +14,12 @@ export interface Surface {
   squeeze?: boolean;
 }
 
+export type Inset = number | null;
+
 export interface Style extends Surface {
   display?: "flex" | "grid" | "none";
   position?: "relative" | "absolute";
-  inset?: [number, number, number, number];
+  inset?: [Inset, Inset, Inset, Inset];
   direction?: "row" | "column";
   wrap?: boolean;
   grow?: number;

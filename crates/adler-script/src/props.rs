@@ -78,12 +78,12 @@ impl Props {
                 left: margin(left),
             };
         }
-        if let Some([top, right, bottom, left]) = read.box_sides("inset") {
+        if let Some([top, right, bottom, left]) = read.inset() {
             layout.inset = Rect {
-                top: margin(top),
-                right: margin(right),
-                bottom: margin(bottom),
-                left: margin(left),
+                top,
+                right,
+                bottom,
+                left,
             };
         }
         layout.size = Size {
@@ -217,6 +217,18 @@ impl<'s> Reader<'_, 's, '_> {
         for (index, side) in sides.iter_mut().enumerate() {
             let value = array.get_index(self.scope, index as u32)?;
             *side = value.number_value(self.scope)? as f32;
+        }
+        Some(sides)
+    }
+
+    fn inset(&mut self) -> Option<[LengthPercentageAuto; 4]> {
+        let array = v8::Local::<v8::Array>::try_from(self.get("inset")?).ok()?;
+        let mut sides = [LengthPercentageAuto::auto(); 4];
+        for (index, side) in sides.iter_mut().enumerate() {
+            let value = array.get_index(self.scope, index as u32)?;
+            if value.is_number() {
+                *side = margin(value.number_value(self.scope)? as f32);
+            }
         }
         Some(sides)
     }
