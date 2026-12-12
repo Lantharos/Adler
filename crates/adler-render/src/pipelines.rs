@@ -36,7 +36,9 @@ impl Pipelines {
         ];
         let set_layout = unsafe {
             gpu.device.create_descriptor_set_layout(
-                &vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings),
+                &vk::DescriptorSetLayoutCreateInfo::default()
+                    .flags(vk::DescriptorSetLayoutCreateFlags::PUSH_DESCRIPTOR)
+                    .bindings(&bindings),
                 None,
             )?
         };

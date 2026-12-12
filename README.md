@@ -12,7 +12,7 @@ Adler is a framework for native desktop shells and apps. Interfaces are laid out
 
 ## Try it
 
-Building needs Rust 1.99 and a Vulkan 1.3 driver.
+Building needs Rust 1.99 and a Vulkan 1.4 driver.
 
 ```sh
 cargo run -p hello

@@ -26,7 +26,7 @@ impl Gpu {
         let app = vk::ApplicationInfo::default()
             .application_name(c"Adler")
             .engine_name(c"Adler")
-            .api_version(vk::API_VERSION_1_3);
+            .api_version(vk::API_VERSION_1_4);
         let extensions = [
             ash::khr::surface::NAME.as_ptr(),
             ash::khr::wayland_surface::NAME.as_ptr(),
@@ -117,7 +117,7 @@ fn pick_device(
     let mut candidates = Vec::new();
     for physical in unsafe { instance.enumerate_physical_devices()? } {
         let properties = unsafe { instance.get_physical_device_properties(physical) };
-        if properties.api_version < vk::API_VERSION_1_3 {
+        if properties.api_version < vk::API_VERSION_1_4 {
             continue;
         }
         let families = unsafe { instance.get_physical_device_queue_family_properties(physical) };
@@ -147,7 +147,7 @@ fn pick_device(
     let (_, physical, family, properties) = candidates
         .into_iter()
         .next()
-        .ok_or("no Vulkan 1.3 device can present to this display")?;
+        .ok_or("no Vulkan 1.4 device can present to this display")?;
     let name = unsafe { CStr::from_ptr(properties.device_name.as_ptr()) };
     eprintln!("adler: rendering on {}", name.to_string_lossy());
     Ok((physical, family))

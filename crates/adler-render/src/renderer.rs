@@ -19,8 +19,6 @@ pub struct Renderer {
     swapchain: Swapchain,
     pipelines: Pipelines,
     atlas: AtlasTexture,
-    descriptor_pool: vk::DescriptorPool,
-    descriptor_set: vk::DescriptorSet,
     frames: Vec<Frame>,
     current: usize,
     size: (u32, u32),
@@ -38,7 +36,6 @@ impl Renderer {
         let swapchain = Swapchain::new(&gpu, surface, size, vk::SwapchainKHR::null())?;
         let pipelines = Pipelines::new(&gpu, swapchain.format)?;
         let atlas = AtlasTexture::new(&gpu, atlas_size)?;
-        let (descriptor_pool, descriptor_set) = descriptors(&gpu, &pipelines, &atlas)?;
         let staging_bytes = u64::from(atlas_size) * u64::from(atlas_size);
         let frames = (0..FRAMES_IN_FLIGHT)
             .map(|_| Frame::new(&gpu, staging_bytes))
@@ -49,8 +46,6 @@ impl Renderer {
             swapchain,
             pipelines,
             atlas,
-            descriptor_pool,
-            descriptor_set,
             frames,
             current: 0,
             size,
@@ -217,13 +212,25 @@ impl Renderer {
                 0,
                 bytemuck::cast_slice(&constants),
             );
-            device.cmd_bind_descriptor_sets(
+            let image = [vk::DescriptorImageInfo::default()
+                .image_view(self.atlas.view)
+                .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
+            let sampler = [vk::DescriptorImageInfo::default().sampler(self.atlas.sampler)];
+            device.cmd_push_descriptor_set(
                 cmd,
                 vk::PipelineBindPoint::GRAPHICS,
                 self.pipelines.layout,
                 0,
-                &[self.descriptor_set],
-                &[],
+                &[
+                    vk::WriteDescriptorSet::default()
+                        .dst_binding(0)
+                        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                        .image_info(&image),
+                    vk::WriteDescriptorSet::default()
+                        .dst_binding(1)
+                        .descriptor_type(vk::DescriptorType::SAMPLER)
+                        .image_info(&sampler),
+                ],
             );
             for batch in &list.batches {
                 let (pipeline, buffer) = match batch.kind {
@@ -272,8 +279,6 @@ impl Drop for Renderer {
             for frame in &mut self.frames {
                 frame.destroy(gpu);
             }
-            gpu.device
-                .destroy_descriptor_pool(self.descriptor_pool, None);
             self.atlas.destroy(gpu);
             self.pipelines.destroy(gpu);
             self.swapchain.destroy(gpu);
@@ -282,57 +287,6 @@ impl Drop for Renderer {
             gpu.instance.destroy_instance(None);
         }
     }
-}
-
-fn descriptors(
-    gpu: &Gpu,
-    pipelines: &Pipelines,
-    atlas: &AtlasTexture,
-) -> Result<(vk::DescriptorPool, vk::DescriptorSet), Error> {
-    let sizes = [
-        vk::DescriptorPoolSize {
-            ty: vk::DescriptorType::SAMPLED_IMAGE,
-            descriptor_count: 1,
-        },
-        vk::DescriptorPoolSize {
-            ty: vk::DescriptorType::SAMPLER,
-            descriptor_count: 1,
-        },
-    ];
-    let pool = unsafe {
-        gpu.device.create_descriptor_pool(
-            &vk::DescriptorPoolCreateInfo::default()
-                .max_sets(1)
-                .pool_sizes(&sizes),
-            None,
-        )?
-    };
-    let layouts = [pipelines.set_layout];
-    let set = unsafe {
-        gpu.device.allocate_descriptor_sets(
-            &vk::DescriptorSetAllocateInfo::default()
-                .descriptor_pool(pool)
-                .set_layouts(&layouts),
-        )?[0]
-    };
-    let image = [vk::DescriptorImageInfo::default()
-        .image_view(atlas.view)
-        .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
-    let sampler = [vk::DescriptorImageInfo::default().sampler(atlas.sampler)];
-    let writes = [
-        vk::WriteDescriptorSet::default()
-            .dst_set(set)
-            .dst_binding(0)
-            .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
-            .image_info(&image),
-        vk::WriteDescriptorSet::default()
-            .dst_set(set)
-            .dst_binding(1)
-            .descriptor_type(vk::DescriptorType::SAMPLER)
-            .image_info(&sampler),
-    ];
-    unsafe { gpu.device.update_descriptor_sets(&writes, &[]) };
-    Ok((pool, set))
 }
 
 fn image_barrier(
