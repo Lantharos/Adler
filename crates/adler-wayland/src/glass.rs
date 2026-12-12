@@ -6,22 +6,7 @@ use wayland_protocols::ext::background_effect::v1::client::{
 
 use crate::state::State;
 
-pub(crate) mod protocol {
-    #[allow(clippy::single_component_path_imports)]
-    use wayland_client;
-    use wayland_client::protocol::*;
-
-    pub mod __interfaces {
-        use wayland_client::backend as wayland_backend;
-        use wayland_client::protocol::__interfaces::*;
-        wayland_scanner::generate_interfaces!("protocols/kestrel-glass-v1.xml");
-    }
-    use self::__interfaces::*;
-
-    wayland_scanner::generate_client_code!("protocols/kestrel-glass-v1.xml");
-}
-
-use protocol::{kestrel_glass_manager_v1, kestrel_glass_v1};
+use kestrel_protocols::glass::client::{kestrel_glass_manager_v1, kestrel_glass_v1};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GlassMaterial {
@@ -88,7 +73,7 @@ impl Dispatch<kestrel_glass_v1::KestrelGlassV1, ()> for State {
         };
         let material = match material {
             kestrel_glass_v1::Material::Maris => GlassMaterial::Maris,
-            kestrel_glass_v1::Material::Luca => GlassMaterial::Luca,
+            _ => GlassMaterial::Luca,
         };
         if state.glass_material != material {
             state.glass_material = material;

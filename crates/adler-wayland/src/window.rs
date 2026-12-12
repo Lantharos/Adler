@@ -18,11 +18,11 @@ use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 use crate::Error;
-use crate::glass::protocol::kestrel_glass_manager_v1;
 use crate::glass::{Glass, GlassMaterial};
 use crate::input::{CursorShape, InputEvent};
 use crate::present::{Buffers, Dmabuf};
 use crate::state::{SCALE_DENOMINATOR, State};
+use kestrel_protocols::glass::client::kestrel_glass_manager_v1;
 
 pub struct WindowOptions {
     pub title: String,
