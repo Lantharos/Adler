@@ -147,7 +147,7 @@ impl Window {
             let list: ExtForeignToplevelListV1 = globals.bind(&qh, 1..=1, ())?;
             let decorations = globals.bind(&qh, 1..=2, ()).ok();
             let controls: Option<KestrelToplevelControlManagerV1> =
-                globals.bind(&qh, 1..=1, ()).ok();
+                globals.bind(&qh, 1..=2, ()).ok();
             state.toplevels = Some(Toplevels::new(list, controls, decorations));
         }
         while !state.panes[&SurfaceId::MAIN].configured || state.formats.is_none() {

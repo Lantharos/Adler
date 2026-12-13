@@ -106,11 +106,17 @@ impl Script {
             .iter()
             .map(|toplevel| apps.info(toplevel.app_id).clone())
             .collect();
+        self.images.forget_window_icons(toplevels);
+        let window_icons: Vec<String> = toplevels
+            .iter()
+            .map(|toplevel| self.images.window_icon(toplevel))
+            .collect();
         self.call("toplevels", |scope| {
             let items: Vec<v8::Local<v8::Value>> = toplevels
                 .iter()
                 .zip(&infos)
-                .map(|(toplevel, info)| {
+                .zip(&window_icons)
+                .map(|((toplevel, info), window_icon)| {
                     let object = v8::Object::new(scope);
                     let set =
                         |scope: &mut v8::PinScope, name: &str, value: v8::Local<v8::Value>| {
@@ -125,6 +131,7 @@ impl Script {
                         ("appId", toplevel.app_id),
                         ("name", info.name.as_str()),
                         ("icon", icon.unwrap_or_default()),
+                        ("windowIcon", window_icon.as_str()),
                     ] {
                         let value = v8::String::new(scope, value)
                             .expect("names are short")

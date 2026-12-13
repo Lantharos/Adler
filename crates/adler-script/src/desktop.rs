@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use adler_scene::{Color, Fit, Image, Node, Picture, Scene};
 
@@ -14,6 +15,8 @@ pub struct Toplevel<'a> {
     pub decorated: bool,
     pub maximized: bool,
     pub always_on_top: bool,
+    pub icon_name: Option<&'a str>,
+    pub icon_pixels: Option<(u32, &'a Arc<[u8]>)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,9 +35,48 @@ pub(crate) struct Requests(pub(crate) Vec<Request>);
 #[derive(Default)]
 pub(crate) struct Images {
     loaded: HashMap<String, Option<Image>>,
+    window_icons: HashMap<u32, (Arc<[u8]>, String)>,
 }
 
 impl Images {
+    pub(crate) fn window_icon(&mut self, toplevel: &Toplevel) -> String {
+        if let Some(path) = toplevel
+            .icon_name
+            .and_then(|name| crate::find_icon(name, None))
+        {
+            return path.to_string_lossy().into_owned();
+        }
+        let Some((size, pixels)) = toplevel.icon_pixels else {
+            return String::new();
+        };
+        if let Some((known, source)) = self.window_icons.get(&toplevel.id)
+            && Arc::ptr_eq(known, pixels)
+        {
+            return source.clone();
+        }
+        let image = Image::from_premultiplied(size, size, pixels.to_vec());
+        let source = format!("window-icon:{}", image.id);
+        self.loaded.insert(source.clone(), Some(image));
+        if let Some((_, stale)) = self
+            .window_icons
+            .insert(toplevel.id, (pixels.clone(), source.clone()))
+        {
+            self.loaded.remove(&stale);
+        }
+        source
+    }
+
+    pub(crate) fn forget_window_icons(&mut self, open: &[Toplevel]) {
+        let loaded = &mut self.loaded;
+        self.window_icons.retain(|id, (_, source)| {
+            let kept = open.iter().any(|toplevel| toplevel.id == *id);
+            if !kept {
+                loaded.remove(source);
+            }
+            kept
+        });
+    }
+
     fn load(&mut self, source: &str) -> Option<Image> {
         self.loaded
             .entry(source.to_owned())

@@ -43,6 +43,7 @@ export interface Toplevel {
   appId: string;
   name: string;
   icon: string;
+  windowIcon: string;
   activated: boolean;
   minimized: boolean;
   decorated: boolean;

@@ -137,6 +137,13 @@ fn toplevels(listed: &[adler_wayland::Toplevel]) -> Vec<Toplevel<'_>> {
             decorated: toplevel.state.decorated,
             maximized: toplevel.state.maximized,
             always_on_top: toplevel.state.always_on_top,
+            icon_name: toplevel.icon.name.as_deref(),
+            icon_pixels: toplevel
+                .icon
+                .images
+                .iter()
+                .max_by_key(|image| image.size)
+                .map(|image| (image.size, &image.pixels)),
         })
         .collect()
 }

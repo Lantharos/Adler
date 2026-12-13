@@ -12,7 +12,7 @@ pub use surface::pane::{Frame, SurfaceId};
 pub use surface::popup::{Direction, PopupPosition};
 pub use surface::present::Dmabuf;
 pub use surface::role::{Edges, KeyboardMode, Layer, LayerOptions, Role};
-pub use toplevels::{Toplevel, WindowState};
+pub use toplevels::{IconImage, Toplevel, WindowIcon, WindowState};
 pub use window::{Changes, Wake, Window, WindowOptions};
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;

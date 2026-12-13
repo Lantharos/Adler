@@ -1,3 +1,7 @@
+use std::fs::File;
+use std::os::unix::fs::FileExt;
+use std::sync::Arc;
+
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum, event_created_child};
 use wayland_protocols::ext::foreign_toplevel_list::v1::client::{
@@ -19,6 +23,35 @@ pub struct Toplevel {
     pub title: String,
     pub app_id: String,
     pub state: WindowState,
+    pub icon: WindowIcon,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WindowIcon {
+    pub name: Option<String>,
+    pub images: Vec<IconImage>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IconImage {
+    pub size: u32,
+    pub scale: i32,
+    pub pixels: Arc<[u8]>,
+}
+
+impl IconImage {
+    fn read(file: File, size: u32, scale: i32) -> Option<Self> {
+        let mut pixels = vec![0; size as usize * size as usize * 4];
+        file.read_exact_at(&mut pixels, 0).ok()?;
+        for pixel in pixels.as_chunks_mut::<4>().0 {
+            pixel.swap(0, 2);
+        }
+        Some(Self {
+            size,
+            scale,
+            pixels: pixels.into(),
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -46,6 +79,7 @@ impl From<kestrel_toplevel_control_v1::State> for WindowState {
 pub(crate) struct Entry {
     handle: ExtForeignToplevelHandleV1,
     control: Option<KestrelToplevelControlV1>,
+    icon_images: Vec<IconImage>,
     pending: Toplevel,
     pub(crate) shown: Option<Toplevel>,
 }
@@ -155,6 +189,7 @@ impl Dispatch<ExtForeignToplevelListV1, ()> for State {
         toplevels.entries.push(Entry {
             handle: toplevel,
             control,
+            icon_images: Vec::new(),
             pending: Toplevel {
                 id,
                 ..Toplevel::default()
@@ -226,12 +261,6 @@ impl Dispatch<KestrelToplevelControlV1, ExtForeignToplevelHandleV1> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        let kestrel_toplevel_control_v1::Event::State {
-            state: WEnum::Value(flags),
-        } = event
-        else {
-            return;
-        };
         let Some(entry) = state
             .toplevels
             .as_mut()
@@ -239,11 +268,29 @@ impl Dispatch<KestrelToplevelControlV1, ExtForeignToplevelHandleV1> for State {
         else {
             return;
         };
-        entry.pending.state = WindowState::from(flags);
+        match event {
+            kestrel_toplevel_control_v1::Event::State {
+                state: WEnum::Value(flags),
+            } => entry.pending.state = WindowState::from(flags),
+            kestrel_toplevel_control_v1::Event::IconBuffer { fd, size, scale } => {
+                entry
+                    .icon_images
+                    .extend(IconImage::read(File::from(fd), size, scale));
+                return;
+            }
+            kestrel_toplevel_control_v1::Event::Icon { name } => {
+                entry.pending.icon = WindowIcon {
+                    name,
+                    images: std::mem::take(&mut entry.icon_images),
+                };
+            }
+            _ => return,
+        }
         if let Some(shown) = &mut entry.shown
-            && shown.state != entry.pending.state
+            && (shown.state, &shown.icon) != (entry.pending.state, &entry.pending.icon)
         {
             shown.state = entry.pending.state;
+            shown.icon = entry.pending.icon.clone();
             state.changes.toplevels = true;
         }
     }
