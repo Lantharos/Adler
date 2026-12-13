@@ -145,7 +145,7 @@ impl Window {
         state.surface_ids.insert(main.object(), SurfaceId::MAIN);
         if options.list_toplevels {
             let list: ExtForeignToplevelListV1 = globals.bind(&qh, 1..=1, ())?;
-            let decorations = globals.bind(&qh, 1..=1, ()).ok();
+            let decorations = globals.bind(&qh, 1..=2, ()).ok();
             let controls: Option<KestrelToplevelControlManagerV1> =
                 globals.bind(&qh, 1..=1, ()).ok();
             state.toplevels = Some(Toplevels::new(list, controls, decorations));

@@ -4,6 +4,7 @@ use kestrel_protocols::decoration::client::{
 };
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
 
+use crate::input::InputEvent;
 use crate::state::State;
 use crate::surface::pane::SurfaceId;
 
@@ -16,21 +17,28 @@ impl Dispatch<KestrelDecorationV1, SurfaceId> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        let kestrel_decoration_v1::Event::Configure {
-            serial,
-            width,
-            height,
-            ..
-        } = event
-        else {
-            return;
-        };
-        decoration.ack_configure(serial);
-        if let Some(pane) = state.panes.get_mut(id)
-            && width > 0
-            && height > 0
-        {
-            pane.settle((width, height), &mut state.changes, *id);
+        match event {
+            kestrel_decoration_v1::Event::Configure {
+                serial,
+                width,
+                height,
+                ..
+            } => {
+                decoration.ack_configure(serial);
+                if let Some(pane) = state.panes.get_mut(id)
+                    && width > 0
+                {
+                    pane.settle((width, height), &mut state.changes, *id);
+                }
+            }
+            kestrel_decoration_v1::Event::ShowMenu { x, y } => {
+                state.input.push(InputEvent::WindowMenu {
+                    surface: *id,
+                    x: x as f32,
+                    y: y as f32,
+                });
+            }
+            _ => {}
         }
     }
 }

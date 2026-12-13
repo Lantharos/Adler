@@ -66,6 +66,10 @@ impl App {
 
     pub(crate) fn bar_menu(&mut self) -> Option<PointerEvent> {
         let (surface, x, y) = self.bar.position?;
+        self.window_menu(surface, x, y)
+    }
+
+    pub(crate) fn window_menu(&self, surface: SurfaceId, x: f32, y: f32) -> Option<PointerEvent> {
         self.decorates(surface)
             .then(|| PointerEvent::Menu(self.surfaces[&surface].root, [x, y]))
     }

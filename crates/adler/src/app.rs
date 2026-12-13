@@ -136,8 +136,11 @@ impl App {
             self.scene.set_glass_tint(tint);
         }
         for id in changes.resized {
+            let hidden = self.hidden(id);
             if let Some(shown) = self.surfaces.get_mut(&id) {
-                self.renderer.resize(id.0, self.window.physical_size(id))?;
+                if !hidden {
+                    self.renderer.resize(id.0, self.window.physical_size(id))?;
+                }
                 shown.configured = true;
                 shown.needs_redraw = true;
                 shown.unanswered = true;
@@ -237,6 +240,9 @@ impl App {
                 .or_else(|| self.scene.pointer_menu())
                 .into_iter()
                 .collect(),
+            InputEvent::WindowMenu { surface, x, y } => {
+                self.window_menu(surface, x, y).into_iter().collect()
+            }
             InputEvent::KeyPressed(key) => return events.push(Event::Key(key)),
             InputEvent::KeyReleased(key) => return events.push(Event::KeyReleased(key)),
             InputEvent::Scroll { dy, .. } => {
@@ -251,6 +257,11 @@ impl App {
         events.extend(pointer.into_iter().map(Event::Pointer));
     }
 
+    fn hidden(&self, id: SurfaceId) -> bool {
+        let (width, height) = self.window.logical_size(id);
+        width == 0 || height == 0
+    }
+
     fn draw(&mut self, id: SurfaceId) -> Result<bool, Error> {
         let root = self.surfaces[&id].root;
         let size = (self.surfaces[&id].kind != Kind::Popup).then(|| {
@@ -258,6 +269,9 @@ impl App {
             (width as f32, height as f32)
         });
         self.scene.compute(root, size, &mut self.text);
+        if self.hidden(id) {
+            return Ok(false);
+        }
         let list = self
             .scene
             .paint(root, self.window.scale(id), &mut self.atlas);

@@ -58,6 +58,11 @@ pub enum InputEvent {
     },
     KeyPressed(Key),
     KeyReleased(Key),
+    WindowMenu {
+        surface: SurfaceId,
+        x: f32,
+        y: f32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
