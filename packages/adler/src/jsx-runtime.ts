@@ -27,6 +27,7 @@ export interface GivenFiles {
 
 export interface ViewProps {
   class?: string;
+  classes?: Style;
   style?: Style | (() => Style);
   onClick?: () => void;
   onDrag?: Drag;
@@ -43,6 +44,7 @@ export interface ViewProps {
 
 export interface ImageProps {
   class?: string;
+  classes?: Style;
   style?: Style | (() => Style);
   src: string | (() => string);
   fit?: "cover" | "contain";
@@ -52,6 +54,7 @@ export interface ImageProps {
 
 export interface PopupProps {
   class?: string;
+  classes?: Style;
   style?: Style | (() => Style);
   side?: "top" | "bottom" | "left" | "right";
   align?: "start" | "center" | "end";
@@ -64,6 +67,7 @@ export interface PopupProps {
 
 export interface DecorationProps {
   class?: string;
+  classes?: Style;
   style?: Style | (() => Style);
   toplevel: number;
   onMenu?: (x: number, y: number) => void;
@@ -72,12 +76,14 @@ export interface DecorationProps {
 
 export interface PreviewProps {
   class?: string;
+  classes?: Style;
   style?: Style | (() => Style);
   toplevel: number;
 }
 
 export interface CoverProps {
   class?: string;
+  classes?: Style;
   style?: Style | (() => Style);
   output: number;
   children?: Child;
@@ -116,16 +122,21 @@ export function Fragment(props: { children?: Child }): Child {
   return props.children;
 }
 
-function applyStyle(id: number, style: Style | (() => Style) | undefined) {
+function applyStyle(id: number, { classes, style: own }: { classes?: Style; style?: Style | (() => Style) }) {
+  const style = classes && own ? withClasses(classes, own) : (own ?? classes);
   if (typeof style === "function") createEffect(() => host.style(id, resolve(style())));
   else if (style && toned(style)) createEffect(() => host.style(id, resolve(style)));
   else if (style) host.style(id, style);
 }
 
+function withClasses(classes: Style, style: Style | (() => Style)): Style | (() => Style) {
+  return typeof style === "function" ? () => ({ ...classes, ...style() }) : { ...classes, ...style };
+}
+
 function view(props: ViewProps): AdlerNode {
   const id = host.create();
-  const { style, onClick, onDrag, onScroll, onMenu, onMove, onHover, onFiles, givesFiles, onLayout, represents, children } = props;
-  applyStyle(id, style);
+  const { onClick, onDrag, onScroll, onMenu, onMove, onHover, onFiles, givesFiles, onLayout, represents, children } = props;
+  applyStyle(id, props);
   if (onClick) host.on(id, "click", onClick);
   if (onDrag) listenToDrag(id, onDrag);
   if (onScroll) host.on(id, "scroll", onScroll);
@@ -150,9 +161,9 @@ function listenToDrag(id: number, drag: Drag) {
 
 function popup(props: PopupProps): AdlerNode {
   const id = host.create();
-  const { style, side = "bottom", align = "center", gap = 0, fromCenter = false, grab = true, onClose, children } = props;
+  const { side = "bottom", align = "center", gap = 0, fromCenter = false, grab = true, onClose, children } = props;
   host.popup(id, side, align, gap, fromCenter, grab);
-  applyStyle(id, style);
+  applyStyle(id, props);
   if (onClose) host.handle(id, "close", onClose);
   adopt(id, children);
   return { id };
@@ -160,9 +171,9 @@ function popup(props: PopupProps): AdlerNode {
 
 function decoration(props: DecorationProps): AdlerNode {
   const id = host.create();
-  const { style, toplevel, onMenu, children } = props;
+  const { toplevel, onMenu, children } = props;
   host.decoration(id, toplevel);
-  applyStyle(id, style);
+  applyStyle(id, props);
   if (onMenu) host.handle(id, "menu", onMenu);
   adopt(id, children);
   return { id };
@@ -170,9 +181,9 @@ function decoration(props: DecorationProps): AdlerNode {
 
 function cover(props: CoverProps): AdlerNode {
   const id = host.create();
-  const { style, output, children } = props;
+  const { output, children } = props;
   host.cover(id, output);
-  applyStyle(id, style);
+  applyStyle(id, props);
   adopt(id, children);
   return { id };
 }
@@ -180,14 +191,14 @@ function cover(props: CoverProps): AdlerNode {
 function preview(props: PreviewProps): AdlerNode {
   const id = host.create();
   host.preview(id, props.toplevel);
-  applyStyle(id, props.style);
+  applyStyle(id, props);
   return { id };
 }
 
 function image(props: ImageProps): AdlerNode {
   const id = host.create();
-  const { style, src, fit = "cover", tint = "", onClick } = props;
-  applyStyle(id, style);
+  const { src, fit = "cover", tint = "", onClick } = props;
+  applyStyle(id, props);
   if (typeof src === "function" || typeof tint === "object") {
     createEffect(() => host.image(id, typeof src === "function" ? src() : src, fit, tone(tint)));
   } else {

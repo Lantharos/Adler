@@ -12,7 +12,7 @@ export function tailwind(theme: Theme = {}): BunPlugin {
       build.onLoad({ filter: /\.tsx$/ }, async ({ path }) => {
         const source = await Bun.file(path).text();
         const contents = source
-          .replace(staticClass, (_, classes: string) => `style={${JSON.stringify(compileClasses(classes, theme))}}`)
+          .replace(staticClass, (_, classes: string) => `classes={${JSON.stringify(compileClasses(classes, theme))}}`)
           .replace(inlineClasses, (_, classes: string) => JSON.stringify(compileClasses(classes, theme)));
         return { contents, loader: "tsx" };
       });
