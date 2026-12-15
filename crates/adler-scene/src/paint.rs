@@ -7,7 +7,7 @@ use crate::motion::{Affine, Motions, Pose, Tint, bounds};
 use crate::typography::ResolvedTypography;
 use crate::{
     Color, DisplayList, Fit, GlassArea, GlyphQuad, Image, ImageQuad, Picture, PreviewArea, Quad,
-    Region, Scene, Visual,
+    Region, Rounding, Scene, Visual,
 };
 
 const DEEPEST_PRESS: f32 = 0.96;
@@ -289,10 +289,16 @@ impl Painter<'_> {
             group,
             typography,
         };
-        let outer = self.list.clip;
+        let (outer, outer_rounding) = (self.list.clip, self.list.rounding);
         if clips(scene, id) {
-            let (folded, turn) = drawn.affine.fold(pixels(rect, scale));
-            self.list.clip = outer.intersect(Region::covering(bounds(folded, turn)));
+            let (folded, [cos, sin]) = drawn.affine.fold(pixels(rect, scale));
+            self.list.clip = outer.intersect(Region::covering(bounds(folded, [cos, sin])));
+            if visual.radius > 0.0 {
+                self.list.rounding = Rounding {
+                    rect: folded,
+                    shape: [visual.radius * scale * drawn.affine.scale(), 0.0, cos, sin],
+                };
+            }
         }
         for &child in scene
             .tree
@@ -303,6 +309,7 @@ impl Painter<'_> {
             self.node(child, inner);
         }
         self.list.clip = outer;
+        self.list.rounding = outer_rounding;
     }
 }
 

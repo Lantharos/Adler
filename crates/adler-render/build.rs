@@ -6,10 +6,14 @@ use naga::valid::{Capabilities, ValidationFlags, Validator};
 
 fn main() {
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
+    let common_path = "shaders/common.wgsl";
+    println!("cargo::rerun-if-changed={common_path}");
+    let common = fs::read_to_string(common_path).expect("shader source is readable");
     for name in ["quad", "glyph", "image"] {
         let path = format!("shaders/{name}.wgsl");
         println!("cargo::rerun-if-changed={path}");
-        let source = fs::read_to_string(&path).expect("shader source is readable");
+        let source =
+            common.clone() + &fs::read_to_string(&path).expect("shader source is readable");
         let module = naga::front::wgsl::parse_str(&source)
             .unwrap_or_else(|error| panic!("{}", error.emit_to_string_with_path(&source, &path)));
         let info = Validator::new(ValidationFlags::all(), Capabilities::IMMEDIATES)

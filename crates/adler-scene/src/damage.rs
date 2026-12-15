@@ -61,6 +61,7 @@ impl DamageTracker {
             }
         }
         list.clip.hash(&mut hasher);
+        bytemuck::bytes_of(&list.rounding).hash(&mut hasher);
         let signature = hasher.finish();
         let bounds = quads
             .iter()

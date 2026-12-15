@@ -1,10 +1,10 @@
-use adler_scene::{BatchKind, DisplayList, Region};
+use adler_scene::{BatchKind, DisplayList, Region, Rounding};
 use ash::vk;
 
 use crate::atlas::AtlasTexture;
 use crate::frame::Frame;
 use crate::gpu::{Gpu, color_range};
-use crate::pipelines::Pipelines;
+use crate::pipelines::{CONSTANT_STAGES, FRAME_CONSTANTS_SIZE, Pipelines};
 use crate::present::Target;
 use crate::textures::Textures;
 
@@ -89,10 +89,11 @@ impl Draw<'_> {
             device.cmd_push_constants(
                 cmd,
                 self.pipelines.layout,
-                vk::ShaderStageFlags::VERTEX,
+                CONSTANT_STAGES,
                 0,
                 bytemuck::cast_slice(&[width, height, atlas, atlas]),
             );
+            let mut rounding = None;
             let mut atlas_bound = false;
             for batch in &list.batches {
                 let visible = region.intersect(batch.clip);
@@ -100,6 +101,10 @@ impl Draw<'_> {
                     continue;
                 }
                 device.cmd_set_scissor(cmd, 0, &[scissor(visible)]);
+                if rounding != Some(batch.rounding) {
+                    self.round(batch.rounding);
+                    rounding = Some(batch.rounding);
+                }
                 let (pipeline, buffer) = match batch.kind {
                     BatchKind::Quads => (self.pipelines.quad, self.frame.quads.buffer),
                     BatchKind::Glyphs => {
@@ -122,6 +127,18 @@ impl Draw<'_> {
             device.cmd_end_rendering(cmd);
         }
         self.barrier(attachment(self.gpu.family), shared);
+    }
+
+    fn round(&self, rounding: Rounding) {
+        unsafe {
+            self.gpu.device.cmd_push_constants(
+                self.frame.cmd,
+                self.pipelines.layout,
+                CONSTANT_STAGES,
+                FRAME_CONSTANTS_SIZE,
+                bytemuck::bytes_of(&rounding),
+            )
+        };
     }
 
     fn bind(&self, view: vk::ImageView, sampler: vk::Sampler) {

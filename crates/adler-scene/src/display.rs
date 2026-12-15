@@ -42,6 +42,20 @@ pub struct ImageQuad {
     pub tint: [f32; 4],
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+pub struct Rounding {
+    pub rect: [f32; 4],
+    pub shape: [f32; 4],
+}
+
+impl Rounding {
+    pub const NONE: Self = Self {
+        rect: [0.0; 4],
+        shape: [0.0; 4],
+    };
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BatchKind {
     Quads,
@@ -55,6 +69,7 @@ pub struct Batch {
     pub start: u32,
     pub count: u32,
     pub clip: Region,
+    pub rounding: Rounding,
 }
 
 pub struct DisplayList {
@@ -67,6 +82,7 @@ pub struct DisplayList {
     pub glass: Vec<GlassArea>,
     pub previews: Vec<PreviewArea>,
     pub(crate) clip: Region,
+    pub(crate) rounding: Rounding,
 }
 
 impl DisplayList {
@@ -89,14 +105,19 @@ impl DisplayList {
     }
 
     fn extend(&mut self, kind: BatchKind, start: usize) {
-        let clip = self.clip;
+        let (clip, rounding) = (self.clip, self.rounding);
         match self.batches.last_mut() {
-            Some(batch) if batch.kind == kind && batch.clip == clip => batch.count += 1,
+            Some(batch)
+                if batch.kind == kind && batch.clip == clip && batch.rounding == rounding =>
+            {
+                batch.count += 1
+            }
             _ => self.batches.push(Batch {
                 kind,
                 start: start as u32,
                 count: 1,
                 clip,
+                rounding,
             }),
         }
     }
@@ -114,6 +135,7 @@ impl Default for DisplayList {
             glass: Vec::new(),
             previews: Vec::new(),
             clip: Region::EVERYWHERE,
+            rounding: Rounding::NONE,
         }
     }
 }

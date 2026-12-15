@@ -16,7 +16,7 @@ mod typography;
 pub use adler_text::TextAlign;
 pub use color::Color;
 pub use display::{
-    Batch, BatchKind, DisplayList, GlassArea, GlyphQuad, ImageQuad, PreviewArea, Quad,
+    Batch, BatchKind, DisplayList, GlassArea, GlyphQuad, ImageQuad, PreviewArea, Quad, Rounding,
 };
 pub use image::{Fit, Image};
 
