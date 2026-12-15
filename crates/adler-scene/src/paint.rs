@@ -6,8 +6,8 @@ use crate::interaction::{Group, Pointer};
 use crate::motion::{Affine, Motions, Pose, Tint, bounds};
 use crate::typography::ResolvedTypography;
 use crate::{
-    Color, DisplayList, Fit, GlassArea, GlyphQuad, Image, ImageQuad, Picture, Quad, Region, Scene,
-    Visual,
+    Color, DisplayList, Fit, GlassArea, GlyphQuad, Image, ImageQuad, Picture, PreviewArea, Quad,
+    Region, Scene, Visual,
 };
 
 const DEEPEST_PRESS: f32 = 0.96;
@@ -199,6 +199,15 @@ impl Painter<'_> {
             if !scene.glass_tint {
                 visual.background = Color::default();
             }
+        }
+        if let Some(toplevel) = data.preview {
+            let (folded, turn) = affine.fold(rect);
+            let [px, py, pw, ph] = bounds(folded, turn);
+            self.list.previews.push(PreviewArea {
+                toplevel,
+                rect: [px, py, pw, ph].map(|value| value.round() as i32),
+                opacity: drawn.opacity,
+            });
         }
         if data.states.variants.styled() {
             visual.background = self.motions.fade(id, Tint::Background, visual.background);

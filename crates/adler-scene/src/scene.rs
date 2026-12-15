@@ -30,6 +30,7 @@ pub(crate) struct NodeData {
     pub(crate) text: Option<Text>,
     pub(crate) image: Option<Picture>,
     pub(crate) motion: Motion,
+    pub(crate) preview: Option<u32>,
 }
 
 #[derive(Default)]
@@ -84,6 +85,7 @@ impl Scene {
                     text: None,
                     image: None,
                     motion: Motion::default(),
+                    preview: None,
                 },
             )
             .expect("a fresh tree accepts its root");

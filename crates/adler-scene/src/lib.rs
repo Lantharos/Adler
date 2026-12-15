@@ -15,7 +15,9 @@ mod typography;
 
 pub use adler_text::TextAlign;
 pub use color::Color;
-pub use display::{Batch, BatchKind, DisplayList, GlassArea, GlyphQuad, ImageQuad, Quad};
+pub use display::{
+    Batch, BatchKind, DisplayList, GlassArea, GlyphQuad, ImageQuad, PreviewArea, Quad,
+};
 pub use image::{Fit, Image};
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;

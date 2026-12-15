@@ -27,6 +27,7 @@ use crate::surface::glass::{GlassArea, GlassMaterial};
 use crate::surface::pane::{Frame, Globals, Pane, SurfaceId};
 use crate::surface::popup::{PopupObjects, PopupPosition, positioner};
 use crate::surface::present::Dmabuf;
+use crate::surface::previews::{PreviewArea, PreviewSources};
 use kestrel_protocols::decoration::client::kestrel_decoration_v1::KestrelDecorationV1;
 use kestrel_protocols::glass::client::kestrel_glass_manager_v1;
 use kestrel_protocols::lock::client::kestrel_lock_manager_v1::KestrelLockManagerV1;
@@ -99,6 +100,7 @@ impl Window {
             kestrel_glass: globals
                 .bind::<kestrel_glass_manager_v1::KestrelGlassManagerV1, _, _>(&qh, 1..=1, ())
                 .ok(),
+            window_previews: globals.bind(&qh, 1..=1, ()).ok(),
             wm_base: globals.bind(&qh, 3..=6, ()).ok(),
             seat: globals.bind::<wl_seat::WlSeat, _, _>(&qh, 1..=9, ())?,
         };
@@ -472,6 +474,23 @@ impl Window {
             .get_mut(&id)
             .expect("the surface is open")
             .set_glass(areas, &self.globals, &qh);
+    }
+
+    pub fn set_previews(&mut self, id: SurfaceId, areas: &[PreviewArea]) {
+        let (Some(manager), Some(toplevels)) =
+            (&self.globals.window_previews, &self.state.toplevels)
+        else {
+            return;
+        };
+        let qh = self.queue.handle();
+        let pane = self.panes.get_mut(&id).expect("the surface is open");
+        let surface = pane.surface.clone();
+        let sources = PreviewSources {
+            manager,
+            toplevels,
+            surface: &surface,
+        };
+        pane.previews.set(areas, sources, &qh);
     }
 
     pub fn add_buffer(&mut self, id: SurfaceId, buffer: u32, image: Dmabuf, timeline: OwnedFd) {

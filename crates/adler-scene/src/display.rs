@@ -8,6 +8,13 @@ pub struct GlassArea {
     pub radius: i32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PreviewArea {
+    pub toplevel: u32,
+    pub rect: [i32; 4],
+    pub opacity: f32,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct Quad {
@@ -58,6 +65,7 @@ pub struct DisplayList {
     pub batches: Vec<Batch>,
     pub damage: Vec<Region>,
     pub glass: Vec<GlassArea>,
+    pub previews: Vec<PreviewArea>,
     pub(crate) clip: Region,
 }
 
@@ -104,6 +112,7 @@ impl Default for DisplayList {
             batches: Vec::new(),
             damage: Vec::new(),
             glass: Vec::new(),
+            previews: Vec::new(),
             clip: Region::EVERYWHERE,
         }
     }

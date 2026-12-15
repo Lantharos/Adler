@@ -2,6 +2,7 @@ use std::os::fd::OwnedFd;
 
 use kestrel_protocols::decoration::client::kestrel_decoration_v1::KestrelDecorationV1;
 use kestrel_protocols::glass::client::kestrel_glass_manager_v1;
+use kestrel_protocols::window_preview::client::kestrel_window_preview_manager_v1::KestrelWindowPreviewManagerV1;
 use wayland_client::protocol::{wl_compositor, wl_seat, wl_surface};
 use wayland_client::{Proxy, QueueHandle};
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_manager_v1;
@@ -18,6 +19,7 @@ use crate::surface::glass::{Glass, GlassArea};
 use crate::surface::layer::Cover;
 use crate::surface::popup::PopupObjects;
 use crate::surface::present::{Buffers, Dmabuf};
+use crate::surface::previews::Previews;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SurfaceId(pub u32);
@@ -41,6 +43,7 @@ pub(crate) struct Globals {
     pub(crate) syncobj: wp_linux_drm_syncobj_manager_v1::WpLinuxDrmSyncobjManagerV1,
     pub(crate) effects: Option<ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1>,
     pub(crate) kestrel_glass: Option<kestrel_glass_manager_v1::KestrelGlassManagerV1>,
+    pub(crate) window_previews: Option<KestrelWindowPreviewManagerV1>,
     pub(crate) wm_base: Option<xdg_wm_base::XdgWmBase>,
     pub(crate) seat: wl_seat::WlSeat,
 }
@@ -54,6 +57,7 @@ pub(crate) struct Pane {
     pub(crate) popup: Option<PopupObjects>,
     pub(crate) decoration: Option<(KestrelDecorationV1, u32)>,
     pub(crate) cover: Option<Cover>,
+    pub(crate) previews: Previews,
 }
 
 impl Pane {
@@ -83,6 +87,7 @@ impl Pane {
             popup: None,
             decoration: None,
             cover: None,
+            previews: Previews::default(),
         }
     }
 
@@ -160,6 +165,7 @@ impl Pane {
         if let Some(glass) = self.glass.take() {
             glass.destroy();
         }
+        std::mem::take(&mut self.previews).destroy();
         self.buffers.destroy();
         self.viewport.destroy();
         self.fractional_scale.destroy();

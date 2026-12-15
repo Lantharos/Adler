@@ -300,6 +300,7 @@ impl Script {
                     self.images
                         .apply(scene, self.nodes[&id], &source, fit, tint)
                 }
+                Op::Preview(id, toplevel) => scene.set_preview(self.nodes[&id], toplevel),
                 Op::Represent(id, toplevel) => {
                     self.represented.insert(toplevel, self.nodes[&id]);
                 }

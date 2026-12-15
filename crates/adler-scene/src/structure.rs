@@ -41,6 +41,7 @@ impl Scene {
                     text,
                     image: element.image,
                     motion: Motion::default(),
+                    preview: None,
                 },
             )
             .expect("taffy accepts new leaves");
@@ -121,6 +122,11 @@ impl Scene {
             data.image = image;
             self.touch(node.0);
         }
+    }
+
+    pub fn set_preview(&mut self, node: Node, toplevel: u32) {
+        self.data_mut(node).preview = Some(toplevel);
+        self.touch(node.0);
     }
 
     pub fn set_visual(&mut self, node: Node, visual: Visual) {

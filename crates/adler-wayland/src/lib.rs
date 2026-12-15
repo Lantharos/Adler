@@ -17,6 +17,7 @@ pub use surface::glass::{GlassArea, GlassMaterial};
 pub use surface::pane::{Frame, SurfaceId};
 pub use surface::popup::{Direction, PopupPosition};
 pub use surface::present::Dmabuf;
+pub use surface::previews::PreviewArea;
 pub use surface::role::{Edges, KeyboardMode, Layer, LayerOptions, Placement, Role};
 pub use toplevels::{IconImage, Toplevel, WindowIcon, WindowState};
 pub use window::{Changes, Wake, Window, WindowOptions};

@@ -14,6 +14,7 @@ const enum Op {
   Popup = 10,
   Decoration = 11,
   Cover = 12,
+  Preview = 13,
 }
 
 export interface Key {
@@ -202,6 +203,9 @@ export const host = {
   },
   cover(id: number, output: number) {
     push(Op.Cover, id, output);
+  },
+  preview(id: number, toplevel: number) {
+    push(Op.Preview, id, toplevel);
   },
   mount(id: number) {
     push(Op.Mount, id);

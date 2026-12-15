@@ -5,5 +5,6 @@ pub(crate) mod layer;
 pub(crate) mod pane;
 pub(crate) mod popup;
 pub(crate) mod present;
+pub(crate) mod previews;
 pub(crate) mod ready;
 pub(crate) mod role;

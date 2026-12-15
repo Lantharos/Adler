@@ -5,7 +5,8 @@ use adler_scene::{Node, PointerEvent, Scene};
 use adler_text::{GlyphAtlas, TextSystem};
 use adler_wayland::{
     Dmabuf, Frame, GlassArea, GlassMaterial, InputEvent, Key, LockKeys, Modifiers, Placement,
-    PointerButton, PopupPosition, Role, ShortcutEvent, SurfaceId, Wake, Window, WindowOptions,
+    PointerButton, PopupPosition, PreviewArea, Role, ShortcutEvent, SurfaceId, Wake, Window,
+    WindowOptions,
 };
 
 use crate::Error;
@@ -354,6 +355,16 @@ impl App {
             })
             .collect();
         self.window.set_glass(id, &glass);
+        let previews: Vec<PreviewArea> = list
+            .previews
+            .iter()
+            .map(|area| PreviewArea {
+                toplevel: area.toplevel,
+                rect: area.rect,
+                opacity: area.opacity,
+            })
+            .collect();
+        self.window.set_previews(id, &previews);
         let presentation = self
             .renderer
             .render(id.0, &list, &mut self.atlas, [0.0; 4])?;

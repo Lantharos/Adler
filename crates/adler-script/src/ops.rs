@@ -16,6 +16,7 @@ pub(crate) enum Op {
     Popup(u32, PopupPlacement),
     Decoration(u32, u32),
     Cover(u32, u32),
+    Preview(u32, u32),
 }
 
 #[derive(Default)]
@@ -95,6 +96,7 @@ pub(crate) fn decode<'s>(
             }
             11 => Op::Decoration(first, number(scope, next())),
             12 => Op::Cover(first, number(scope, next())),
+            13 => Op::Preview(first, number(scope, next())),
             unknown => panic!("Adler's script host sent op {unknown}"),
         });
     }
