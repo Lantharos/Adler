@@ -74,6 +74,7 @@ interface Native {
   quit(): void;
   spawn(command: string[]): void;
   post(topic: string, json: string): void;
+  layer(width: number | null, height?: number, exclusiveZone?: number): void;
   launch(appId: string, uris: string[]): void;
   revealSession(): void;
   timer(milliseconds: number): number;

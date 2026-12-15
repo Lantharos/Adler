@@ -492,6 +492,22 @@ impl Window {
         self.panes[&id].present(id, size, frame, damage, &self.queue.handle());
     }
 
+    pub fn show_layer(&mut self, size: (u32, u32), exclusive_zone: i32) {
+        self.role.resize_layer(size, exclusive_zone);
+        self.panes[&SurfaceId::MAIN].commit();
+    }
+
+    pub fn hide_layer(&mut self) {
+        let pane = &self.panes[&SurfaceId::MAIN];
+        pane.surface.attach(None, 0, 0);
+        pane.commit();
+        self.state
+            .panes
+            .get_mut(&SurfaceId::MAIN)
+            .expect("the main surface is always there")
+            .size = (0, 0);
+    }
+
     pub fn commit(&mut self, id: SurfaceId) {
         self.panes[&id].commit();
     }

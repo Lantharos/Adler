@@ -239,6 +239,21 @@ impl App {
         Ok(())
     }
 
+    pub(crate) fn set_layer(&mut self, layer: Option<((u32, u32), i32)>) {
+        let shown = self
+            .surfaces
+            .get_mut(&SurfaceId::MAIN)
+            .expect("the main surface is always there");
+        match layer {
+            Some((size, exclusive_zone)) => self.window.show_layer(size, exclusive_zone),
+            None => {
+                self.window.hide_layer();
+                shown.configured = false;
+                shown.frame_pending = false;
+            }
+        }
+    }
+
     pub(crate) fn close_surface(&mut self, id: SurfaceId) -> Result<(), Error> {
         if self.surfaces.remove(&id).is_some() {
             self.window.close_surface(id);

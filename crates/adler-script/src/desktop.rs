@@ -43,6 +43,14 @@ pub enum Request {
     UnwatchIdle(u32),
     Launch(String, Vec<String>),
     RevealSession,
+    Layer(Option<LayerSize>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LayerSize {
+    pub width: u32,
+    pub height: u32,
+    pub exclusive_zone: i32,
 }
 
 #[derive(Default)]

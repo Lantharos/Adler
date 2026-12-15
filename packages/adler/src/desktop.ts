@@ -49,6 +49,14 @@ export function post(topic: string, value: unknown): void {
   adler.post(topic, JSON.stringify(value));
 }
 
+export function showLayer(width: number, height: number, exclusiveZone = 0): void {
+  adler.layer(width, height, exclusiveZone);
+}
+
+export function hideLayer(): void {
+  adler.layer(null);
+}
+
 export function quit(): void {
   adler.quit();
 }

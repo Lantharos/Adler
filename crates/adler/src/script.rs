@@ -97,6 +97,9 @@ pub fn run_script(
                 Request::ToggleMaximized(id) => window.toggle_maximized(id),
                 Request::SetAlwaysOnTop(id, on) => window.set_always_on_top(id, on),
                 Request::Close(id) => window.close_toplevel(id),
+                Request::Layer(size) => {
+                    app.set_layer(size.map(|size| ((size.width, size.height), size.exclusive_zone)))
+                }
                 Request::Post(topic, json) => {
                     for feed in &mut feeds {
                         if feed.receive(&topic, &json) {

@@ -8,7 +8,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_l
 
 use crate::Error;
 use crate::state::{SessionLock, State};
-use crate::surface::layer::{Cover, layer_surface};
+use crate::surface::layer::{Cover, layer_surface, place_layer};
 use crate::surface::pane::SurfaceId;
 use crate::surface::ready::announce_locked;
 
@@ -133,6 +133,15 @@ impl RoleObjects {
         match self {
             Self::Lock { lock, .. } => Some(lock),
             _ => None,
+        }
+    }
+
+    pub(crate) fn resize_layer(&self, size: (u32, u32), exclusive_zone: i32) {
+        if let Self::Layer {
+            surface, options, ..
+        } = self
+        {
+            place_layer(surface, options.anchor, size, exclusive_zone);
         }
     }
 

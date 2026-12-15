@@ -8,7 +8,7 @@ mod runtime;
 mod timers;
 
 pub use apps::find_icon;
-pub use desktop::{Request, Toplevel};
+pub use desktop::{LayerSize, Request, Toplevel};
 pub use events::ScreenOutput;
 pub use runtime::{Script, ScriptKey};
 

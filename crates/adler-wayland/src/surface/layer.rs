@@ -5,7 +5,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_l
 
 use crate::state::State;
 use crate::surface::pane::SurfaceId;
-use crate::surface::role::{KeyboardMode, Layer, LayerOptions};
+use crate::surface::role::{Edges, KeyboardMode, Layer, LayerOptions};
 
 pub(crate) enum Cover {
     Lock(ExtSessionLockSurfaceV1),
@@ -44,18 +44,27 @@ pub(crate) fn layer_surface(
     anchor.set(zwlr_layer_surface_v1::Anchor::Left, options.anchor.left);
     anchor.set(zwlr_layer_surface_v1::Anchor::Right, options.anchor.right);
     layer_surface.set_anchor(anchor);
-    let stretch = |length: u32, both: bool| if both { 0 } else { length };
-    layer_surface.set_size(
-        stretch(size.0, options.anchor.left && options.anchor.right),
-        stretch(size.1, options.anchor.top && options.anchor.bottom),
-    );
-    layer_surface.set_exclusive_zone(options.exclusive_zone);
+    place_layer(&layer_surface, options.anchor, size, options.exclusive_zone);
     layer_surface.set_keyboard_interactivity(match options.keyboard {
         KeyboardMode::None => zwlr_layer_surface_v1::KeyboardInteractivity::None,
         KeyboardMode::OnDemand => zwlr_layer_surface_v1::KeyboardInteractivity::OnDemand,
         KeyboardMode::Exclusive => zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive,
     });
     layer_surface
+}
+
+pub(crate) fn place_layer(
+    surface: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
+    anchor: Edges,
+    size: (u32, u32),
+    exclusive_zone: i32,
+) {
+    let stretch = |length: u32, both: bool| if both { 0 } else { length };
+    surface.set_size(
+        stretch(size.0, anchor.left && anchor.right),
+        stretch(size.1, anchor.top && anchor.bottom),
+    );
+    surface.set_exclusive_zone(exclusive_zone);
 }
 
 impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, SurfaceId> for State {

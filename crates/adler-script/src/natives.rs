@@ -1,5 +1,5 @@
 use crate::apps::{AppInfo, Apps};
-use crate::desktop::{Request, Requests, decode_request};
+use crate::desktop::{LayerSize, Request, Requests, decode_request};
 use crate::ops::{Pending, decode};
 use crate::timers::Timers;
 
@@ -18,6 +18,7 @@ pub(crate) fn install(scope: &mut v8::PinScope, context: v8::Local<v8::Context>)
         ("quit", v8::Function::new(scope, quit)),
         ("spawn", v8::Function::new(scope, spawn)),
         ("post", v8::Function::new(scope, post)),
+        ("layer", v8::Function::new(scope, layer)),
         ("launch", v8::Function::new(scope, launch)),
         ("revealSession", v8::Function::new(scope, reveal_session)),
         ("timer", v8::Function::new(scope, timer)),
@@ -138,6 +139,22 @@ fn post(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v
     let topic = arguments.get(0).to_rust_string_lossy(scope);
     let json = arguments.get(1).to_rust_string_lossy(scope);
     request(scope, Request::Post(topic, json));
+}
+
+fn layer(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
+    let number = |index: i32, scope: &mut v8::PinScope| {
+        arguments.get(index).number_value(scope).unwrap_or_default()
+    };
+    let size = (!arguments.get(0).is_null_or_undefined()).then(|| LayerSize {
+        width: number(0, scope).max(0.0) as u32,
+        height: number(1, scope).max(0.0) as u32,
+        exclusive_zone: number(2, scope) as i32,
+    });
+    scope
+        .get_slot_mut::<Requests>()
+        .expect("set at startup")
+        .0
+        .push(Request::Layer(size));
 }
 
 fn apps<'a>(scope: &'a mut v8::PinScope) -> &'a mut Apps {
