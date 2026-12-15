@@ -162,7 +162,7 @@ fn app_object<'s>(
 
 fn launch(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
     let app_id = arguments.get(0).to_rust_string_lossy(scope);
-    apps(scope).launch(&app_id);
+    request(scope, Request::Launch(app_id));
 }
 
 fn timer(

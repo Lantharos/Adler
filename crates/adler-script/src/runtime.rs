@@ -144,6 +144,7 @@ impl Script {
                         ("decorated", toplevel.decorated),
                         ("maximized", toplevel.maximized),
                         ("alwaysOnTop", toplevel.always_on_top),
+                        ("urgent", toplevel.urgent),
                     ] {
                         let value = v8::Boolean::new(scope, value).into();
                         set(scope, field, value);
@@ -204,6 +205,13 @@ impl Script {
 
     pub fn represented(&self) -> impl Iterator<Item = (Node, u32)> + '_ {
         self.represented.iter().map(|(&id, &node)| (node, id))
+    }
+
+    pub fn launch(&mut self, app_id: &str, token: Option<&str>) {
+        self.isolate
+            .get_slot_mut::<Apps>()
+            .expect("set at startup")
+            .launch(app_id, token);
     }
 
     pub fn take_requests(&mut self) -> Vec<Request> {

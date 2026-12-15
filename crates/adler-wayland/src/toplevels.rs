@@ -61,6 +61,7 @@ pub struct WindowState {
     pub decorated: bool,
     pub maximized: bool,
     pub always_on_top: bool,
+    pub urgent: bool,
 }
 
 impl From<kestrel_toplevel_control_v1::State> for WindowState {
@@ -72,6 +73,7 @@ impl From<kestrel_toplevel_control_v1::State> for WindowState {
             decorated: flags.contains(Flag::Decorated),
             maximized: flags.contains(Flag::Maximized),
             always_on_top: flags.contains(Flag::AlwaysOnTop),
+            urgent: flags.contains(Flag::Urgent),
         }
     }
 }

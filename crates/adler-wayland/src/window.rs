@@ -16,6 +16,7 @@ use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_man
 use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1;
 use wayland_protocols::wp::linux_drm_syncobj::v1::client::wp_linux_drm_syncobj_manager_v1;
 use wayland_protocols::wp::viewporter::client::wp_viewporter;
+use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
 
 use crate::Error;
 use crate::input::{CursorShape, InputEvent};
@@ -89,6 +90,7 @@ pub struct Window {
     main_device: u64,
     preferred_formats: Vec<(u32, u64)>,
     role: RoleObjects,
+    activation: Option<XdgActivationV1>,
 }
 
 impl Window {
@@ -150,7 +152,7 @@ impl Window {
             let list: ExtForeignToplevelListV1 = globals.bind(&qh, 1..=1, ())?;
             let decorations = globals.bind(&qh, 1..=2, ()).ok();
             let controls: Option<KestrelToplevelControlManagerV1> =
-                globals.bind(&qh, 1..=2, ()).ok();
+                globals.bind(&qh, 1..=3, ()).ok();
             state.toplevels = Some(Toplevels::new(list, controls, decorations));
         }
         state.shortcuts = globals.bind(&qh, 1..=1, ()).ok().map(Shortcuts::new);
@@ -169,6 +171,7 @@ impl Window {
             main_device: formats.main_device,
             preferred_formats: formats.preferred,
             role,
+            activation: globals.bind(&qh, 1..=1, ()).ok(),
         })
     }
 
@@ -403,6 +406,18 @@ impl Window {
         if let Some(toplevels) = &self.state.toplevels {
             toplevels.place(id, &self.panes[&SurfaceId::MAIN].surface, rect);
         }
+    }
+
+    pub fn activation_token(&mut self) -> Option<String> {
+        let activation = self.activation.as_ref()?;
+        let qh = self.queue.handle();
+        let token = activation.get_activation_token(&qh, ());
+        token.set_serial(self.state.last_serial, &self.globals.seat);
+        token.commit();
+        while self.state.token.is_none() {
+            self.queue.blocking_dispatch(&mut self.state).ok()?;
+        }
+        self.state.token.take()
     }
 
     pub fn bind_shortcut(&mut self, id: u32, accelerator: &str, unmaskable: bool) {

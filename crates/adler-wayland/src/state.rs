@@ -70,6 +70,7 @@ pub(crate) struct State {
     pub(crate) glass_material: GlassMaterial,
     pub(crate) toplevels: Option<Toplevels>,
     pub(crate) shortcuts: Option<Shortcuts>,
+    pub(crate) token: Option<String>,
     pub(crate) output: Output,
 }
 
@@ -94,6 +95,7 @@ impl State {
             glass_material: GlassMaterial::default(),
             toplevels: None,
             shortcuts: None,
+            token: None,
             output: Output::default(),
         }
     }

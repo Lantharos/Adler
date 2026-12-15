@@ -1,3 +1,4 @@
+mod activation;
 mod input;
 mod output;
 mod shortcuts;

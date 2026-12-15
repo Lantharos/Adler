@@ -49,6 +49,7 @@ export interface Toplevel {
   decorated: boolean;
   maximized: boolean;
   alwaysOnTop: boolean;
+  urgent: boolean;
 }
 
 export type ToplevelAction = "activate" | "minimize" | "maximize" | "alwaysOnTop" | "notAlwaysOnTop" | "close";

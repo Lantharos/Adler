@@ -63,9 +63,9 @@ impl Apps {
         listed
     }
 
-    pub(crate) fn launch(&mut self, app_id: &str) {
+    pub(crate) fn launch(&mut self, app_id: &str, token: Option<&str>) {
         if let Some(exec) = self.info(app_id).exec.clone() {
-            spawn(&command_words(&exec));
+            start(&command_words(&exec), token);
         }
     }
 }
@@ -84,6 +84,10 @@ fn info_of(dirs: &[PathBuf], entry: Entry) -> Option<AppInfo> {
 }
 
 pub(crate) fn spawn(command: &[String]) {
+    start(command, None);
+}
+
+fn start(command: &[String], token: Option<&str>) {
     let Some((program, arguments)) = command.split_first() else {
         return;
     };
@@ -92,12 +96,17 @@ pub(crate) fn spawn(command: &[String]) {
         .and_then(|exe| Some(exe.parent()?.join(program)))
         .filter(|path| !program.contains('/') && path.is_file());
     let program = beside.unwrap_or_else(|| PathBuf::from(program));
-    match Command::new(&program)
+    let mut command = Command::new(&program);
+    command
         .args(arguments)
         .process_group(0)
-        .stdin(Stdio::null())
-        .spawn()
-    {
+        .stdin(Stdio::null());
+    if let Some(token) = token {
+        command
+            .env("XDG_ACTIVATION_TOKEN", token)
+            .env("DESKTOP_STARTUP_ID", token);
+    }
+    match command.spawn() {
         Ok(mut child) => {
             thread::spawn(move || child.wait());
         }

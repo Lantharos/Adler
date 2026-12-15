@@ -74,6 +74,10 @@ pub fn run_script(
                     unmaskable,
                 } => window.bind_shortcut(id, &accelerator, unmaskable),
                 Request::UnbindShortcut(id) => window.unbind_shortcut(id),
+                Request::Launch(app_id) => {
+                    let token = window.activation_token();
+                    script.launch(&app_id, token.as_deref());
+                }
                 Request::Activate(id) => window.activate_toplevel(id),
                 Request::Minimize(id) => window.minimize_toplevel(id),
                 Request::ToggleMaximized(id) => window.toggle_maximized(id),
@@ -152,6 +156,7 @@ fn toplevels(listed: &[adler_wayland::Toplevel]) -> Vec<Toplevel<'_>> {
             decorated: toplevel.state.decorated,
             maximized: toplevel.state.maximized,
             always_on_top: toplevel.state.always_on_top,
+            urgent: toplevel.state.urgent,
             icon_name: toplevel.icon.name.as_deref(),
             icon_pixels: toplevel
                 .icon

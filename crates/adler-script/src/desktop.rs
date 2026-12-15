@@ -15,6 +15,7 @@ pub struct Toplevel<'a> {
     pub decorated: bool,
     pub maximized: bool,
     pub always_on_top: bool,
+    pub urgent: bool,
     pub icon_name: Option<&'a str>,
     pub icon_pixels: Option<(u32, &'a Arc<[u8]>)>,
 }
@@ -33,6 +34,7 @@ pub enum Request {
         unmaskable: bool,
     },
     UnbindShortcut(u32),
+    Launch(String),
 }
 
 #[derive(Default)]
