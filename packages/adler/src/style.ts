@@ -50,6 +50,7 @@ export interface Style extends Surface {
   origin?: [number, number];
   delay?: number;
   settle?: "snappy" | "release" | "thrown" | "arrive" | "follow" | "smooth";
+  settleDuration?: number;
   layoutId?: string;
   group?: boolean;
   hover?: Surface;

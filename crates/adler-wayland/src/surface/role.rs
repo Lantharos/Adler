@@ -8,6 +8,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_l
 
 use crate::Error;
 use crate::state::{SessionLock, State};
+use crate::surface::layer::{Cover, layer_surface};
 use crate::surface::pane::SurfaceId;
 use crate::surface::ready::announce_locked;
 
@@ -65,7 +66,9 @@ pub(crate) enum RoleObjects {
         xdg_surface: xdg_surface::XdgSurface,
     },
     Layer {
+        shell: zwlr_layer_shell_v1::ZwlrLayerShellV1,
         surface: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
+        options: LayerOptions,
     },
     Lock {
         lock: ext_session_lock_v1::ExtSessionLockV1,
@@ -97,37 +100,12 @@ impl RoleObjects {
             }
             Role::Layer(options) => {
                 let shell: zwlr_layer_shell_v1::ZwlrLayerShellV1 = globals.bind(qh, 4..=5, ())?;
-                let layer = match options.layer {
-                    Layer::Background => zwlr_layer_shell_v1::Layer::Background,
-                    Layer::Bottom => zwlr_layer_shell_v1::Layer::Bottom,
-                    Layer::Top => zwlr_layer_shell_v1::Layer::Top,
-                    Layer::Overlay => zwlr_layer_shell_v1::Layer::Overlay,
-                };
-                let layer_surface =
-                    shell.get_layer_surface(surface, None, layer, options.namespace, qh, ());
-                let mut anchor = zwlr_layer_surface_v1::Anchor::empty();
-                anchor.set(zwlr_layer_surface_v1::Anchor::Top, options.anchor.top);
-                anchor.set(zwlr_layer_surface_v1::Anchor::Bottom, options.anchor.bottom);
-                anchor.set(zwlr_layer_surface_v1::Anchor::Left, options.anchor.left);
-                anchor.set(zwlr_layer_surface_v1::Anchor::Right, options.anchor.right);
-                layer_surface.set_anchor(anchor);
-                let stretch = |length: u32, both: bool| if both { 0 } else { length };
-                layer_surface.set_size(
-                    stretch(size.0, options.anchor.left && options.anchor.right),
-                    stretch(size.1, options.anchor.top && options.anchor.bottom),
-                );
-                layer_surface.set_exclusive_zone(options.exclusive_zone);
-                layer_surface.set_keyboard_interactivity(match options.keyboard {
-                    KeyboardMode::None => zwlr_layer_surface_v1::KeyboardInteractivity::None,
-                    KeyboardMode::OnDemand => {
-                        zwlr_layer_surface_v1::KeyboardInteractivity::OnDemand
-                    }
-                    KeyboardMode::Exclusive => {
-                        zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive
-                    }
-                });
+                let surface =
+                    layer_surface(&shell, surface, None, &options, size, SurfaceId::MAIN, qh);
                 Self::Layer {
-                    surface: layer_surface,
+                    shell,
+                    surface,
+                    options,
                 }
             }
             Role::Lock => {
@@ -135,7 +113,7 @@ impl RoleObjects {
                     globals.bind(qh, 1..=1, ())?;
                 let lock = manager.lock(qh, ());
                 manager.destroy();
-                let surface = lock.get_lock_surface(surface, output, qh, ());
+                let surface = lock.get_lock_surface(surface, output, qh, SurfaceId::MAIN);
                 Self::Lock {
                     lock,
                     _surface: surface,
@@ -159,40 +137,33 @@ impl RoleObjects {
     }
 
     pub(crate) fn hold(&self, popup: &xdg_popup::XdgPopup) {
-        if let Self::Layer { surface } = self {
+        if let Self::Layer { surface, .. } = self {
             surface.get_popup(popup);
         }
     }
-}
 
-impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, ()> for State {
-    fn event(
-        state: &mut Self,
-        surface: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
-        event: zwlr_layer_surface_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            zwlr_layer_surface_v1::Event::Configure {
-                serial,
-                width,
-                height,
-            } => {
-                surface.ack_configure(serial);
-                let pane = state
-                    .panes
-                    .get_mut(&SurfaceId::MAIN)
-                    .expect("the main surface is always there");
-                let size = (
-                    if width > 0 { width } else { pane.size.0 },
-                    if height > 0 { height } else { pane.size.1 },
-                );
-                pane.settle(size, &mut state.changes, SurfaceId::MAIN);
+    pub(crate) fn cover(
+        &self,
+        surface: &wl_surface::WlSurface,
+        output: &wl_output::WlOutput,
+        id: SurfaceId,
+        qh: &QueueHandle<State>,
+    ) -> Option<Cover> {
+        match self {
+            Self::Lock { lock, .. } => {
+                Some(Cover::Lock(lock.get_lock_surface(surface, output, qh, id)))
             }
-            zwlr_layer_surface_v1::Event::Closed => state.changes.close = true,
-            _ => {}
+            Self::Layer { shell, options, .. } => {
+                let options = LayerOptions {
+                    anchor: Edges::ALL,
+                    keyboard: KeyboardMode::None,
+                    ..options.clone()
+                };
+                let cover = layer_surface(shell, surface, Some(output), &options, (0, 0), id, qh);
+                surface.commit();
+                Some(Cover::Layer(cover))
+            }
+            Self::Toplevel { .. } => None,
         }
     }
 }
@@ -260,12 +231,12 @@ impl Dispatch<ext_session_lock_v1::ExtSessionLockV1, ()> for State {
     }
 }
 
-impl Dispatch<ext_session_lock_surface_v1::ExtSessionLockSurfaceV1, ()> for State {
+impl Dispatch<ext_session_lock_surface_v1::ExtSessionLockSurfaceV1, SurfaceId> for State {
     fn event(
         state: &mut Self,
         surface: &ext_session_lock_surface_v1::ExtSessionLockSurfaceV1,
         event: ext_session_lock_surface_v1::Event,
-        _: &(),
+        &id: &SurfaceId,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
@@ -276,14 +247,12 @@ impl Dispatch<ext_session_lock_surface_v1::ExtSessionLockSurfaceV1, ()> for Stat
         } = event
         {
             surface.ack_configure(serial);
-            let pane = state
-                .panes
-                .get_mut(&SurfaceId::MAIN)
-                .expect("the main surface is always there");
-            pane.settle((width, height), &mut state.changes, SurfaceId::MAIN);
+            if let Some(pane) = state.panes.get_mut(&id) {
+                pane.settle((width, height), &mut state.changes, id);
+            }
         }
     }
 }
 
-wayland_client::delegate_noop!(State: zwlr_layer_shell_v1::ZwlrLayerShellV1);
 wayland_client::delegate_noop!(State: ext_session_lock_manager_v1::ExtSessionLockManagerV1);
+wayland_client::delegate_noop!(State: kestrel_protocols::lock::client::kestrel_lock_manager_v1::KestrelLockManagerV1);

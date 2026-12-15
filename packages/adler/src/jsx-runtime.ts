@@ -57,6 +57,13 @@ export interface DecorationProps {
   children?: Child;
 }
 
+export interface CoverProps {
+  class?: string;
+  style?: Style | (() => Style);
+  output: number;
+  children?: Child;
+}
+
 type Component<P> = (props: P) => Child;
 
 export declare namespace JSX {
@@ -66,17 +73,19 @@ export declare namespace JSX {
     image: ImageProps;
     popup: PopupProps;
     decoration: DecorationProps;
+    cover: CoverProps;
   }
   interface ElementChildrenAttribute {
     children: {};
   }
 }
 
-export function jsx<P>(type: "view" | "image" | "popup" | "decoration" | Component<P>, props: P): Child {
+export function jsx<P>(type: "view" | "image" | "popup" | "decoration" | "cover" | Component<P>, props: P): Child {
   if (typeof type === "function") return untrack(() => type(props));
   if (type === "image") return image(props as ImageProps);
   if (type === "popup") return popup(props as PopupProps);
   if (type === "decoration") return decoration(props as DecorationProps);
+  if (type === "cover") return cover(props as CoverProps);
   return view(props as ViewProps);
 }
 
@@ -131,6 +140,15 @@ function decoration(props: DecorationProps): AdlerNode {
   host.decoration(id, toplevel);
   applyStyle(id, style);
   if (onMenu) host.handle(id, "menu", onMenu);
+  adopt(id, children);
+  return { id };
+}
+
+function cover(props: CoverProps): AdlerNode {
+  const id = host.create();
+  const { style, output, children } = props;
+  host.cover(id, output);
+  applyStyle(id, style);
   adopt(id, children);
   return { id };
 }

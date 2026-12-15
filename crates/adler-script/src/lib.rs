@@ -9,6 +9,7 @@ mod timers;
 
 pub use apps::find_icon;
 pub use desktop::{Request, Toplevel};
+pub use events::ScreenOutput;
 pub use runtime::{Script, ScriptKey};
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;

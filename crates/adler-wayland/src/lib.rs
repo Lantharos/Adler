@@ -1,4 +1,5 @@
 mod activation;
+mod idle;
 mod input;
 mod output;
 mod shortcuts;
@@ -9,7 +10,8 @@ mod window;
 
 pub use input::{CursorShape, InputEvent, Key, Modifiers, PointerButton};
 pub use kbvm::{Keysym, syms};
-pub use shortcuts::ShortcutPhase;
+pub use output::OutputInfo;
+pub use shortcuts::{ShortcutOptions, ShortcutPhase};
 pub use surface::glass::{GlassArea, GlassMaterial};
 pub use surface::pane::{Frame, SurfaceId};
 pub use surface::popup::{Direction, PopupPosition};

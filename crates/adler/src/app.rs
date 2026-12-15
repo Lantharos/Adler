@@ -20,10 +20,12 @@ pub enum Event {
     KeyReleased(Key),
     Toplevels,
     Screen,
+    Outputs,
     Scroll(f32),
     Ready(usize),
     Due,
     Shortcut(u32, ShortcutPhase),
+    Idle(u32, bool),
 }
 
 pub struct AppOptions {
@@ -38,6 +40,7 @@ pub(crate) enum Kind {
     Main,
     Popup,
     Decoration,
+    Cover,
 }
 
 pub(crate) struct Shown {
@@ -64,6 +67,10 @@ impl Shown {
 
     pub(crate) fn decoration(root: Node) -> Self {
         Self::new(root, Kind::Decoration, None)
+    }
+
+    pub(crate) fn cover(root: Node) -> Self {
+        Self::new(root, Kind::Cover, None)
     }
 
     fn new(root: Node, kind: Kind, position: Option<PopupPosition>) -> Self {
@@ -169,11 +176,20 @@ impl App {
         if changes.screen {
             events.push(Event::Screen);
         }
+        if changes.outputs {
+            events.push(Event::Outputs);
+        }
         events.extend(
             changes
                 .shortcuts
                 .into_iter()
                 .map(|(id, phase)| Event::Shortcut(id, phase)),
+        );
+        events.extend(
+            changes
+                .idle
+                .into_iter()
+                .map(|(id, idled)| Event::Idle(id, idled)),
         );
         events.extend(changes.ready.into_iter().map(Event::Ready));
         if changes.due {
@@ -188,6 +204,7 @@ impl App {
     pub fn present(&mut self) -> Result<(), Error> {
         self.sync_popups()?;
         self.sync_decorations()?;
+        self.sync_covers()?;
         let ids: Vec<SurfaceId> = self.surfaces.keys().copied().collect();
         for id in ids {
             let shown = self.surfaces.get_mut(&id).expect("listed above");

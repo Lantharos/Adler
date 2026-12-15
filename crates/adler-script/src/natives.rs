@@ -19,10 +19,13 @@ pub(crate) fn install(scope: &mut v8::PinScope, context: v8::Local<v8::Context>)
         ("spawn", v8::Function::new(scope, spawn)),
         ("post", v8::Function::new(scope, post)),
         ("launch", v8::Function::new(scope, launch)),
+        ("revealSession", v8::Function::new(scope, reveal_session)),
         ("timer", v8::Function::new(scope, timer)),
         ("cancelTimer", v8::Function::new(scope, cancel_timer)),
         ("shortcut", v8::Function::new(scope, shortcut)),
         ("unbindShortcut", v8::Function::new(scope, unbind_shortcut)),
+        ("idle", v8::Function::new(scope, watch_idle)),
+        ("unwatchIdle", v8::Function::new(scope, unwatch_idle)),
     ];
     for (name, function) in natives {
         let name = v8::String::new(scope, name).expect("short");
@@ -165,6 +168,10 @@ fn launch(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _:
     request(scope, Request::Launch(app_id));
 }
 
+fn reveal_session(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
+    request(scope, Request::RevealSession);
+}
+
 fn timer(
     scope: &mut v8::PinScope,
     arguments: v8::FunctionCallbackArguments,
@@ -201,12 +208,14 @@ fn shortcut(
     };
     let accelerator = arguments.get(1).to_rust_string_lossy(scope);
     let unmaskable = arguments.get(2).boolean_value(scope);
+    let lock_screen = arguments.get(3).boolean_value(scope);
     request(
         scope,
         Request::BindShortcut {
             id,
             accelerator,
             unmaskable,
+            lock_screen,
         },
     );
 }
@@ -218,6 +227,30 @@ fn unbind_shortcut(
 ) {
     if let Some(id) = arguments.get(0).uint32_value(scope) {
         request(scope, Request::UnbindShortcut(id));
+    }
+}
+
+fn watch_idle(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    let (Some(id), Some(milliseconds)) = (
+        arguments.get(0).uint32_value(scope),
+        arguments.get(1).uint32_value(scope),
+    ) else {
+        return;
+    };
+    request(scope, Request::WatchIdle { id, milliseconds });
+}
+
+fn unwatch_idle(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    if let Some(id) = arguments.get(0).uint32_value(scope) {
+        request(scope, Request::UnwatchIdle(id));
     }
 }
 

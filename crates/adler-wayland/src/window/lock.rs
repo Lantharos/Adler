@@ -1,0 +1,49 @@
+use crate::Error;
+use crate::output::OutputInfo;
+use crate::state::{PaneState, SessionLock};
+use crate::surface::pane::{Pane, SurfaceId};
+
+use super::Window;
+
+impl Window {
+    pub fn outputs(&self) -> Vec<OutputInfo> {
+        self.state.outputs.listed()
+    }
+
+    pub fn open_cover(&mut self, output: u32) -> Option<SurfaceId> {
+        let output = self.state.outputs.find(output)?;
+        let qh = self.queue.handle();
+        let id = SurfaceId(self.next_id);
+        let mut pane = Pane::new(&self.globals, id, &qh);
+        let Some(cover) = self.role.cover(&pane.surface, &output.object, id, &qh) else {
+            pane.destroy();
+            return None;
+        };
+        self.next_id += 1;
+        pane.cover = Some(cover);
+        self.state.panes.insert(id, PaneState::new((0, 0)));
+        self.state.surface_ids.insert(pane.object(), id);
+        self.panes.insert(id, pane);
+        Some(id)
+    }
+
+    pub fn reveal_session(&self) {
+        if let Some(reveal) = &self.reveal {
+            reveal.reveal();
+        }
+    }
+
+    pub fn finish(&mut self) -> Result<(), Error> {
+        let Some(lock) = self.role.lock() else {
+            return Ok(());
+        };
+        while self.state.session_lock == SessionLock::Pending {
+            self.queue.blocking_dispatch(&mut self.state)?;
+        }
+        if self.state.session_lock == SessionLock::Locked {
+            lock.unlock_and_destroy();
+            self.connection.roundtrip()?;
+        }
+        Ok(())
+    }
+}

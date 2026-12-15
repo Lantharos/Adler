@@ -1,4 +1,5 @@
 mod app;
+mod covers;
 mod decorations;
 mod feed;
 mod placement;

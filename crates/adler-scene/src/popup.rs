@@ -65,6 +65,18 @@ impl Scene {
             .filter_map(|(&root, surface)| Some((Node(root), surface.decorates?)))
     }
 
+    pub fn add_cover(&mut self, node: Node, output: u32) {
+        let mut root = Root::new(None);
+        root.covers = Some(output);
+        self.roots.insert(node.0, root);
+    }
+
+    pub fn covers(&self) -> impl Iterator<Item = (Node, u32)> + '_ {
+        self.roots
+            .iter()
+            .filter_map(|(&root, surface)| Some((Node(root), surface.covers?)))
+    }
+
     pub fn popups(&self) -> impl Iterator<Item = Popup> + '_ {
         self.roots.iter().filter_map(|(&root, surface)| {
             let anchored = surface.anchored?;

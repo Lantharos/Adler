@@ -1,0 +1,51 @@
+use std::os::fd::BorrowedFd;
+use std::time::Instant;
+
+use crate::input::InputEvent;
+use crate::shortcuts::ShortcutPhase;
+use crate::surface::pane::SurfaceId;
+
+#[derive(Debug, Default)]
+pub struct Changes {
+    pub resized: Vec<SurfaceId>,
+    pub frames: Vec<SurfaceId>,
+    pub dismissed: Vec<SurfaceId>,
+    pub close: bool,
+    pub material: bool,
+    pub toplevels: bool,
+    pub input: Vec<InputEvent>,
+    pub ready: Vec<usize>,
+    pub due: bool,
+    pub screen: bool,
+    pub outputs: bool,
+    pub shortcuts: Vec<(u32, ShortcutPhase)>,
+    pub idle: Vec<(u32, bool)>,
+}
+
+#[derive(Default)]
+pub struct Wake<'a> {
+    pub deadline: Option<Instant>,
+    pub fds: Vec<BorrowedFd<'a>>,
+}
+
+impl Changes {
+    pub(crate) fn resize(&mut self, id: SurfaceId) {
+        if !self.resized.contains(&id) {
+            self.resized.push(id);
+        }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.resized.is_empty()
+            && self.frames.is_empty()
+            && self.dismissed.is_empty()
+            && !self.close
+            && !self.material
+            && !self.toplevels
+            && self.input.is_empty()
+            && self.shortcuts.is_empty()
+            && self.idle.is_empty()
+            && !self.screen
+            && !self.outputs
+    }
+}

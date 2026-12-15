@@ -15,6 +15,7 @@ use wayland_protocols::xdg::shell::client::xdg_wm_base;
 
 use crate::state::State;
 use crate::surface::glass::{Glass, GlassArea};
+use crate::surface::layer::Cover;
 use crate::surface::popup::PopupObjects;
 use crate::surface::present::{Buffers, Dmabuf};
 
@@ -52,6 +53,7 @@ pub(crate) struct Pane {
     buffers: Buffers,
     pub(crate) popup: Option<PopupObjects>,
     pub(crate) decoration: Option<(KestrelDecorationV1, u32)>,
+    pub(crate) cover: Option<Cover>,
 }
 
 impl Pane {
@@ -80,6 +82,7 @@ impl Pane {
             ),
             popup: None,
             decoration: None,
+            cover: None,
         }
     }
 
@@ -150,6 +153,9 @@ impl Pane {
         }
         if let Some((decoration, _)) = self.decoration.take() {
             decoration.destroy();
+        }
+        if let Some(cover) = self.cover.take() {
+            cover.destroy();
         }
         if let Some(glass) = self.glass.take() {
             glass.destroy();

@@ -32,9 +32,16 @@ pub enum Request {
         id: u32,
         accelerator: String,
         unmaskable: bool,
+        lock_screen: bool,
     },
     UnbindShortcut(u32),
+    WatchIdle {
+        id: u32,
+        milliseconds: u32,
+    },
+    UnwatchIdle(u32),
     Launch(String),
+    RevealSession,
 }
 
 #[derive(Default)]

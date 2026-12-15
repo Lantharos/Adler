@@ -197,12 +197,14 @@ fn main() -> Result<(), adler::Error> {
         }
         Event::Toplevels
         | Event::Screen
+        | Event::Outputs
         | Event::Dismissed(_)
         | Event::Pointer(_)
         | Event::KeyReleased(_)
         | Event::Scroll(_)
         | Event::Ready(_)
         | Event::Due
-        | Event::Shortcut(..) => {}
+        | Event::Shortcut(..)
+        | Event::Idle(..) => {}
     })
 }

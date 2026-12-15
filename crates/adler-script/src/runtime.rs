@@ -10,7 +10,7 @@ use crate::Error;
 use crate::apps::Apps;
 use crate::desktop::{Images, Request, Requests, Toplevel};
 use crate::natives;
-use crate::ops::{Op, Pending};
+use crate::ops::{Detached, Op, Pending};
 use crate::timers::Timers;
 
 pub struct ScriptKey<'a> {
@@ -31,7 +31,7 @@ pub struct Script {
     images: Images,
     represented: HashMap<u32, Node>,
     popups: HashMap<u32, PopupPlacement>,
-    decorations: HashMap<u32, u32>,
+    detached: HashMap<u32, Detached>,
 }
 
 impl Script {
@@ -63,7 +63,7 @@ impl Script {
             images: Images::default(),
             represented: HashMap::new(),
             popups: HashMap::new(),
-            decorations: HashMap::new(),
+            detached: HashMap::new(),
         };
         script.evaluate(source)?;
         Ok(script)
@@ -248,8 +248,8 @@ impl Script {
                     scene.set_typography(node, props.typography);
                 }
                 Op::Text(id, content) => scene.set_text(self.nodes[&id], &content),
-                Op::Append(_, child) if self.decorations.contains_key(&child) => {
-                    scene.add_decoration(self.nodes[&child], self.decorations[&child]);
+                Op::Append(_, child) if self.detached.contains_key(&child) => {
+                    self.detached[&child].attach(scene, self.nodes[&child]);
                 }
                 Op::Append(parent, child) => match self.popups.get(&child) {
                     Some(&placement) => {
@@ -257,8 +257,8 @@ impl Script {
                     }
                     None => scene.append(self.nodes[&parent], self.nodes[&child]),
                 },
-                Op::Insert(_, child, _) if self.decorations.contains_key(&child) => {
-                    scene.add_decoration(self.nodes[&child], self.decorations[&child]);
+                Op::Insert(_, child, _) if self.detached.contains_key(&child) => {
+                    self.detached[&child].attach(scene, self.nodes[&child]);
                 }
                 Op::Insert(parent, child, before) => match self.popups.get(&child) {
                     Some(&placement) => {
@@ -274,7 +274,10 @@ impl Script {
                     self.popups.insert(id, placement);
                 }
                 Op::Decoration(id, toplevel) => {
-                    self.decorations.insert(id, toplevel);
+                    self.detached.insert(id, Detached::Decoration(toplevel));
+                }
+                Op::Cover(id, output) => {
+                    self.detached.insert(id, Detached::Cover(output));
                 }
                 Op::Remove(id) => {
                     let node = self.nodes[&id];
@@ -284,7 +287,7 @@ impl Script {
                         if let Some(id) = self.ids.remove(&node) {
                             self.nodes.remove(&id);
                             self.popups.remove(&id);
-                            self.decorations.remove(&id);
+                            self.detached.remove(&id);
                         }
                     }
                 }

@@ -1,4 +1,4 @@
-use std::os::fd::{BorrowedFd, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::time::Instant;
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use wayland_client::backend::WaylandError;
 use wayland_client::globals::registry_queue_init;
 
-use wayland_client::protocol::{wl_compositor, wl_output, wl_seat};
+use wayland_client::protocol::{wl_compositor, wl_seat};
 use wayland_client::{Connection, EventQueue};
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_manager_v1;
 use wayland_protocols::ext::foreign_toplevel_list::v1::client::ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1;
@@ -19,7 +19,8 @@ use wayland_protocols::wp::viewporter::client::wp_viewporter;
 use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
 
 use crate::Error;
-use crate::input::{CursorShape, InputEvent};
+use crate::input::CursorShape;
+use crate::output::{NEWEST_OUTPUT, OLDEST_OUTPUT};
 use crate::state::{PaneState, SCALE_DENOMINATOR, SessionLock, State};
 use crate::surface::glass::{GlassArea, GlassMaterial};
 use crate::surface::pane::{Frame, Globals, Pane, SurfaceId};
@@ -27,57 +28,24 @@ use crate::surface::popup::{PopupObjects, PopupPosition, positioner};
 use crate::surface::present::Dmabuf;
 use kestrel_protocols::decoration::client::kestrel_decoration_v1::KestrelDecorationV1;
 use kestrel_protocols::glass::client::kestrel_glass_manager_v1;
+use kestrel_protocols::lock::client::kestrel_lock_manager_v1::KestrelLockManagerV1;
 use kestrel_protocols::toplevel_control::client::kestrel_toplevel_control_manager_v1::KestrelToplevelControlManagerV1;
 
-use crate::shortcuts::{ShortcutPhase, Shortcuts};
+use crate::idle::IdleWatches;
+use crate::shortcuts::{ShortcutOptions, Shortcuts};
 use crate::surface::role::{Role, RoleObjects};
 use crate::toplevels::{Toplevel, Toplevels};
+
+mod changes;
+mod lock;
+
+pub use changes::{Changes, Wake};
 
 pub struct WindowOptions {
     pub role: Role,
     pub width: u32,
     pub height: u32,
     pub list_toplevels: bool,
-}
-
-#[derive(Debug, Default)]
-pub struct Changes {
-    pub resized: Vec<SurfaceId>,
-    pub frames: Vec<SurfaceId>,
-    pub dismissed: Vec<SurfaceId>,
-    pub close: bool,
-    pub material: bool,
-    pub toplevels: bool,
-    pub input: Vec<InputEvent>,
-    pub ready: Vec<usize>,
-    pub due: bool,
-    pub screen: bool,
-    pub shortcuts: Vec<(u32, ShortcutPhase)>,
-}
-
-#[derive(Default)]
-pub struct Wake<'a> {
-    pub deadline: Option<Instant>,
-    pub fds: Vec<BorrowedFd<'a>>,
-}
-
-impl Changes {
-    pub(crate) fn resize(&mut self, id: SurfaceId) {
-        if !self.resized.contains(&id) {
-            self.resized.push(id);
-        }
-    }
-
-    fn is_empty(&self) -> bool {
-        self.resized.is_empty()
-            && self.frames.is_empty()
-            && self.dismissed.is_empty()
-            && !self.close
-            && !self.material
-            && !self.toplevels
-            && self.input.is_empty()
-            && self.shortcuts.is_empty()
-    }
 }
 
 pub struct Window {
@@ -91,6 +59,7 @@ pub struct Window {
     preferred_formats: Vec<(u32, u64)>,
     role: RoleObjects,
     activation: Option<XdgActivationV1>,
+    reveal: Option<KestrelLockManagerV1>,
 }
 
 impl Window {
@@ -133,13 +102,25 @@ impl Window {
 
         let main = Pane::new(&shared, SurfaceId::MAIN, &qh);
         shared.dmabuf.get_surface_feedback(&main.surface, &qh, ());
-        let output = globals.bind::<wl_output::WlOutput, _, _>(&qh, 2..=4, ())?;
+        let mut state = State::new(cursor_shapes);
+        for global in globals.contents().clone_list() {
+            if global.interface == "wl_output" && global.version >= OLDEST_OUTPUT {
+                let output = globals.registry().bind(
+                    global.name,
+                    global.version.min(NEWEST_OUTPUT),
+                    &qh,
+                    global.name,
+                );
+                state.outputs.add(global.name, output);
+            }
+        }
+        let output = &state.outputs.main().ok_or("there is no output")?.object;
         let size = (options.width, options.height);
         let role = RoleObjects::new(
             options.role,
             size,
             &main.surface,
-            &output,
+            output,
             shared.wm_base.as_ref(),
             &globals,
             &qh,
@@ -148,7 +129,6 @@ impl Window {
             main.surface.commit();
         }
 
-        let mut state = State::new(cursor_shapes);
         state.panes.insert(SurfaceId::MAIN, PaneState::new(size));
         state.surface_ids.insert(main.object(), SurfaceId::MAIN);
         if options.list_toplevels {
@@ -159,6 +139,7 @@ impl Window {
             state.toplevels = Some(Toplevels::new(list, controls, decorations));
         }
         state.shortcuts = globals.bind(&qh, 1..=1, ()).ok().map(Shortcuts::new);
+        state.idle = globals.bind(&qh, 1..=2, ()).ok().map(IdleWatches::new);
         while !(state.panes[&SurfaceId::MAIN].configured
             || state.session_lock == SessionLock::Refused)
             || state.formats.is_none()
@@ -166,6 +147,7 @@ impl Window {
             queue.blocking_dispatch(&mut state)?;
         }
         let formats = state.formats.take().expect("the loop waited for formats");
+        let reveal = role.lock().and_then(|_| globals.bind(&qh, 1..=1, ()).ok());
 
         Ok(Self {
             connection,
@@ -178,21 +160,8 @@ impl Window {
             preferred_formats: formats.preferred,
             role,
             activation: globals.bind(&qh, 1..=1, ()).ok(),
+            reveal,
         })
-    }
-
-    pub fn finish(&mut self) -> Result<(), Error> {
-        let Some(lock) = self.role.lock() else {
-            return Ok(());
-        };
-        while self.state.session_lock == SessionLock::Pending {
-            self.queue.blocking_dispatch(&mut self.state)?;
-        }
-        if self.state.session_lock == SessionLock::Locked {
-            lock.unlock_and_destroy();
-            self.connection.roundtrip()?;
-        }
-        Ok(())
     }
 
     pub fn main_device(&self) -> u64 {
@@ -440,10 +409,23 @@ impl Window {
         self.state.token.take()
     }
 
-    pub fn bind_shortcut(&mut self, id: u32, accelerator: &str, unmaskable: bool) {
+    pub fn bind_shortcut(&mut self, id: u32, accelerator: &str, options: ShortcutOptions) {
         let qh = self.queue.handle();
         if let Some(shortcuts) = &mut self.state.shortcuts {
-            shortcuts.bind(id, accelerator, unmaskable, &qh);
+            shortcuts.bind(id, accelerator, options, &qh);
+        }
+    }
+
+    pub fn watch_idle(&mut self, id: u32, milliseconds: u32) {
+        let qh = self.queue.handle();
+        if let Some(idle) = &mut self.state.idle {
+            idle.watch(id, milliseconds, &self.globals.seat, &qh);
+        }
+    }
+
+    pub fn unwatch_idle(&mut self, id: u32) {
+        if let Some(idle) = &mut self.state.idle {
+            idle.unwatch(id);
         }
     }
 
@@ -454,7 +436,7 @@ impl Window {
     }
 
     pub fn screen_size(&self) -> Option<(u32, u32)> {
-        self.state.output.size()
+        self.state.outputs.size()
     }
 
     pub fn glass_material(&self) -> GlassMaterial {

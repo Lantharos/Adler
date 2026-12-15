@@ -1,4 +1,4 @@
-use adler_scene::{Align, Color, Fit, Listen, PopupPlacement, Side};
+use adler_scene::{Align, Color, Fit, Listen, Node, PopupPlacement, Scene, Side};
 
 use crate::props::{Props, parse_color};
 
@@ -15,6 +15,7 @@ pub(crate) enum Op {
     Represent(u32, u32),
     Popup(u32, PopupPlacement),
     Decoration(u32, u32),
+    Cover(u32, u32),
 }
 
 #[derive(Default)]
@@ -92,6 +93,7 @@ pub(crate) fn decode<'s>(
                 )
             }
             11 => Op::Decoration(first, number(scope, next())),
+            12 => Op::Cover(first, number(scope, next())),
             unknown => panic!("Adler's script host sent op {unknown}"),
         });
     }
@@ -99,4 +101,19 @@ pub(crate) fn decode<'s>(
 
 fn number(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> u32 {
     value.uint32_value(scope).expect("node ids are numbers")
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Detached {
+    Decoration(u32),
+    Cover(u32),
+}
+
+impl Detached {
+    pub(crate) fn attach(self, scene: &mut Scene, node: Node) {
+        match self {
+            Self::Decoration(toplevel) => scene.add_decoration(node, toplevel),
+            Self::Cover(output) => scene.add_cover(node, output),
+        }
+    }
 }

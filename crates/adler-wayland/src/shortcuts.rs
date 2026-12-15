@@ -8,6 +8,21 @@ use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
 
 use crate::state::State;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ShortcutOptions {
+    pub unmaskable: bool,
+    pub lock_screen: bool,
+}
+
+impl ShortcutOptions {
+    fn flags(self) -> Flags {
+        let mut flags = Flags::empty();
+        flags.set(Flags::Unmaskable, self.unmaskable);
+        flags.set(Flags::LockScreen, self.lock_screen);
+        flags
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShortcutPhase {
     Pressed,
@@ -32,15 +47,12 @@ impl Shortcuts {
         &mut self,
         id: u32,
         accelerator: &str,
-        unmaskable: bool,
+        options: ShortcutOptions,
         qh: &QueueHandle<State>,
     ) {
-        let flags = if unmaskable {
-            Flags::Unmaskable
-        } else {
-            Flags::empty()
-        };
-        let shortcut = self.manager.bind(accelerator.into(), flags, qh, id);
+        let shortcut = self
+            .manager
+            .bind(accelerator.into(), options.flags(), qh, id);
         if let Some(replaced) = self.bound.insert(id, shortcut) {
             replaced.destroy();
         }

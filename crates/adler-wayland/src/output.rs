@@ -1,31 +1,99 @@
 use wayland_client::protocol::wl_output;
-use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
+use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum};
 
 use crate::state::State;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub const OLDEST_OUTPUT: u32 = 2;
+pub const NEWEST_OUTPUT: u32 = 4;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OutputInfo {
+    pub id: u32,
+    pub size: (u32, u32),
+    pub main: bool,
+}
+
 pub(crate) struct Output {
+    name: u32,
+    pub(crate) object: wl_output::WlOutput,
     mode: (i32, i32),
     scale: i32,
     shown: Option<(u32, u32)>,
 }
 
-impl Output {
+#[derive(Default)]
+pub(crate) struct Outputs {
+    list: Vec<Output>,
+    main: Option<u32>,
+}
+
+impl Outputs {
+    pub(crate) fn add(&mut self, name: u32, object: wl_output::WlOutput) {
+        self.main.get_or_insert(name);
+        self.list.push(Output {
+            name,
+            object,
+            mode: (0, 0),
+            scale: 1,
+            shown: None,
+        });
+    }
+
+    pub(crate) fn remove(&mut self, name: u32) -> bool {
+        let Some(index) = self.list.iter().position(|output| output.name == name) else {
+            return false;
+        };
+        let output = self.list.remove(index);
+        if output.object.version() >= 3 {
+            output.object.release();
+        }
+        true
+    }
+
+    pub(crate) fn main(&self) -> Option<&Output> {
+        self.find(self.main?)
+    }
+
+    pub(crate) fn find(&self, name: u32) -> Option<&Output> {
+        self.list.iter().find(|output| output.name == name)
+    }
+
     pub(crate) fn size(&self) -> Option<(u32, u32)> {
-        self.shown
+        self.main()?.shown
+    }
+
+    pub(crate) fn listed(&self) -> Vec<OutputInfo> {
+        self.list
+            .iter()
+            .filter_map(|output| {
+                Some(OutputInfo {
+                    id: output.name,
+                    size: output.shown?,
+                    main: Some(output.name) == self.main,
+                })
+            })
+            .collect()
     }
 }
 
-impl Dispatch<wl_output::WlOutput, ()> for State {
+impl Dispatch<wl_output::WlOutput, u32> for State {
     fn event(
         state: &mut Self,
         _: &wl_output::WlOutput,
         event: wl_output::Event,
-        _: &(),
+        &name: &u32,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        let output = &mut state.output;
+        let main = state.outputs.main == Some(name);
+        let Some(output) = state
+            .outputs
+            .list
+            .iter_mut()
+            .find(|output| output.name == name)
+        else {
+            return;
+        };
         match event {
             wl_output::Event::Mode {
                 flags: WEnum::Value(flags),
@@ -42,7 +110,8 @@ impl Dispatch<wl_output::WlOutput, ()> for State {
                 ));
                 if output.shown != size {
                     output.shown = size;
-                    state.changes.screen = true;
+                    state.changes.outputs = true;
+                    state.changes.screen |= main;
                 }
             }
             _ => {}

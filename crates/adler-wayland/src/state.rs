@@ -16,9 +16,10 @@ use wayland_protocols::wp::cursor_shape::v1::client::{
 };
 
 use crate::Changes;
+use crate::idle::IdleWatches;
 use crate::input::keyboard::Keyboard;
 use crate::input::{CursorShape, InputEvent};
-use crate::output::Output;
+use crate::output::{NEWEST_OUTPUT, OLDEST_OUTPUT, Outputs};
 use crate::shortcuts::Shortcuts;
 use crate::surface::dmabuf::{DmabufFormats, FeedbackBuilder};
 use crate::surface::glass::GlassMaterial;
@@ -77,8 +78,9 @@ pub(crate) struct State {
     pub(crate) glass_material: GlassMaterial,
     pub(crate) toplevels: Option<Toplevels>,
     pub(crate) shortcuts: Option<Shortcuts>,
+    pub(crate) idle: Option<IdleWatches>,
     pub(crate) token: Option<String>,
-    pub(crate) output: Output,
+    pub(crate) outputs: Outputs,
     pub(crate) session_lock: SessionLock,
 }
 
@@ -103,8 +105,9 @@ impl State {
             glass_material: GlassMaterial::default(),
             toplevels: None,
             shortcuts: None,
+            idle: None,
             token: None,
-            output: Output::default(),
+            outputs: Outputs::default(),
             session_lock: SessionLock::Pending,
         }
     }
@@ -112,13 +115,27 @@ impl State {
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
     fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
+        state: &mut Self,
+        registry: &wl_registry::WlRegistry,
+        event: wl_registry::Event,
         _: &GlobalListContents,
         _: &Connection,
-        _: &QueueHandle<Self>,
+        qh: &QueueHandle<Self>,
     ) {
+        match event {
+            wl_registry::Event::Global {
+                name,
+                interface,
+                version,
+            } if interface == "wl_output" && version >= OLDEST_OUTPUT => {
+                let output = registry.bind(name, version.min(NEWEST_OUTPUT), qh, name);
+                state.outputs.add(name, output);
+            }
+            wl_registry::Event::GlobalRemove { name } => {
+                state.changes.outputs |= state.outputs.remove(name);
+            }
+            _ => {}
+        }
     }
 }
 

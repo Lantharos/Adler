@@ -13,6 +13,7 @@ const enum Op {
   Represent = 9,
   Popup = 10,
   Decoration = 11,
+  Cover = 12,
 }
 
 export interface Key {
@@ -28,6 +29,11 @@ export interface Key {
 export interface Screen {
   width: number;
   height: number;
+}
+
+export interface Output extends Screen {
+  id: number;
+  main: boolean;
 }
 
 export interface AppInfo {
@@ -65,9 +71,12 @@ interface Native {
   spawn(command: string[]): void;
   post(topic: string, json: string): void;
   launch(appId: string): void;
+  revealSession(): void;
   timer(milliseconds: number): number;
   cancelTimer(id: number): void;
-  shortcut(id: number, accelerator: string, unmaskable: boolean): void;
+  shortcut(id: number, accelerator: string, unmaskable: boolean, lockScreen: boolean): void;
+  idle(id: number, milliseconds: number): void;
+  unwatchIdle(id: number): void;
   unbindShortcut(id: number): void;
 }
 
@@ -78,9 +87,11 @@ declare global {
     scroll(delta: number): void;
     toplevels(toplevels: Toplevel[]): void;
     screen(width: number, height: number): void;
+    outputs(outputs: Output[]): void;
     emit(topic: string, value: unknown): void;
     fire(timers: number[]): void;
     shortcutEvent(id: number, phase: string): void;
+    idleEvent(id: number, idled: boolean): void;
   };
 }
 
@@ -173,6 +184,9 @@ export const host = {
   },
   decoration(id: number, toplevel: number) {
     push(Op.Decoration, id, toplevel);
+  },
+  cover(id: number, output: number) {
+    push(Op.Cover, id, output);
   },
   mount(id: number) {
     push(Op.Mount, id);

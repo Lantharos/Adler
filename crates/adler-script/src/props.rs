@@ -133,16 +133,22 @@ impl Props {
             group: read.boolean("group"),
         };
         let origin = read.box_sides::<2>("origin").unwrap_or([0.5, 0.5]);
+        let spring = match read.string("settle").as_deref() {
+            Some("release") => Spring::RELEASE,
+            Some("thrown") => Spring::THROWN,
+            Some("arrive") => Spring::ARRIVE,
+            Some("follow") => Spring::FOLLOW,
+            Some("smooth") => Spring::SMOOTH,
+            _ => Spring::SNAPPY,
+        };
         let motion = Motion {
             origin,
             delay: Duration::from_secs_f32(read.number("delay").unwrap_or(0.0).max(0.0) / 1000.0),
-            settle: match read.string("settle").as_deref() {
-                Some("release") => Spring::RELEASE,
-                Some("thrown") => Spring::THROWN,
-                Some("arrive") => Spring::ARRIVE,
-                Some("follow") => Spring::FOLLOW,
-                Some("smooth") => Spring::SMOOTH,
-                _ => Spring::SNAPPY,
+            settle: Spring {
+                duration: read
+                    .number("settleDuration")
+                    .map_or(spring.duration, |duration| duration.max(0.0) / 1000.0),
+                ..spring
             },
             layout_id: read.string("layoutId"),
         };

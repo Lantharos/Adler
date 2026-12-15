@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use adler_scene::taffy::prelude::*;
 use adler_scene::{Node, Scene, Visual};
-use adler_script::{Request, Script, ScriptKey, Toplevel};
-use adler_wayland::{ShortcutPhase, Wake};
+use adler_script::{Request, ScreenOutput, Script, ScriptKey, Toplevel};
+use adler_wayland::{ShortcutOptions, ShortcutPhase, Wake, Window};
 
 use crate::feed::{Feed, Update};
 use crate::{App, AppOptions, Error, Event};
@@ -55,6 +55,7 @@ pub fn run_script(
                         script.screen(size)?;
                     }
                 }
+                Event::Outputs => script.outputs(&outputs(app.window()))?,
                 Event::Pointer(pointer) => script.pointer(pointer)?,
                 Event::Dismissed(node) => script.dispatch(node, "close", &[])?,
                 Event::Key(key) => script.key(script_key(&key, true))?,
@@ -63,6 +64,7 @@ pub fn run_script(
                 Event::Ready(index) => emit(&mut script, feeds[watched[index]].read())?,
                 Event::Due => script.fire_due()?,
                 Event::Shortcut(id, phase) => script.shortcut(id, phase_name(phase))?,
+                Event::Idle(id, idled) => script.idle(id, idled)?,
             }
         }
         for request in script.take_requests() {
@@ -72,8 +74,19 @@ pub fn run_script(
                     id,
                     accelerator,
                     unmaskable,
-                } => window.bind_shortcut(id, &accelerator, unmaskable),
+                    lock_screen,
+                } => window.bind_shortcut(
+                    id,
+                    &accelerator,
+                    ShortcutOptions {
+                        unmaskable,
+                        lock_screen,
+                    },
+                ),
                 Request::UnbindShortcut(id) => window.unbind_shortcut(id),
+                Request::WatchIdle { id, milliseconds } => window.watch_idle(id, milliseconds),
+                Request::UnwatchIdle(id) => window.unwatch_idle(id),
+                Request::RevealSession => window.reveal_session(),
                 Request::Launch(app_id) => {
                     let token = window.activation_token();
                     script.launch(&app_id, token.as_deref());
@@ -189,4 +202,16 @@ fn place(app: &mut App, script: &Script, placed: &mut HashMap<u32, [i32; 4]>) {
             app.window().place_toplevel(id, rect);
         }
     }
+}
+
+fn outputs(window: &Window) -> Vec<ScreenOutput> {
+    window
+        .outputs()
+        .into_iter()
+        .map(|output| ScreenOutput {
+            id: output.id,
+            size: output.size,
+            main: output.main,
+        })
+        .collect()
 }

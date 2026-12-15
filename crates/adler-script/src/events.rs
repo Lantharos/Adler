@@ -2,6 +2,12 @@ use adler_scene::{Node, PointerEvent};
 
 use crate::{Error, Script};
 
+pub struct ScreenOutput {
+    pub id: u32,
+    pub size: (u32, u32),
+    pub main: bool,
+}
+
 impl Script {
     pub fn pointer(&mut self, event: PointerEvent) -> Result<(), Error> {
         match event {
@@ -32,11 +38,52 @@ impl Script {
         })
     }
 
+    pub fn outputs(&mut self, outputs: &[ScreenOutput]) -> Result<(), Error> {
+        self.call("outputs", |scope| {
+            let items: Vec<v8::Local<v8::Value>> = outputs
+                .iter()
+                .map(|output| {
+                    let object = v8::Object::new(scope);
+                    let fields = [
+                        (
+                            "id",
+                            v8::Integer::new_from_unsigned(scope, output.id).into(),
+                        ),
+                        (
+                            "width",
+                            v8::Integer::new_from_unsigned(scope, output.size.0).into(),
+                        ),
+                        (
+                            "height",
+                            v8::Integer::new_from_unsigned(scope, output.size.1).into(),
+                        ),
+                        ("main", v8::Boolean::new(scope, output.main).into()),
+                    ];
+                    for (name, value) in fields {
+                        let name = v8::String::new(scope, name).expect("short");
+                        object.set(scope, name.into(), value);
+                    }
+                    object.into()
+                })
+                .collect();
+            vec![v8::Array::new_with_elements(scope, &items).into()]
+        })
+    }
+
     pub fn shortcut(&mut self, id: u32, phase: &str) -> Result<(), Error> {
         self.call("shortcutEvent", |scope| {
             vec![
                 v8::Integer::new_from_unsigned(scope, id).into(),
                 v8::String::new(scope, phase).expect("short").into(),
+            ]
+        })
+    }
+
+    pub fn idle(&mut self, id: u32, idled: bool) -> Result<(), Error> {
+        self.call("idleEvent", |scope| {
+            vec![
+                v8::Integer::new_from_unsigned(scope, id).into(),
+                v8::Boolean::new(scope, idled).into(),
             ]
         })
     }
