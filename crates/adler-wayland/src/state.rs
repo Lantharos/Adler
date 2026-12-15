@@ -10,7 +10,7 @@ use wayland_protocols::wp::fractional_scale::v1::client::{
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 use wayland_protocols::xdg::shell::client::xdg_wm_base;
 
-use wayland_client::protocol::{wl_keyboard, wl_pointer};
+use wayland_client::protocol::{wl_keyboard, wl_pointer, wl_touch};
 use wayland_protocols::wp::cursor_shape::v1::client::{
     wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1,
 };
@@ -70,6 +70,8 @@ pub(crate) struct State {
     pub(crate) keyboard: Keyboard,
     pub(crate) keyboard_proxy: Option<wl_keyboard::WlKeyboard>,
     pub(crate) pointer: Option<wl_pointer::WlPointer>,
+    pub(crate) touch: Option<wl_touch::WlTouch>,
+    pub(crate) touch_point: Option<i32>,
     pub(crate) cursor_shapes: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
     pub(crate) cursor_device: Option<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1>,
     pub(crate) cursor: CursorShape,
@@ -98,6 +100,8 @@ impl State {
             keyboard: Keyboard::default(),
             keyboard_proxy: None,
             pointer: None,
+            touch: None,
+            touch_point: None,
             cursor_shapes,
             cursor_device: None,
             cursor: CursorShape::Default,

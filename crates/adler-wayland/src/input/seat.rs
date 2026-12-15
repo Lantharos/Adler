@@ -1,4 +1,4 @@
-use wayland_client::protocol::{wl_keyboard, wl_pointer, wl_seat};
+use wayland_client::protocol::{wl_keyboard, wl_pointer, wl_seat, wl_touch};
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum, delegate_noop};
 use wayland_protocols::wp::cursor_shape::v1::client::{
     wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1,
@@ -27,6 +27,9 @@ impl Dispatch<wl_seat::WlSeat, ()> for State {
             let pointer = seat.get_pointer(qh, ());
             state.cursor_device = Some(state.cursor_shapes.get_pointer(&pointer, qh, ()));
             state.pointer = Some(pointer);
+        }
+        if capabilities.contains(wl_seat::Capability::Touch) && state.touch.is_none() {
+            state.touch = Some(seat.get_touch(qh, ()));
         }
         if capabilities.contains(wl_seat::Capability::Keyboard) && state.keyboard_proxy.is_none() {
             state.keyboard_proxy = Some(seat.get_keyboard(qh, ()));
@@ -100,6 +103,73 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
                     _ => (0.0, value as f32),
                 };
                 state.input.push(InputEvent::Scroll { dx, dy });
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<wl_touch::WlTouch, ()> for State {
+    fn event(
+        state: &mut Self,
+        _: &wl_touch::WlTouch,
+        event: wl_touch::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            wl_touch::Event::Down {
+                serial,
+                surface,
+                id,
+                x,
+                y,
+                ..
+            } => {
+                if state.touch_point.replace(id).is_some() {
+                    state.input.push(InputEvent::PointerButton {
+                        button: PointerButton::Primary,
+                        pressed: false,
+                    });
+                }
+                state.last_serial = serial;
+                state.pointer_surface = state
+                    .surface_ids
+                    .get(&surface.id())
+                    .copied()
+                    .unwrap_or(SurfaceId::MAIN);
+                state.input.push(InputEvent::PointerMoved {
+                    surface: state.pointer_surface,
+                    x: x as f32,
+                    y: y as f32,
+                });
+                state.input.push(InputEvent::PointerButton {
+                    button: PointerButton::Primary,
+                    pressed: true,
+                });
+            }
+            wl_touch::Event::Motion { id, x, y, .. } if state.touch_point == Some(id) => {
+                state.input.push(InputEvent::PointerMoved {
+                    surface: state.pointer_surface,
+                    x: x as f32,
+                    y: y as f32,
+                });
+            }
+            wl_touch::Event::Up { id, .. } if state.touch_point == Some(id) => {
+                state.touch_point = None;
+                state.input.push(InputEvent::PointerButton {
+                    button: PointerButton::Primary,
+                    pressed: false,
+                });
+                state.input.push(InputEvent::PointerLeft);
+            }
+            wl_touch::Event::Cancel if state.touch_point.take().is_some() => {
+                state.input.push(InputEvent::PointerLeft);
+                state.input.push(InputEvent::PointerButton {
+                    button: PointerButton::Primary,
+                    pressed: false,
+                });
             }
             _ => {}
         }
