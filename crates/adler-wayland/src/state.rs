@@ -28,6 +28,7 @@ use crate::surface::dmabuf::{DmabufFormats, FeedbackBuilder};
 use crate::surface::glass::GlassMaterial;
 use crate::surface::pane::SurfaceId;
 use crate::toplevels::Toplevels;
+use kestrel_protocols::activation::client::kestrel_activation_v1::KestrelActivationV1;
 
 pub(crate) const SCALE_DENOMINATOR: u32 = 120;
 
@@ -90,6 +91,8 @@ pub(crate) struct State {
     pub(crate) session_lock: SessionLock,
     pub(crate) drops: Option<Drops>,
     pub(crate) given: Option<Given>,
+    pub(crate) launching: Vec<(String, String)>,
+    pub(crate) launches: Option<KestrelActivationV1>,
 }
 
 impl State {
@@ -122,6 +125,8 @@ impl State {
             session_lock: SessionLock::Pending,
             drops: None,
             given: None,
+            launching: Vec::new(),
+            launches: None,
         }
     }
 }

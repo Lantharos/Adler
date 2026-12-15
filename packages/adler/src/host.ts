@@ -98,6 +98,7 @@ declare global {
     key(key: Key): void;
     scroll(delta: number): void;
     toplevels(toplevels: Toplevel[]): void;
+    launching(appIds: string[]): void;
     screen(width: number, height: number): void;
     outputs(outputs: Output[]): void;
     emit(topic: string, value: unknown): void;

@@ -139,6 +139,16 @@ impl Script {
         })
     }
 
+    pub fn launching(&mut self, app_ids: &[String]) -> Result<(), Error> {
+        self.call("launching", |scope| {
+            let app_ids: Vec<v8::Local<v8::Value>> = app_ids
+                .iter()
+                .map(|app_id| v8::String::new(scope, app_id).expect("app ids fit").into())
+                .collect();
+            vec![v8::Array::new_with_elements(scope, &app_ids).into()]
+        })
+    }
+
     pub fn files(&mut self, node: Node, uris: &[String]) -> Result<(), Error> {
         let Some(&id) = self.ids.get(&node) else {
             return Ok(());

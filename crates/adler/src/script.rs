@@ -49,6 +49,7 @@ pub fn run_script(
                 Event::Toplevels => {
                     let listed = app.window().toplevels();
                     script.toplevels(&toplevels(&listed))?;
+                    script.launching(&app.window().launching())?;
                 }
                 Event::Screen => {
                     if let Some(size) = app.window().screen_size() {
@@ -106,7 +107,7 @@ pub fn run_script(
                 Request::RevealSession => window.reveal_session(),
                 Request::ActivateInputSource(index) => window.activate_input_source(index),
                 Request::Launch(app_id, uris) => {
-                    let token = window.activation_token();
+                    let token = window.activation_token(Some(&app_id));
                     script.launch(&app_id, &uris, token.as_deref());
                 }
                 Request::GiveFiles(uris, icon) => {

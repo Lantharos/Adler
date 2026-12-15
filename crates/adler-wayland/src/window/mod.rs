@@ -40,6 +40,7 @@ use crate::surface::layer::Cover;
 use crate::surface::role::{Placement, Role, RoleObjects};
 use crate::toplevels::{Toplevel, Toplevels};
 
+mod activation;
 mod changes;
 mod give;
 mod lock;
@@ -144,6 +145,7 @@ impl Window {
             let controls: Option<KestrelToplevelControlManagerV1> =
                 globals.bind(&qh, 1..=4, ()).ok();
             state.toplevels = Some(Toplevels::new(list, controls, decorations));
+            state.launches = globals.bind(&qh, 2..=2, ()).ok();
         }
         state.shortcuts = globals.bind(&qh, 2..=2, ()).ok().map(Shortcuts::new);
         state.idle = globals.bind(&qh, 1..=2, ()).ok().map(IdleWatches::new);
@@ -426,18 +428,6 @@ impl Window {
         if let Some(toplevels) = &self.state.toplevels {
             toplevels.place(id, &self.panes[&SurfaceId::MAIN].surface, rect);
         }
-    }
-
-    pub fn activation_token(&mut self) -> Option<String> {
-        let activation = self.activation.as_ref()?;
-        let qh = self.queue.handle();
-        let token = activation.get_activation_token(&qh, ());
-        token.set_serial(self.state.last_serial, &self.globals.seat);
-        token.commit();
-        while self.state.token.is_none() {
-            self.queue.blocking_dispatch(&mut self.state).ok()?;
-        }
-        self.state.token.take()
     }
 
     pub fn bind_shortcut(&mut self, id: u32, accelerator: &str, options: ShortcutOptions) {

@@ -1,0 +1,26 @@
+use super::Window;
+
+impl Window {
+    pub fn activation_token(&mut self, app_id: Option<&str>) -> Option<String> {
+        let activation = self.activation.as_ref()?;
+        let qh = self.queue.handle();
+        let token = activation.get_activation_token(&qh, ());
+        token.set_serial(self.state.last_serial, &self.globals.seat);
+        if let Some(app_id) = app_id {
+            token.set_app_id(app_id.to_owned());
+        }
+        token.commit();
+        while self.state.token.is_none() {
+            self.queue.blocking_dispatch(&mut self.state).ok()?;
+        }
+        self.state.token.take()
+    }
+
+    pub fn launching(&self) -> Vec<String> {
+        self.state
+            .launching
+            .iter()
+            .map(|(_, app_id)| app_id.clone())
+            .collect()
+    }
+}
