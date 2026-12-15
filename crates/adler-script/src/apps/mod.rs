@@ -1,5 +1,6 @@
 mod entry;
 mod icons;
+mod steam;
 
 pub use icons::find_icon;
 
@@ -72,7 +73,13 @@ impl Apps {
 
 fn lookup(app_id: &str) -> Option<AppInfo> {
     let dirs = data_dirs();
-    info_of(&dirs, Entry::read(&find_entry(&dirs, app_id)?)?)
+    let Some(game) = steam::game_id(app_id) else {
+        return info_of(&dirs, Entry::read(&find_entry(&dirs, app_id)?)?);
+    };
+    let entry = steam::launcher(&dirs, game, true)
+        .or_else(|| steam::describe(game))
+        .or_else(|| steam::launcher(&dirs, game, false))?;
+    info_of(&dirs, entry)
 }
 
 fn info_of(dirs: &[PathBuf], entry: Entry) -> Option<AppInfo> {

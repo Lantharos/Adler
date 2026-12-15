@@ -15,7 +15,7 @@ impl Entry {
         Some(Self::parse(&fs::read_to_string(path).ok()?))
     }
 
-    fn parse(text: &str) -> Self {
+    pub(crate) fn parse(text: &str) -> Self {
         let mut entry = Self {
             name: None,
             icon: None,
@@ -51,10 +51,14 @@ impl Entry {
     }
 }
 
-pub(crate) fn data_dirs() -> Vec<PathBuf> {
-    let home = env::var_os("XDG_DATA_HOME")
+pub(crate) fn data_home() -> Option<PathBuf> {
+    env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|home| Path::new(&home).join(".local/share")));
+        .or_else(|| env::var_os("HOME").map(|home| Path::new(&home).join(".local/share")))
+}
+
+pub(crate) fn data_dirs() -> Vec<PathBuf> {
+    let home = data_home();
     let system =
         env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".to_owned());
     home.into_iter()
