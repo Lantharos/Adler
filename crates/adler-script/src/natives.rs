@@ -21,6 +21,8 @@ pub(crate) fn install(scope: &mut v8::PinScope, context: v8::Local<v8::Context>)
         ("launch", v8::Function::new(scope, launch)),
         ("timer", v8::Function::new(scope, timer)),
         ("cancelTimer", v8::Function::new(scope, cancel_timer)),
+        ("shortcut", v8::Function::new(scope, shortcut)),
+        ("unbindShortcut", v8::Function::new(scope, unbind_shortcut)),
     ];
     for (name, function) in natives {
         let name = v8::String::new(scope, name).expect("short");
@@ -64,12 +66,8 @@ fn toplevel(
         return;
     };
     let action = arguments.get(1).to_rust_string_lossy(scope);
-    if let Some(request) = decode_request(&action, id) {
-        scope
-            .get_slot_mut::<Requests>()
-            .expect("set at startup")
-            .0
-            .push(request);
+    if let Some(decoded) = decode_request(&action, id) {
+        request(scope, decoded);
     }
 }
 
@@ -133,11 +131,7 @@ fn spawn(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: 
 fn post(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
     let topic = arguments.get(0).to_rust_string_lossy(scope);
     let json = arguments.get(1).to_rust_string_lossy(scope);
-    scope
-        .get_slot_mut::<Requests>()
-        .expect("set at startup")
-        .0
-        .push(Request::Post(topic, json));
+    request(scope, Request::Post(topic, json));
 }
 
 fn apps<'a>(scope: &'a mut v8::PinScope) -> &'a mut Apps {
@@ -195,4 +189,42 @@ fn cancel_timer(
             .expect("set at startup")
             .cancel(id);
     }
+}
+
+fn shortcut(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    let Some(id) = arguments.get(0).uint32_value(scope) else {
+        return;
+    };
+    let accelerator = arguments.get(1).to_rust_string_lossy(scope);
+    let unmaskable = arguments.get(2).boolean_value(scope);
+    request(
+        scope,
+        Request::BindShortcut {
+            id,
+            accelerator,
+            unmaskable,
+        },
+    );
+}
+
+fn unbind_shortcut(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    if let Some(id) = arguments.get(0).uint32_value(scope) {
+        request(scope, Request::UnbindShortcut(id));
+    }
+}
+
+fn request(scope: &mut v8::PinScope, request: Request) {
+    scope
+        .get_slot_mut::<Requests>()
+        .expect("set at startup")
+        .0
+        .push(request);
 }

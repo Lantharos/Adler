@@ -28,6 +28,7 @@ use kestrel_protocols::decoration::client::kestrel_decoration_v1::KestrelDecorat
 use kestrel_protocols::glass::client::kestrel_glass_manager_v1;
 use kestrel_protocols::toplevel_control::client::kestrel_toplevel_control_manager_v1::KestrelToplevelControlManagerV1;
 
+use crate::shortcuts::{ShortcutPhase, Shortcuts};
 use crate::surface::role::{Role, RoleObjects};
 use crate::toplevels::{Toplevel, Toplevels};
 
@@ -50,6 +51,7 @@ pub struct Changes {
     pub ready: Vec<usize>,
     pub due: bool,
     pub screen: bool,
+    pub shortcuts: Vec<(u32, ShortcutPhase)>,
 }
 
 #[derive(Default)]
@@ -73,6 +75,7 @@ impl Changes {
             && !self.material
             && !self.toplevels
             && self.input.is_empty()
+            && self.shortcuts.is_empty()
     }
 }
 
@@ -150,6 +153,7 @@ impl Window {
                 globals.bind(&qh, 1..=2, ()).ok();
             state.toplevels = Some(Toplevels::new(list, controls, decorations));
         }
+        state.shortcuts = globals.bind(&qh, 1..=1, ()).ok().map(Shortcuts::new);
         while !state.panes[&SurfaceId::MAIN].configured || state.formats.is_none() {
             queue.blocking_dispatch(&mut state)?;
         }
@@ -398,6 +402,19 @@ impl Window {
     pub fn place_toplevel(&self, id: u32, rect: [i32; 4]) {
         if let Some(toplevels) = &self.state.toplevels {
             toplevels.place(id, &self.panes[&SurfaceId::MAIN].surface, rect);
+        }
+    }
+
+    pub fn bind_shortcut(&mut self, id: u32, accelerator: &str, unmaskable: bool) {
+        let qh = self.queue.handle();
+        if let Some(shortcuts) = &mut self.state.shortcuts {
+            shortcuts.bind(id, accelerator, unmaskable, &qh);
+        }
+    }
+
+    pub fn unbind_shortcut(&mut self, id: u32) {
+        if let Some(shortcuts) = &mut self.state.shortcuts {
+            shortcuts.unbind(id);
         }
     }
 

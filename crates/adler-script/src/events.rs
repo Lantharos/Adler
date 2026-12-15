@@ -32,6 +32,15 @@ impl Script {
         })
     }
 
+    pub fn shortcut(&mut self, id: u32, phase: &str) -> Result<(), Error> {
+        self.call("shortcutEvent", |scope| {
+            vec![
+                v8::Integer::new_from_unsigned(scope, id).into(),
+                v8::String::new(scope, phase).expect("short").into(),
+            ]
+        })
+    }
+
     pub fn dispatch(&mut self, node: Node, event: &str, numbers: &[f32]) -> Result<(), Error> {
         let Some(&id) = self.ids.get(&node) else {
             return Ok(());

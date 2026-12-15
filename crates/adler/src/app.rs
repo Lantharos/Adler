@@ -5,7 +5,7 @@ use adler_scene::{Node, PointerEvent, Scene};
 use adler_text::{GlyphAtlas, TextSystem};
 use adler_wayland::{
     Dmabuf, Frame, GlassArea, GlassMaterial, InputEvent, Key, PointerButton, PopupPosition, Role,
-    SurfaceId, Wake, Window, WindowOptions,
+    ShortcutPhase, SurfaceId, Wake, Window, WindowOptions,
 };
 
 use crate::Error;
@@ -23,6 +23,7 @@ pub enum Event {
     Scroll(f32),
     Ready(usize),
     Due,
+    Shortcut(u32, ShortcutPhase),
 }
 
 pub struct AppOptions {
@@ -117,6 +118,10 @@ impl App {
         &self.window
     }
 
+    pub fn window_mut(&mut self) -> &mut Window {
+        &mut self.window
+    }
+
     pub fn scene(&mut self) -> &mut Scene {
         &mut self.scene
     }
@@ -160,6 +165,12 @@ impl App {
         if changes.screen {
             events.push(Event::Screen);
         }
+        events.extend(
+            changes
+                .shortcuts
+                .into_iter()
+                .map(|(id, phase)| Event::Shortcut(id, phase)),
+        );
         events.extend(changes.ready.into_iter().map(Event::Ready));
         if changes.due {
             events.push(Event::Due);

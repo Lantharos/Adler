@@ -19,6 +19,7 @@ use crate::Changes;
 use crate::input::keyboard::Keyboard;
 use crate::input::{CursorShape, InputEvent};
 use crate::output::Output;
+use crate::shortcuts::Shortcuts;
 use crate::surface::dmabuf::{DmabufFormats, FeedbackBuilder};
 use crate::surface::glass::GlassMaterial;
 use crate::surface::pane::SurfaceId;
@@ -68,6 +69,7 @@ pub(crate) struct State {
     pub(crate) formats: Option<DmabufFormats>,
     pub(crate) glass_material: GlassMaterial,
     pub(crate) toplevels: Option<Toplevels>,
+    pub(crate) shortcuts: Option<Shortcuts>,
     pub(crate) output: Output,
 }
 
@@ -91,6 +93,7 @@ impl State {
             formats: None,
             glass_material: GlassMaterial::default(),
             toplevels: None,
+            shortcuts: None,
             output: Output::default(),
         }
     }

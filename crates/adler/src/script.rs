@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use adler_scene::taffy::prelude::*;
 use adler_scene::{Node, Scene, Visual};
 use adler_script::{Request, Script, ScriptKey, Toplevel};
-use adler_wayland::Wake;
+use adler_wayland::{ShortcutPhase, Wake};
 
 use crate::feed::{Feed, Update};
 use crate::{App, AppOptions, Error, Event};
@@ -62,11 +62,18 @@ pub fn run_script(
                 Event::Scroll(delta) => script.scroll(delta)?,
                 Event::Ready(index) => emit(&mut script, feeds[watched[index]].read())?,
                 Event::Due => script.fire_due()?,
+                Event::Shortcut(id, phase) => script.shortcut(id, phase_name(phase))?,
             }
         }
         for request in script.take_requests() {
-            let window = app.window();
+            let window = app.window_mut();
             match request {
+                Request::BindShortcut {
+                    id,
+                    accelerator,
+                    unmaskable,
+                } => window.bind_shortcut(id, &accelerator, unmaskable),
+                Request::UnbindShortcut(id) => window.unbind_shortcut(id),
                 Request::Activate(id) => window.activate_toplevel(id),
                 Request::Minimize(id) => window.minimize_toplevel(id),
                 Request::ToggleMaximized(id) => window.toggle_maximized(id),
@@ -115,6 +122,14 @@ fn script_key(key: &adler_wayland::Key, pressed: bool) -> ScriptKey<'_> {
         alt: key.modifiers.alt,
         logo: key.modifiers.logo,
         pressed,
+    }
+}
+
+fn phase_name(phase: ShortcutPhase) -> &'static str {
+    match phase {
+        ShortcutPhase::Pressed => "pressed",
+        ShortcutPhase::Released => "released",
+        ShortcutPhase::Cancelled => "cancelled",
     }
 }
 

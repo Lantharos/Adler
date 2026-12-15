@@ -27,6 +27,12 @@ pub enum Request {
     SetAlwaysOnTop(u32, bool),
     Close(u32),
     Post(String, String),
+    BindShortcut {
+        id: u32,
+        accelerator: String,
+        unmaskable: bool,
+    },
+    UnbindShortcut(u32),
 }
 
 #[derive(Default)]

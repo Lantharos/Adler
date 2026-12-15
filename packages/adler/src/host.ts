@@ -66,6 +66,8 @@ interface Native {
   launch(appId: string): void;
   timer(milliseconds: number): number;
   cancelTimer(id: number): void;
+  shortcut(id: number, accelerator: string, unmaskable: boolean): void;
+  unbindShortcut(id: number): void;
 }
 
 declare global {
@@ -77,6 +79,7 @@ declare global {
     screen(width: number, height: number): void;
     emit(topic: string, value: unknown): void;
     fire(timers: number[]): void;
+    shortcutEvent(id: number, phase: string): void;
   };
 }
 

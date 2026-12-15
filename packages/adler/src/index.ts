@@ -11,6 +11,7 @@ export type { Style } from "./style.ts";
 export type { AppInfo, Key, Screen, Toplevel, ToplevelAction };
 export { app, apps, controlToplevel, feed, launch, post, quit, screen, spawn, symbol, toplevels } from "./desktop.ts";
 export { after, every } from "./timers.ts";
+export { shortcut, type ShortcutHandlers, type ShortcutOptions } from "./shortcuts.ts";
 export { scheme, setScheme, tone } from "./scheme.ts";
 export type { Color, Scheme, Toned } from "./scheme.ts";
 

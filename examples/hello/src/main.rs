@@ -202,6 +202,7 @@ fn main() -> Result<(), adler::Error> {
         | Event::KeyReleased(_)
         | Event::Scroll(_)
         | Event::Ready(_)
-        | Event::Due => {}
+        | Event::Due
+        | Event::Shortcut(..) => {}
     })
 }
