@@ -74,6 +74,15 @@ export interface DecorationProps {
   children?: Child;
 }
 
+export interface SheetProps {
+  class?: string;
+  classes?: Style;
+  style?: Style | (() => Style);
+  toplevel: number;
+  top?: number;
+  children?: Child;
+}
+
 export interface PreviewProps {
   class?: string;
   classes?: Style;
@@ -109,13 +118,14 @@ export declare namespace JSX {
     cover: CoverProps;
     preview: PreviewProps;
     layer: LayerProps;
+    sheet: SheetProps;
   }
   interface ElementChildrenAttribute {
     children: {};
   }
 }
 
-export function jsx<P>(type: "view" | "image" | "popup" | "decoration" | "cover" | "preview" | "layer" | Component<P>, props: P): Child {
+export function jsx<P>(type: "view" | "image" | "popup" | "decoration" | "cover" | "preview" | "layer" | "sheet" | Component<P>, props: P): Child {
   if (typeof type === "function") return untrack(() => type(props));
   if (type === "image") return image(props as ImageProps);
   if (type === "popup") return popup(props as PopupProps);
@@ -123,6 +133,7 @@ export function jsx<P>(type: "view" | "image" | "popup" | "decoration" | "cover"
   if (type === "cover") return cover(props as CoverProps);
   if (type === "preview") return preview(props as PreviewProps);
   if (type === "layer") return layer(props as LayerProps);
+  if (type === "sheet") return sheet(props as SheetProps);
   return view(props as ViewProps);
 }
 
@@ -185,6 +196,15 @@ function decoration(props: DecorationProps): AdlerNode {
   host.decoration(id, toplevel);
   applyStyle(id, props);
   if (onMenu) host.handle(id, "menu", onMenu);
+  adopt(id, children);
+  return { id };
+}
+
+function sheet(props: SheetProps): AdlerNode {
+  const id = host.create();
+  const { toplevel, top, children } = props;
+  host.sheet(id, toplevel, top ?? 0);
+  applyStyle(id, props);
   adopt(id, children);
   return { id };
 }

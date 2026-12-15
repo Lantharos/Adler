@@ -177,6 +177,8 @@ pub fn run_script(
                 Request::ToggleMaximized(id) => window.toggle_maximized(id),
                 Request::SetAlwaysOnTop(id, on) => window.set_always_on_top(id, on),
                 Request::Close(id) => window.close_toplevel(id),
+                Request::Wait(id) => window.wait_for_toplevel(id),
+                Request::ForceQuit(id) => window.force_quit_toplevel(id),
                 Request::Layer(size) => app.set_layer(size.map(|size| Placement {
                     size: (size.width, size.height),
                     exclusive_zone: size.exclusive_zone,
@@ -267,6 +269,9 @@ fn toplevels(listed: &[adler_wayland::Toplevel]) -> Vec<Toplevel<'_>> {
             x11: toplevel.state.x11,
             enlarged: toplevel.state.enlarged,
             output: toplevel.output,
+            fullscreen: toplevel.state.fullscreen,
+            game: toplevel.state.game,
+            not_responding: toplevel.state.not_responding,
             icon_name: toplevel.icon.name.as_deref(),
             icon_pixels: toplevel
                 .icon

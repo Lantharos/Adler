@@ -52,6 +52,7 @@ pub(crate) enum Kind {
     Decoration,
     Cover,
     Layer,
+    Sheet,
 }
 
 pub(crate) struct Shown {
@@ -79,6 +80,10 @@ impl Shown {
 
     pub(crate) fn decoration(root: Node) -> Self {
         Self::new(root, Kind::Decoration, None)
+    }
+
+    pub(crate) fn sheet(root: Node) -> Self {
+        Self::new(root, Kind::Sheet, None)
     }
 
     pub(crate) fn cover(root: Node) -> Self {
@@ -245,6 +250,7 @@ impl App {
         self.sync_popups()?;
         self.sync_decorations()?;
         self.sync_covers()?;
+        self.sync_sheets()?;
         self.sync_layers()?;
         let ids: Vec<SurfaceId> = self.surfaces.keys().copied().collect();
         for id in ids {

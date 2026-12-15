@@ -20,6 +20,9 @@ pub struct Toplevel<'a> {
     pub x11: bool,
     pub enlarged: bool,
     pub output: Option<u32>,
+    pub fullscreen: bool,
+    pub game: bool,
+    pub not_responding: bool,
     pub icon_name: Option<&'a str>,
     pub icon_pixels: Option<(u32, &'a Arc<[u8]>)>,
 }
@@ -31,6 +34,8 @@ pub enum Request {
     ToggleMaximized(u32),
     SetAlwaysOnTop(u32, bool),
     Close(u32),
+    Wait(u32),
+    ForceQuit(u32),
     Post(String, String),
     BindShortcut {
         id: u32,
@@ -170,6 +175,8 @@ pub(crate) fn decode_request(action: &str, id: u32) -> Option<Request> {
         "alwaysOnTop" => Some(Request::SetAlwaysOnTop(id, true)),
         "notAlwaysOnTop" => Some(Request::SetAlwaysOnTop(id, false)),
         "close" => Some(Request::Close(id)),
+        "wait" => Some(Request::Wait(id)),
+        "forceQuit" => Some(Request::ForceQuit(id)),
         _ => None,
     }
 }

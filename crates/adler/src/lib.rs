@@ -6,6 +6,7 @@ mod layers;
 mod placement;
 mod popups;
 mod script;
+mod sheets;
 
 pub use adler_scene::{
     Align, Border, Color, Element, Fit, Image, Listen, Motion, Node, Picture, PointerEvent,

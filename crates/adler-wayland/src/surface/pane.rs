@@ -1,5 +1,6 @@
 use std::os::fd::OwnedFd;
 
+use kestrel_protocols::alert_shell::client::kestrel_alert_sheet_v1::KestrelAlertSheetV1;
 use kestrel_protocols::decoration::client::kestrel_decoration_v1::KestrelDecorationV1;
 use kestrel_protocols::glass::client::{kestrel_glass_manager_v1, kestrel_glass_v1};
 use kestrel_protocols::window_preview::client::kestrel_window_preview_manager_v1::KestrelWindowPreviewManagerV1;
@@ -57,6 +58,7 @@ pub(crate) struct Pane {
     pub(crate) popup: Option<PopupObjects>,
     pub(crate) decoration: Option<(KestrelDecorationV1, u32)>,
     pub(crate) cover: Option<Cover>,
+    pub(crate) sheet: Option<KestrelAlertSheetV1>,
     pub(crate) layer: Option<OwnLayer>,
     pub(crate) previews: Previews,
 }
@@ -98,6 +100,7 @@ impl Pane {
             popup: None,
             decoration: None,
             cover: None,
+            sheet: None,
             layer: None,
             previews: Previews::default(),
         }
@@ -174,6 +177,9 @@ impl Pane {
         }
         if let Some(cover) = self.cover.take() {
             cover.destroy();
+        }
+        if let Some(sheet) = self.sheet.take() {
+            sheet.destroy();
         }
         if let Some(layer) = self.layer.take() {
             layer.surface.destroy();

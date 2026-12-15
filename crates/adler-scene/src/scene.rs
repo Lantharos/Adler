@@ -37,6 +37,7 @@ pub(crate) struct NodeData {
 pub(crate) struct Root {
     pub(crate) anchored: Option<Anchored>,
     pub(crate) decorates: Option<u32>,
+    pub(crate) sheet: Option<(u32, u32)>,
     pub(crate) covers: Option<u32>,
     pub(crate) layer: Option<crate::LayerPlacement>,
     damage: DamageTracker,

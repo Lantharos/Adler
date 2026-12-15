@@ -65,6 +65,18 @@ impl Scene {
             .filter_map(|(&root, surface)| Some((Node(root), surface.decorates?)))
     }
 
+    pub fn add_sheet(&mut self, node: Node, toplevel: u32, top: u32) {
+        let mut root = Root::new(None);
+        root.sheet = Some((toplevel, top));
+        self.roots.insert(node.0, root);
+    }
+
+    pub fn sheets(&self) -> impl Iterator<Item = (Node, (u32, u32))> + '_ {
+        self.roots
+            .iter()
+            .filter_map(|(&root, surface)| Some((Node(root), surface.sheet?)))
+    }
+
     pub fn add_cover(&mut self, node: Node, output: u32) {
         let mut root = Root::new(None);
         root.covers = Some(output);

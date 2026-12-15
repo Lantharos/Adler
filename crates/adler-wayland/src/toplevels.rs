@@ -9,6 +9,7 @@ use wayland_protocols::ext::foreign_toplevel_list::v1::client::{
     ext_foreign_toplevel_list_v1::{self, ExtForeignToplevelListV1},
 };
 
+use kestrel_protocols::alert_shell::client::kestrel_alert_sheet_manager_v1::KestrelAlertSheetManagerV1;
 use kestrel_protocols::decoration::client::kestrel_decoration_manager_v1::KestrelDecorationManagerV1;
 use kestrel_protocols::toplevel_control::client::{
     kestrel_toplevel_control_manager_v1::KestrelToplevelControlManagerV1,
@@ -66,6 +67,9 @@ pub struct WindowState {
     pub urgent: bool,
     pub x11: bool,
     pub enlarged: bool,
+    pub fullscreen: bool,
+    pub game: bool,
+    pub not_responding: bool,
 }
 
 impl From<kestrel_toplevel_control_v1::State> for WindowState {
@@ -80,6 +84,9 @@ impl From<kestrel_toplevel_control_v1::State> for WindowState {
             urgent: flags.contains(Flag::Urgent),
             x11: flags.contains(Flag::X11),
             enlarged: flags.contains(Flag::Enlarged),
+            fullscreen: flags.contains(Flag::Fullscreen),
+            game: flags.contains(Flag::Game),
+            not_responding: flags.contains(Flag::NotResponding),
         }
     }
 }
@@ -96,6 +103,7 @@ pub(crate) struct Toplevels {
     _list: ExtForeignToplevelListV1,
     controls: Option<KestrelToplevelControlManagerV1>,
     pub(crate) decorations: Option<KestrelDecorationManagerV1>,
+    pub(crate) sheets: Option<KestrelAlertSheetManagerV1>,
     pub(crate) entries: Vec<Entry>,
     next_id: u32,
 }
@@ -105,11 +113,13 @@ impl Toplevels {
         list: ExtForeignToplevelListV1,
         controls: Option<KestrelToplevelControlManagerV1>,
         decorations: Option<KestrelDecorationManagerV1>,
+        sheets: Option<KestrelAlertSheetManagerV1>,
     ) -> Self {
         Self {
             _list: list,
             controls,
             decorations,
+            sheets,
             entries: Vec::new(),
             next_id: 1,
         }
@@ -167,6 +177,18 @@ impl Toplevels {
             .filter(|controls| controls.version() >= 5)
         {
             controls.peek(u32::from(on));
+        }
+    }
+
+    pub(crate) fn wait(&self, id: u32) {
+        if let Some(control) = self.control(id) {
+            control.wait();
+        }
+    }
+
+    pub(crate) fn force_quit(&self, id: u32) {
+        if let Some(control) = self.control(id) {
+            control.force_quit();
         }
     }
 

@@ -18,6 +18,7 @@ pub(crate) enum Op {
     Represent(u32, u32),
     Popup(u32, PopupPlacement),
     Decoration(u32, u32),
+    Sheet(u32, u32, u32),
     Cover(u32, u32),
     Preview(u32, u32),
     Layer(u32, LayerPlacement),
@@ -102,6 +103,7 @@ pub(crate) fn decode<'s>(
             }
             11 => Op::Decoration(first, number(scope, next())),
             12 => Op::Cover(first, number(scope, next())),
+            15 => Op::Sheet(first, number(scope, next()), number(scope, next())),
             13 => Op::Preview(first, number(scope, next())),
             14 => {
                 let output = next().int32_value(scope).unwrap_or(-1);
@@ -147,6 +149,7 @@ fn number(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> u32 {
 #[derive(Clone, Copy)]
 pub(crate) enum Detached {
     Decoration(u32),
+    Sheet(u32, u32),
     Cover(u32),
     Layer(LayerPlacement),
 }
@@ -155,6 +158,7 @@ impl Detached {
     pub(crate) fn attach(self, scene: &mut Scene, node: Node) {
         match self {
             Self::Decoration(toplevel) => scene.add_decoration(node, toplevel),
+            Self::Sheet(toplevel, top) => scene.add_sheet(node, toplevel, top),
             Self::Cover(output) => scene.add_cover(node, output),
             Self::Layer(placement) => scene.place_layer(node, placement),
         }

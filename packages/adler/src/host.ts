@@ -17,6 +17,7 @@ const enum Op {
   Cover = 12,
   Preview = 13,
   Layer = 14,
+  Sheet = 15,
 }
 
 export type Edge = "top" | "right" | "bottom" | "left";
@@ -87,9 +88,12 @@ export interface Toplevel {
   x11: boolean;
   enlarged: boolean;
   output: number;
+  fullscreen: boolean;
+  game: boolean;
+  notResponding: boolean;
 }
 
-export type ToplevelAction = "activate" | "minimize" | "maximize" | "alwaysOnTop" | "notAlwaysOnTop" | "close";
+export type ToplevelAction = "activate" | "minimize" | "maximize" | "alwaysOnTop" | "notAlwaysOnTop" | "close" | "wait" | "forceQuit";
 
 interface Native {
   flush(ops: unknown[]): void;
@@ -243,6 +247,9 @@ export const host = {
   },
   preview(id: number, toplevel: number) {
     push(Op.Preview, id, toplevel);
+  },
+  sheet(id: number, toplevel: number, top: number) {
+    push(Op.Sheet, id, toplevel, top);
   },
   layer(id: number, place: LayerPlace) {
     const [top, right, bottom, left] = place.margin ?? [0, 0, 0, 0];

@@ -49,6 +49,7 @@ mod desktop;
 mod give;
 mod layers;
 mod lock;
+mod sheets;
 
 pub use changes::{Changes, Wake};
 
@@ -149,9 +150,10 @@ impl Window {
         if options.list_toplevels {
             let list: ExtForeignToplevelListV1 = globals.bind(&qh, 1..=1, ())?;
             let decorations = globals.bind(&qh, 1..=2, ()).ok();
+            let sheets = globals.bind(&qh, 1..=1, ()).ok();
             let controls: Option<KestrelToplevelControlManagerV1> =
-                globals.bind(&qh, 1..=5, ()).ok();
-            state.toplevels = Some(Toplevels::new(list, controls, decorations));
+                globals.bind(&qh, 1..=7, ()).ok();
+            state.toplevels = Some(Toplevels::new(list, controls, decorations, sheets));
             let version = if options.reopen_lost { 3 } else { 2 };
             state.launches = globals.bind(&qh, version..=version, ()).ok();
         }
@@ -437,6 +439,18 @@ impl Window {
     pub fn set_always_on_top(&self, id: u32, on: bool) {
         if let Some(toplevels) = &self.state.toplevels {
             toplevels.set_always_on_top(id, on);
+        }
+    }
+
+    pub fn wait_for_toplevel(&self, id: u32) {
+        if let Some(toplevels) = &self.state.toplevels {
+            toplevels.wait(id);
+        }
+    }
+
+    pub fn force_quit_toplevel(&self, id: u32) {
+        if let Some(toplevels) = &self.state.toplevels {
+            toplevels.force_quit(id);
         }
     }
 

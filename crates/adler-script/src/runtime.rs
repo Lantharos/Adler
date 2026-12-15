@@ -155,6 +155,9 @@ impl Script {
                         ("urgent", toplevel.urgent),
                         ("x11", toplevel.x11),
                         ("enlarged", toplevel.enlarged),
+                        ("fullscreen", toplevel.fullscreen),
+                        ("game", toplevel.game),
+                        ("notResponding", toplevel.not_responding),
                     ] {
                         let value = v8::Boolean::new(scope, value).into();
                         set(scope, field, value);
@@ -289,6 +292,9 @@ impl Script {
                 }
                 Op::Decoration(id, toplevel) => {
                     self.detached.insert(id, Detached::Decoration(toplevel));
+                }
+                Op::Sheet(id, toplevel, top) => {
+                    self.detached.insert(id, Detached::Sheet(toplevel, top));
                 }
                 Op::Cover(id, output) => {
                     self.detached.insert(id, Detached::Cover(output));
