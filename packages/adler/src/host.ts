@@ -83,7 +83,7 @@ interface Native {
   launch(appId: string, uris: string[]): void;
   giveFiles(uris: string[], icon?: string): void;
   revealSession(): void;
-  crosshair(shown: boolean): void;
+  cursor(shape: string): void;
   activateInputSource(index: number): void;
   activateInputProperty(key: string, checked: boolean): void;
   timer(milliseconds: number): number;

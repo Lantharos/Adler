@@ -85,4 +85,5 @@ pub enum CursorShape {
     ColumnResize,
     RowResize,
     Crosshair,
+    Hidden,
 }

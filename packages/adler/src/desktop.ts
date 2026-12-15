@@ -71,8 +71,10 @@ export function quit(): void {
   adler.quit();
 }
 
-export function crosshair(shown: boolean): void {
-  adler.crosshair(shown);
+export type Cursor = "default" | "crosshair" | "hidden";
+
+export function cursor(shape: Cursor): void {
+  adler.cursor(shape);
 }
 
 export function revealSession(): void {

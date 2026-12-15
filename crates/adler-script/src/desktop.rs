@@ -50,7 +50,14 @@ pub enum Request {
     ActivateInputProperty(String, bool),
     Layer(Option<LayerSize>),
     GiveFiles(Vec<String>, Option<String>),
-    Crosshair(bool),
+    Cursor(Cursor),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cursor {
+    Default,
+    Crosshair,
+    Hidden,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

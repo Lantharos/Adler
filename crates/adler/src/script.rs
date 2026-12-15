@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use adler_scene::taffy::prelude::*;
 use adler_scene::{Node, Scene, Visual};
 use adler_script::{
-    ListedProperty, ListedSource, Request, ScreenOutput, Script, ScriptKey, Toplevel,
+    Cursor, ListedProperty, ListedSource, Request, ScreenOutput, Script, ScriptKey, Toplevel,
 };
 use adler_wayland::{
     CursorShape, DragIcon, Placement, ShortcutOptions, ShortcutPhase, Wake, Window,
@@ -133,10 +133,10 @@ pub fn run_script(
                 Request::WatchIdle { id, milliseconds } => window.watch_idle(id, milliseconds),
                 Request::UnwatchIdle(id) => window.unwatch_idle(id),
                 Request::RevealSession => window.reveal_session(),
-                Request::Crosshair(shown) => window.set_cursor(if shown {
-                    CursorShape::Crosshair
-                } else {
-                    CursorShape::Default
+                Request::Cursor(cursor) => window.set_cursor(match cursor {
+                    Cursor::Default => CursorShape::Default,
+                    Cursor::Crosshair => CursorShape::Crosshair,
+                    Cursor::Hidden => CursorShape::Hidden,
                 }),
                 Request::ActivateInputSource(index) => window.activate_input_source(index),
                 Request::ActivateInputProperty(key, checked) => {

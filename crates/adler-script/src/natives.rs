@@ -3,7 +3,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 use crate::apps::{AppInfo, Apps};
-use crate::desktop::{LayerSize, Request, Requests, decode_request};
+use crate::desktop::{Cursor, LayerSize, Request, Requests, decode_request};
 use crate::ops::{Pending, decode};
 use crate::timers::Timers;
 
@@ -26,7 +26,7 @@ pub(crate) fn install(scope: &mut v8::PinScope, context: v8::Local<v8::Context>)
         ("launch", v8::Function::new(scope, launch)),
         ("giveFiles", v8::Function::new(scope, give_files)),
         ("revealSession", v8::Function::new(scope, reveal_session)),
-        ("crosshair", v8::Function::new(scope, crosshair)),
+        ("cursor", v8::Function::new(scope, cursor)),
         (
             "activateInputSource",
             v8::Function::new(scope, activate_input_source),
@@ -246,13 +246,13 @@ fn reveal_session(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, _:
     request(scope, Request::RevealSession);
 }
 
-fn crosshair(
-    scope: &mut v8::PinScope,
-    arguments: v8::FunctionCallbackArguments,
-    _: v8::ReturnValue,
-) {
-    let shown = arguments.get(0).boolean_value(scope);
-    request(scope, Request::Crosshair(shown));
+fn cursor(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
+    let cursor = match arguments.get(0).to_rust_string_lossy(scope).as_str() {
+        "crosshair" => Cursor::Crosshair,
+        "hidden" => Cursor::Hidden,
+        _ => Cursor::Default,
+    };
+    request(scope, Request::Cursor(cursor));
 }
 
 fn activate_input_source(

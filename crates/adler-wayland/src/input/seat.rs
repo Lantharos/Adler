@@ -221,13 +221,18 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
 
 impl State {
     pub(crate) fn apply_cursor(&self) {
-        if let (Some(device), Some(serial)) = (&self.cursor_device, self.enter_serial) {
-            device.set_shape(serial, shape(self.cursor));
+        let Some(serial) = self.enter_serial else {
+            return;
+        };
+        match (self.cursor, &self.pointer, &self.cursor_device) {
+            (CursorShape::Hidden, Some(pointer), _) => pointer.set_cursor(serial, None, 0, 0),
+            (shape, _, Some(device)) => device.set_shape(serial, wayland_shape(shape)),
+            _ => {}
         }
     }
 }
 
-fn shape(cursor: CursorShape) -> wp_cursor_shape_device_v1::Shape {
+fn wayland_shape(cursor: CursorShape) -> wp_cursor_shape_device_v1::Shape {
     use wp_cursor_shape_device_v1::Shape;
     match cursor {
         CursorShape::Default => Shape::Default,
@@ -237,6 +242,7 @@ fn shape(cursor: CursorShape) -> wp_cursor_shape_device_v1::Shape {
         CursorShape::ColumnResize => Shape::ColResize,
         CursorShape::RowResize => Shape::RowResize,
         CursorShape::Crosshair => Shape::Crosshair,
+        CursorShape::Hidden => Shape::Default,
     }
 }
 
