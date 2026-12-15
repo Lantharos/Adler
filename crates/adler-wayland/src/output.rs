@@ -6,9 +6,11 @@ use crate::state::State;
 pub const OLDEST_OUTPUT: u32 = 2;
 pub const NEWEST_OUTPUT: u32 = 4;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OutputInfo {
     pub id: u32,
+    pub name: String,
+    pub description: String,
     pub size: (u32, u32),
     pub main: bool,
 }
@@ -16,6 +18,8 @@ pub struct OutputInfo {
 pub(crate) struct Output {
     name: u32,
     pub(crate) object: wl_output::WlOutput,
+    connector: String,
+    description: String,
     mode: (i32, i32),
     scale: i32,
     shown: Option<(u32, u32)>,
@@ -33,6 +37,8 @@ impl Outputs {
         self.list.push(Output {
             name,
             object,
+            connector: String::new(),
+            description: String::new(),
             mode: (0, 0),
             scale: 1,
             shown: None,
@@ -68,6 +74,8 @@ impl Outputs {
             .filter_map(|output| {
                 Some(OutputInfo {
                     id: output.name,
+                    name: output.connector.clone(),
+                    description: output.description.clone(),
                     size: output.shown?,
                     main: Some(output.name) == self.main,
                 })
@@ -102,6 +110,8 @@ impl Dispatch<wl_output::WlOutput, u32> for State {
                 ..
             } if flags.contains(wl_output::Mode::Current) => output.mode = (width, height),
             wl_output::Event::Scale { factor } => output.scale = factor,
+            wl_output::Event::Name { name } => output.connector = name,
+            wl_output::Event::Description { description } => output.description = description,
             wl_output::Event::Done => {
                 let scale = output.scale.max(1);
                 let size = Some((

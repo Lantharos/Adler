@@ -127,6 +127,7 @@ impl Script {
                     set(scope, "id", id);
                     let icon = info.icon.as_deref().and_then(|icon| icon.to_str());
                     for (field, value) in [
+                        ("identifier", toplevel.identifier),
                         ("title", toplevel.title),
                         ("appId", toplevel.app_id),
                         ("name", info.name.as_str()),

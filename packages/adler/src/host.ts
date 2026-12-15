@@ -34,6 +34,8 @@ export interface Screen {
 export interface Output extends Screen {
   id: number;
   main: boolean;
+  name: string;
+  description: string;
 }
 
 export interface AppInfo {
@@ -46,6 +48,7 @@ export interface AppInfo {
 
 export interface Toplevel {
   id: number;
+  identifier: string;
   title: string;
   appId: string;
   name: string;

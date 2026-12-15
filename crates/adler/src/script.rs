@@ -163,6 +163,7 @@ fn toplevels(listed: &[adler_wayland::Toplevel]) -> Vec<Toplevel<'_>> {
         .iter()
         .map(|toplevel| Toplevel {
             id: toplevel.id,
+            identifier: &toplevel.identifier,
             title: &toplevel.title,
             app_id: &toplevel.app_id,
             activated: toplevel.state.activated,
@@ -211,6 +212,8 @@ fn outputs(window: &Window) -> Vec<ScreenOutput> {
         .into_iter()
         .map(|output| ScreenOutput {
             id: output.id,
+            name: output.name,
+            description: output.description,
             size: output.size,
             main: output.main,
         })

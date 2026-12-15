@@ -20,6 +20,7 @@ use crate::state::State;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Toplevel {
     pub id: u32,
+    pub identifier: String,
     pub title: String,
     pub app_id: String,
     pub state: WindowState,
@@ -221,6 +222,11 @@ impl Dispatch<ExtForeignToplevelHandleV1, ()> for State {
             ext_foreign_toplevel_handle_v1::Event::Title { title } => {
                 if let Some(entry) = toplevels.entry(handle) {
                     entry.pending.title = title;
+                }
+            }
+            ext_foreign_toplevel_handle_v1::Event::Identifier { identifier } => {
+                if let Some(entry) = toplevels.entry(handle) {
+                    entry.pending.identifier = identifier;
                 }
             }
             ext_foreign_toplevel_handle_v1::Event::AppId { app_id } => {

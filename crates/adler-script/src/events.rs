@@ -4,6 +4,8 @@ use crate::{Error, Script};
 
 pub struct ScreenOutput {
     pub id: u32,
+    pub name: String,
+    pub description: String,
     pub size: (u32, u32),
     pub main: bool,
 }
@@ -61,6 +63,16 @@ impl Script {
                             v8::Integer::new_from_unsigned(scope, output.size.1).into(),
                         ),
                         ("main", v8::Boolean::new(scope, output.main).into()),
+                        (
+                            "name",
+                            v8::String::new(scope, &output.name).expect("short").into(),
+                        ),
+                        (
+                            "description",
+                            v8::String::new(scope, &output.description)
+                                .expect("short")
+                                .into(),
+                        ),
                     ];
                     for (name, value) in fields {
                         let name = v8::String::new(scope, name).expect("short");

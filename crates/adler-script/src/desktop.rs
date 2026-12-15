@@ -8,6 +8,7 @@ const SVG_SIZE: u32 = 256;
 
 pub struct Toplevel<'a> {
     pub id: u32,
+    pub identifier: &'a str,
     pub title: &'a str,
     pub app_id: &'a str,
     pub activated: bool,
