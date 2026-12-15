@@ -13,7 +13,7 @@ mod scene;
 mod structure;
 mod typography;
 
-pub use adler_text::TextAlign;
+pub use adler_text::{Ink, TextAlign, TextSystem, family};
 pub use color::Color;
 pub use display::{
     Batch, BatchKind, DisplayList, GlassArea, GlyphQuad, ImageQuad, PreviewArea, Quad, Rounding,

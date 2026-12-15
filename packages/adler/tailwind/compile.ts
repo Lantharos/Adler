@@ -7,7 +7,17 @@ export interface Theme {
 
 const radii: Record<string, number> = { none: 0, sm: 2, "": 4, md: 6, lg: 8, xl: 12, "2xl": 16, "3xl": 24, full: 9999 };
 const fontSizes: Record<string, number> = { xs: 12, sm: 14, base: 16, lg: 18, xl: 20, "2xl": 24, "3xl": 30, "4xl": 36 };
-const fontWeights: Record<string, number> = { thin: 100, light: 300, normal: 400, medium: 500, semibold: 600, bold: 700 };
+const fontWeights: Record<string, number> = {
+  thin: 100,
+  extralight: 200,
+  light: 300,
+  normal: 400,
+  medium: 500,
+  semibold: 600,
+  bold: 700,
+  extrabold: 800,
+  black: 900,
+};
 const aligns: Record<string, Align> = {
   start: "start",
   center: "center",
@@ -156,7 +166,8 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
       style.tint = color(value, theme, name);
       return;
     case "font":
-      style.fontWeight = lookup(fontWeights, value, name);
+      if (value.startsWith("[")) style.fontFamily = value.slice(1, -1).replaceAll("_", " ");
+      else style.fontWeight = lookup(fontWeights, value, name);
       return;
     case "text":
       if (value in textAligns) style.textAlign = textAligns[value];
@@ -166,6 +177,9 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
       return;
     case "tracking":
       style.tracking = ems(value, name);
+      return;
+    case "leading":
+      style.lineHeight = value === "none" ? 1 : arbitrary(value, name);
       return;
     case "border":
       if (/^\d+$/.test(value) || value.startsWith("[") && value.endsWith("px]")) style.borderWidth = length(value, name) as number;

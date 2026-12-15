@@ -13,11 +13,13 @@ impl Scene {
                 color,
             }) => (
                 Typography {
+                    family: style.family,
                     size: Some(style.size),
                     weight: Some(style.weight),
                     align: Some(style.align),
                     truncate: Some(style.truncate),
                     tracking: Some(style.tracking),
+                    line_height: style.line_height,
                     tabular: Some(style.tabular),
                     emoji: Some(style.emoji),
                     color: Some(color),

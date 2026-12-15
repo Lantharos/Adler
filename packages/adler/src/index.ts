@@ -11,6 +11,7 @@ export type { AdlerNode, Child, CoverProps, DecorationProps, Drag, Files, GivenF
 export type { Style } from "./style.ts";
 export type { AppInfo, Key, Output, Screen, Toplevel, ToplevelAction };
 export { app, apps, controlToplevel, crosshair, feed, hideLayer, launch, launching, outputs, post, quit, revealSession, screen, showLayer, spawn, symbol, toplevels, type Margin } from "./desktop.ts";
+export { measureText, type Measured } from "./text.ts";
 export { after, every } from "./timers.ts";
 export { idle, type IdleHandlers } from "./idle.ts";
 export {

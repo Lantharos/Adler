@@ -40,11 +40,13 @@ export interface Style extends Surface {
   radius?: number;
   glass?: boolean;
   color?: Color;
+  fontFamily?: string;
   fontSize?: number;
   fontWeight?: number;
   textAlign?: "start" | "center" | "end";
   truncate?: boolean;
   tracking?: number;
+  lineHeight?: number;
   tabular?: boolean;
   emoji?: boolean;
   clip?: boolean;

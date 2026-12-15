@@ -1,9 +1,13 @@
+use std::borrow::Cow;
+use std::sync::Mutex;
+
 use parley::{
     Alignment, AlignmentOptions, FontContext, FontFamily, FontFamilyName, FontWeight,
-    GenericFamily, Layout, LayoutContext, PositionedLayoutItem, StyleProperty,
+    GenericFamily, Layout, LayoutContext, LineHeight, PositionedLayoutItem, StyleProperty,
 };
 
 use crate::atlas::GlyphAtlas;
+use crate::ink::{Ink, ink_of};
 
 const ELLIPSIS: &str = "…";
 
@@ -19,23 +23,41 @@ const TABULAR: &str = "\"tnum\" on";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextStyle {
+    pub family: Option<&'static str>,
     pub size: f32,
     pub weight: f32,
     pub align: TextAlign,
     pub truncate: bool,
     pub tracking: f32,
+    pub line_height: Option<f32>,
     pub tabular: bool,
     pub emoji: bool,
+}
+
+/// The one copy of a font family name kept for the life of the process, so styles naming it stay `Copy`.
+pub fn family(name: &str) -> &'static str {
+    static NAMES: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+    let mut names = NAMES
+        .lock()
+        .expect("no thread panics while naming a family");
+    if let Some(known) = names.iter().find(|known| **known == name) {
+        return known;
+    }
+    let kept: &'static str = Box::leak(name.into());
+    names.push(kept);
+    kept
 }
 
 impl Default for TextStyle {
     fn default() -> Self {
         Self {
+            family: None,
             size: 14.0,
             weight: 400.0,
             align: TextAlign::Start,
             truncate: false,
             tracking: 0.0,
+            line_height: None,
             tabular: false,
             emoji: false,
         }
@@ -69,17 +91,23 @@ impl TextSystem {
         let mut builder = self
             .layouts
             .ranged_builder(&mut self.fonts, text, 1.0, true);
-        let family = if style.emoji {
+        let generic = FontFamilyName::Generic(if style.emoji {
             GenericFamily::Emoji
         } else {
             GenericFamily::SansSerif
-        };
-        builder.push_default(StyleProperty::FontFamily(FontFamily::Single(
-            FontFamilyName::Generic(family),
-        )));
+        });
+        builder.push_default(StyleProperty::FontFamily(match style.family {
+            Some(name) => FontFamily::List(Cow::Owned(vec![FontFamilyName::named(name), generic])),
+            None => FontFamily::Single(generic),
+        }));
         builder.push_default(StyleProperty::FontSize(style.size));
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight)));
         builder.push_default(StyleProperty::LetterSpacing(style.tracking * style.size));
+        if let Some(height) = style.line_height {
+            builder.push_default(StyleProperty::LineHeight(LineHeight::MetricsRelative(
+                height,
+            )));
+        }
         if style.tabular {
             builder.push_default(StyleProperty::FontFeatures(TABULAR.into()));
         }
@@ -123,6 +151,11 @@ impl TextLayout {
 
     pub fn height(&self) -> f32 {
         self.layout.height()
+    }
+
+    /// The box the glyphs' outlines cover, from the layout's top left corner.
+    pub fn ink(&self) -> Ink {
+        ink_of(&self.layout)
     }
 
     pub fn fit(&mut self, max_width: Option<f32>) {

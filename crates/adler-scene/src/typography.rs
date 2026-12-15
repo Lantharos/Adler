@@ -5,12 +5,14 @@ use crate::{Color, Node, Scene};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Typography {
+    pub family: Option<&'static str>,
     pub size: Option<f32>,
     pub weight: Option<f32>,
     pub align: Option<TextAlign>,
     pub color: Option<Color>,
     pub truncate: Option<bool>,
     pub tracking: Option<f32>,
+    pub line_height: Option<f32>,
     pub tabular: Option<bool>,
     pub emoji: Option<bool>,
 }
@@ -34,16 +36,24 @@ impl ResolvedTypography {
     pub(crate) fn inherit(self, own: Typography) -> Self {
         Self {
             style: TextStyle {
+                family: own.family.or(self.style.family),
                 size: own.size.unwrap_or(self.style.size),
                 weight: own.weight.unwrap_or(self.style.weight),
                 align: own.align.unwrap_or(self.style.align),
                 truncate: own.truncate.unwrap_or(self.style.truncate),
                 tracking: own.tracking.unwrap_or(self.style.tracking),
+                line_height: own.line_height.or(self.style.line_height),
                 tabular: own.tabular.unwrap_or(self.style.tabular),
                 emoji: own.emoji.unwrap_or(self.style.emoji),
             },
             color: own.color.unwrap_or(self.color),
         }
+    }
+}
+
+impl Typography {
+    pub fn style(self) -> TextStyle {
+        ResolvedTypography::default().inherit(self).style
     }
 }
 
@@ -53,11 +63,13 @@ impl Scene {
         if data.typography == typography {
             return;
         }
-        let shaping_changed = data.typography.size != typography.size
+        let shaping_changed = data.typography.family != typography.family
+            || data.typography.size != typography.size
             || data.typography.weight != typography.weight
             || data.typography.align != typography.align
             || data.typography.truncate != typography.truncate
             || data.typography.tracking != typography.tracking
+            || data.typography.line_height != typography.line_height
             || data.typography.tabular != typography.tabular
             || data.typography.emoji != typography.emoji;
         data.typography = typography;

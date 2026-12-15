@@ -1,8 +1,10 @@
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Once;
 
 use adler_scene::taffy::Style;
-use adler_scene::{Element, Image, Node, PopupPlacement, Scene};
+use adler_scene::{Element, Image, Node, PopupPlacement, Scene, TextSystem};
 
 use std::time::Instant;
 
@@ -48,6 +50,7 @@ impl Script {
         isolate.set_slot(Apps::default());
         isolate.set_slot(Timers::default());
         isolate.set_slot(natives::Quit::default());
+        isolate.set_slot(natives::Fonts::default());
         let context = {
             v8::scope!(let scope, &mut isolate);
             let context = v8::Context::new(scope, Default::default());
@@ -197,6 +200,14 @@ impl Script {
                 .collect();
             vec![v8::Array::new_with_elements(scope, &ids).into()]
         })
+    }
+
+    pub fn fonts(&self) -> Rc<RefCell<TextSystem>> {
+        self.isolate
+            .get_slot::<natives::Fonts>()
+            .expect("set at startup")
+            .0
+            .clone()
     }
 
     pub fn quitting(&self) -> bool {
