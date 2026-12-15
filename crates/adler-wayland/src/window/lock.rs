@@ -1,6 +1,6 @@
 use crate::Error;
 use crate::output::OutputInfo;
-use crate::sources::{InputSource, InputSources};
+use crate::sources::{InputSources, ListedSources};
 use crate::state::{PaneState, SessionLock};
 use crate::surface::pane::{Pane, SurfaceId};
 
@@ -28,13 +28,19 @@ impl Window {
         Some(id)
     }
 
-    pub fn input_sources(&self) -> Option<(&[InputSource], usize)> {
+    pub fn input_sources(&self) -> Option<ListedSources<'_>> {
         self.state.input_sources.as_ref().map(InputSources::listed)
     }
 
     pub fn activate_input_source(&self, index: usize) {
         if let Some(sources) = &self.state.input_sources {
             sources.activate(index);
+        }
+    }
+
+    pub fn activate_input_property(&self, key: &str, checked: bool) {
+        if let Some(sources) = &self.state.input_sources {
+            sources.activate_property(key, checked);
         }
     }
 

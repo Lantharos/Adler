@@ -8,9 +8,22 @@ export interface InputSource {
   language?: string;
 }
 
+export interface InputProperty {
+  kind: "normal" | "toggle" | "radio" | "menu" | "separator";
+  key: string;
+  label: string;
+  symbol: string;
+  checked: boolean;
+  sensitive: boolean;
+  children: InputProperty[];
+}
+
+export type ListedProperty = Omit<InputProperty, "children"> & { depth: number };
+
 export interface InputSources {
   sources: InputSource[];
   current: number;
+  properties: InputProperty[];
 }
 
 export interface Modifiers {
@@ -23,7 +36,8 @@ export interface Modifiers {
 const [sources, setSources] = createSignal<InputSources | null>(null);
 const modifierListeners = new Set<(modifiers: Modifiers) => void>();
 
-adler.inputSourcesEvent = (sources, current) => setSources({ sources, current });
+adler.inputSourcesEvent = (sources, current, listed) =>
+  setSources({ sources, current, properties: nested(listed) });
 adler.modifiersEvent = (shift, ctrl, alt, logo) =>
   modifierListeners.forEach((listener) => listener({ shift, ctrl, alt, logo }));
 
@@ -31,6 +45,21 @@ export const inputSources = sources;
 
 export function activateInputSource(index: number): void {
   adler.activateInputSource(index);
+}
+
+export function activateInputProperty(key: string, checked: boolean): void {
+  adler.activateInputProperty(key, checked);
+}
+
+function nested(listed: ListedProperty[]): InputProperty[] {
+  const roots: InputProperty[] = [];
+  const parents: InputProperty[][] = [roots];
+  for (const { depth, ...item } of listed) {
+    const property: InputProperty = { ...item, children: [] };
+    parents[depth]!.push(property);
+    parents[depth + 1] = property.children;
+  }
+  return roots;
 }
 
 export function listenModifiers(listener: (modifiers: Modifiers) => void): () => void {

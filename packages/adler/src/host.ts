@@ -1,5 +1,5 @@
 import type { Style } from "./style.ts";
-import type { InputSource } from "./inputs.ts";
+import type { InputSource, ListedProperty } from "./inputs.ts";
 
 const enum Op {
   Create = 0,
@@ -85,6 +85,7 @@ interface Native {
   revealSession(): void;
   crosshair(shown: boolean): void;
   activateInputSource(index: number): void;
+  activateInputProperty(key: string, checked: boolean): void;
   timer(milliseconds: number): number;
   cancelTimer(id: number): void;
   shortcut(id: number, accelerator: string, unmaskable: boolean, lockScreen: boolean, repeats: boolean): void;
@@ -108,7 +109,7 @@ declare global {
     shortcutEvent(id: number, phase: string, output?: string): void;
     lockKeys(capsLock: boolean, numLock: boolean): void;
     idleEvent(id: number, idled: boolean): void;
-    inputSourcesEvent(sources: InputSource[], current: number): void;
+    inputSourcesEvent(sources: InputSource[], current: number, properties: ListedProperty[]): void;
     modifiersEvent(shift: boolean, ctrl: boolean, alt: boolean, logo: boolean): void;
   };
 }

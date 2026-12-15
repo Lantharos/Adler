@@ -31,6 +31,10 @@ pub(crate) fn install(scope: &mut v8::PinScope, context: v8::Local<v8::Context>)
             "activateInputSource",
             v8::Function::new(scope, activate_input_source),
         ),
+        (
+            "activateInputProperty",
+            v8::Function::new(scope, activate_input_property),
+        ),
         ("timer", v8::Function::new(scope, timer)),
         ("cancelTimer", v8::Function::new(scope, cancel_timer)),
         ("shortcut", v8::Function::new(scope, shortcut)),
@@ -259,6 +263,16 @@ fn activate_input_source(
     if let Some(index) = arguments.get(0).uint32_value(scope) {
         request(scope, Request::ActivateInputSource(index as usize));
     }
+}
+
+fn activate_input_property(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    let key = arguments.get(0).to_rust_string_lossy(scope);
+    let checked = arguments.get(1).boolean_value(scope);
+    request(scope, Request::ActivateInputProperty(key, checked));
 }
 
 fn timer(

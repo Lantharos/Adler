@@ -2,7 +2,9 @@ use std::collections::HashMap;
 
 use adler_scene::taffy::prelude::*;
 use adler_scene::{Node, Scene, Visual};
-use adler_script::{ListedSource, Request, ScreenOutput, Script, ScriptKey, Toplevel};
+use adler_script::{
+    ListedProperty, ListedSource, Request, ScreenOutput, Script, ScriptKey, Toplevel,
+};
 use adler_wayland::{
     CursorShape, DragIcon, Placement, ShortcutOptions, ShortcutPhase, Wake, Window,
 };
@@ -73,8 +75,9 @@ pub fn run_script(
                 Event::LockKeys(locks) => script.lock_keys(locks.caps_lock, locks.num_lock)?,
                 Event::Idle(id, idled) => script.idle(id, idled)?,
                 Event::InputSources => {
-                    if let Some((sources, current)) = app.window().input_sources() {
-                        let listed: Vec<ListedSource> = sources
+                    if let Some(listed) = app.window().input_sources() {
+                        let sources: Vec<ListedSource> = listed
+                            .sources
                             .iter()
                             .map(|source| ListedSource {
                                 kind: &source.kind,
@@ -84,7 +87,20 @@ pub fn run_script(
                                 }),
                             })
                             .collect();
-                        script.input_sources(&listed, current)?;
+                        let properties: Vec<ListedProperty> = listed
+                            .properties
+                            .iter()
+                            .map(|property| ListedProperty {
+                                depth: property.depth,
+                                kind: property.kind.name(),
+                                key: &property.key,
+                                label: &property.label,
+                                symbol: &property.symbol,
+                                checked: property.checked,
+                                sensitive: property.sensitive,
+                            })
+                            .collect();
+                        script.input_sources(&sources, listed.current, &properties)?;
                     }
                 }
                 Event::Modifiers(modifiers) => script.modifiers([
@@ -123,6 +139,9 @@ pub fn run_script(
                     CursorShape::Default
                 }),
                 Request::ActivateInputSource(index) => window.activate_input_source(index),
+                Request::ActivateInputProperty(key, checked) => {
+                    window.activate_input_property(&key, checked)
+                }
                 Request::Launch(app_id, uris) => {
                     let token = window.activation_token(Some(&app_id));
                     script.launch(&app_id, &uris, token.as_deref());

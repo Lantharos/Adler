@@ -13,7 +13,15 @@ export type { AppInfo, Key, Output, Screen, Toplevel, ToplevelAction };
 export { app, apps, controlToplevel, crosshair, feed, hideLayer, launch, launching, outputs, post, quit, revealSession, screen, showLayer, spawn, symbol, toplevels, type Margin } from "./desktop.ts";
 export { after, every } from "./timers.ts";
 export { idle, type IdleHandlers } from "./idle.ts";
-export { activateInputSource, inputSources, type InputSource, type InputSources, type Modifiers } from "./inputs.ts";
+export {
+  activateInputProperty,
+  activateInputSource,
+  inputSources,
+  type InputProperty,
+  type InputSource,
+  type InputSources,
+  type Modifiers,
+} from "./inputs.ts";
 export { lockKeys, shortcut, type LockKeys, type ShortcutHandlers, type ShortcutOptions } from "./shortcuts.ts";
 export { scheme, setScheme, tone } from "./scheme.ts";
 export type { Color, Scheme, Toned } from "./scheme.ts";

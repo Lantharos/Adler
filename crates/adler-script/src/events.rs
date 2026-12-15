@@ -8,6 +8,16 @@ pub struct ListedSource<'a> {
     pub engine: Option<[&'a str; 3]>,
 }
 
+pub struct ListedProperty<'a> {
+    pub depth: u32,
+    pub kind: &'static str,
+    pub key: &'a str,
+    pub label: &'a str,
+    pub symbol: &'a str,
+    pub checked: bool,
+    pub sensitive: bool,
+}
+
 pub struct ScreenOutput {
     pub id: u32,
     pub name: String,
@@ -125,7 +135,12 @@ impl Script {
         })
     }
 
-    pub fn input_sources(&mut self, sources: &[ListedSource], current: usize) -> Result<(), Error> {
+    pub fn input_sources(
+        &mut self,
+        sources: &[ListedSource],
+        current: usize,
+        properties: &[ListedProperty],
+    ) -> Result<(), Error> {
         self.call("inputSourcesEvent", |scope| {
             let sources: Vec<v8::Local<v8::Value>> = sources
                 .iter()
@@ -143,9 +158,40 @@ impl Script {
                     object.into()
                 })
                 .collect();
+            let properties: Vec<v8::Local<v8::Value>> = properties
+                .iter()
+                .map(|property| {
+                    let object = v8::Object::new(scope);
+                    let texts = [
+                        ("kind", property.kind),
+                        ("key", property.key),
+                        ("label", property.label),
+                        ("symbol", property.symbol),
+                    ];
+                    for (name, value) in texts {
+                        let name = v8::String::new(scope, name).expect("short");
+                        let value = v8::String::new(scope, value).expect("short");
+                        object.set(scope, name.into(), value.into());
+                    }
+                    let flags = [
+                        ("checked", property.checked),
+                        ("sensitive", property.sensitive),
+                    ];
+                    for (name, value) in flags {
+                        let name = v8::String::new(scope, name).expect("short");
+                        let value = v8::Boolean::new(scope, value);
+                        object.set(scope, name.into(), value.into());
+                    }
+                    let name = v8::String::new(scope, "depth").expect("short");
+                    let depth = v8::Integer::new_from_unsigned(scope, property.depth);
+                    object.set(scope, name.into(), depth.into());
+                    object.into()
+                })
+                .collect();
             vec![
                 v8::Array::new_with_elements(scope, &sources).into(),
                 v8::Integer::new_from_unsigned(scope, current as u32).into(),
+                v8::Array::new_with_elements(scope, &properties).into(),
             ]
         })
     }

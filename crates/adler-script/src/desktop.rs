@@ -47,6 +47,7 @@ pub enum Request {
     Launch(String, Vec<String>),
     RevealSession,
     ActivateInputSource(usize),
+    ActivateInputProperty(String, bool),
     Layer(Option<LayerSize>),
     GiveFiles(Vec<String>, Option<String>),
     Crosshair(bool),
