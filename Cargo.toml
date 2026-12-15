@@ -23,6 +23,8 @@ bytemuck = { version = "1.25", features = ["derive"] }
 naga = { version = "31", features = ["wgsl-in", "spv-out"] }
 parley = { version = "0.14", features = ["bytemuck"] }
 swash = "0.2"
+skrifa = "0.44"
+tiny-skia = "0.12"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 resvg = { version = "0.51", default-features = false }
 v8 = "158.1"

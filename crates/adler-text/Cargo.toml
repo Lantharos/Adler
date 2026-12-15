@@ -10,7 +10,9 @@ repository.workspace = true
 [dependencies]
 bytemuck.workspace = true
 parley.workspace = true
+skrifa.workspace = true
 swash.workspace = true
+tiny-skia.workspace = true
 
 [lints]
 workspace = true

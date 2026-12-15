@@ -25,6 +25,7 @@ pub struct TextStyle {
     pub truncate: bool,
     pub tracking: f32,
     pub tabular: bool,
+    pub emoji: bool,
 }
 
 impl Default for TextStyle {
@@ -36,6 +37,7 @@ impl Default for TextStyle {
             truncate: false,
             tracking: 0.0,
             tabular: false,
+            emoji: false,
         }
     }
 }
@@ -67,8 +69,13 @@ impl TextSystem {
         let mut builder = self
             .layouts
             .ranged_builder(&mut self.fonts, text, 1.0, true);
+        let family = if style.emoji {
+            GenericFamily::Emoji
+        } else {
+            GenericFamily::SansSerif
+        };
         builder.push_default(StyleProperty::FontFamily(FontFamily::Single(
-            FontFamilyName::Generic(GenericFamily::SansSerif),
+            FontFamilyName::Generic(family),
         )));
         builder.push_default(StyleProperty::FontSize(style.size));
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight)));
@@ -91,7 +98,7 @@ impl TextSystem {
 pub struct PlacedGlyph {
     pub x: f32,
     pub y: f32,
-    pub glyph: crate::AtlasGlyph,
+    pub glyph: crate::Rasterized,
 }
 
 pub struct TextLayout {
@@ -185,9 +192,10 @@ fn place_glyphs(
                 let Some(rasterized) = atlas.glyph(font, coords, glyph.id, size, x - column) else {
                     continue;
                 };
+                let [left, top] = rasterized.offset();
                 place(PlacedGlyph {
-                    x: column + rasterized.left as f32,
-                    y: y - rasterized.top as f32,
+                    x: column + left,
+                    y: y - top,
                     glyph: rasterized,
                 });
             }

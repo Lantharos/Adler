@@ -46,6 +46,7 @@ export interface Style extends Surface {
   truncate?: boolean;
   tracking?: number;
   tabular?: boolean;
+  emoji?: boolean;
   clip?: boolean;
   origin?: [number, number];
   delay?: number;

@@ -164,6 +164,7 @@ impl Props {
             truncate: read.boolean("truncate").then_some(true),
             tracking: read.number("tracking"),
             tabular: read.boolean("tabular").then_some(true),
+            emoji: read.boolean("emoji").then_some(true),
         };
         Self {
             layout,

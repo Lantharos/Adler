@@ -98,6 +98,7 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
     "ease-smooth": { settle: "smooth" },
     truncate: { truncate: true },
     "tabular-nums": { tabular: true },
+    "font-emoji": { emoji: true },
     "overflow-hidden": { clip: true },
   };
   if (utility in fixed) {

@@ -1,4 +1,4 @@
-use adler_text::GlyphAtlas;
+use adler_text::{GlyphAtlas, Rasterized};
 use taffy::NodeId;
 
 use crate::damage::DamageTracker;
@@ -6,7 +6,8 @@ use crate::interaction::{Group, Pointer};
 use crate::motion::{Affine, Motions, Pose, Tint, bounds};
 use crate::typography::ResolvedTypography;
 use crate::{
-    Color, DisplayList, Fit, GlassArea, GlyphQuad, ImageQuad, Picture, Quad, Region, Scene, Visual,
+    Color, DisplayList, Fit, GlassArea, GlyphQuad, Image, ImageQuad, Picture, Quad, Region, Scene,
+    Visual,
 };
 
 const DEEPEST_PRESS: f32 = 0.96;
@@ -237,20 +238,37 @@ impl Painter<'_> {
             );
             let color = drawn.fade(typography.color);
             let list = &mut self.list;
-            text_layout.glyphs(content, scale, self.atlas, |placed| {
-                let size = [placed.glyph.width as f32, placed.glyph.height as f32];
-                let (rect, [cos, sin]) = drawn.affine.fold([placed.x, placed.y, size[0], size[1]]);
-                list.push_glyph(GlyphQuad {
-                    rect,
-                    uv: [
-                        placed.glyph.u as f32,
-                        placed.glyph.v as f32,
-                        size[0],
-                        size[1],
-                    ],
-                    color,
-                    turn: [cos, sin, 0.0, 0.0],
-                });
+            text_layout.glyphs(content, scale, self.atlas, |placed| match placed.glyph {
+                Rasterized::Mask(glyph) => {
+                    let size = [glyph.width as f32, glyph.height as f32];
+                    let (rect, [cos, sin]) =
+                        drawn.affine.fold([placed.x, placed.y, size[0], size[1]]);
+                    list.push_glyph(GlyphQuad {
+                        rect,
+                        uv: [glyph.u as f32, glyph.v as f32, size[0], size[1]],
+                        color,
+                        turn: [cos, sin, 0.0, 0.0],
+                    });
+                }
+                Rasterized::Color(glyph) => {
+                    let [width, height] = glyph.size;
+                    let (rect, [cos, sin]) = drawn.affine.fold([placed.x, placed.y, width, height]);
+                    let image = Image {
+                        id: glyph.id,
+                        width: glyph.width,
+                        height: glyph.height,
+                        pixels: glyph.pixels,
+                    };
+                    list.push_image(
+                        &image,
+                        ImageQuad {
+                            rect,
+                            uv: [0.0, 0.0, 1.0, 1.0],
+                            shape: [0.0, drawn.opacity, cos, sin],
+                            tint: UNTINTED,
+                        },
+                    );
+                }
             });
         }
         self.damage.record(id, mark, &mut self.list);
