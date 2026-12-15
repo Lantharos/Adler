@@ -5,7 +5,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_l
 
 use crate::state::State;
 use crate::surface::pane::SurfaceId;
-use crate::surface::role::{Edges, KeyboardMode, Layer, LayerOptions};
+use crate::surface::role::{Edges, KeyboardMode, Layer, LayerOptions, Placement};
 
 pub(crate) enum Cover {
     Lock(ExtSessionLockSurfaceV1),
@@ -26,7 +26,7 @@ pub(crate) fn layer_surface(
     surface: &wl_surface::WlSurface,
     output: Option<&wl_output::WlOutput>,
     options: &LayerOptions,
-    size: (u32, u32),
+    placement: Placement,
     id: SurfaceId,
     qh: &QueueHandle<State>,
 ) -> zwlr_layer_surface_v1::ZwlrLayerSurfaceV1 {
@@ -44,7 +44,7 @@ pub(crate) fn layer_surface(
     anchor.set(zwlr_layer_surface_v1::Anchor::Left, options.anchor.left);
     anchor.set(zwlr_layer_surface_v1::Anchor::Right, options.anchor.right);
     layer_surface.set_anchor(anchor);
-    place_layer(&layer_surface, options.anchor, size, options.exclusive_zone);
+    place_layer(&layer_surface, options.anchor, placement);
     layer_surface.set_keyboard_interactivity(match options.keyboard {
         KeyboardMode::None => zwlr_layer_surface_v1::KeyboardInteractivity::None,
         KeyboardMode::OnDemand => zwlr_layer_surface_v1::KeyboardInteractivity::OnDemand,
@@ -56,15 +56,16 @@ pub(crate) fn layer_surface(
 pub(crate) fn place_layer(
     surface: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
     anchor: Edges,
-    size: (u32, u32),
-    exclusive_zone: i32,
+    placement: Placement,
 ) {
     let stretch = |length: u32, both: bool| if both { 0 } else { length };
     surface.set_size(
-        stretch(size.0, anchor.left && anchor.right),
-        stretch(size.1, anchor.top && anchor.bottom),
+        stretch(placement.size.0, anchor.left && anchor.right),
+        stretch(placement.size.1, anchor.top && anchor.bottom),
     );
-    surface.set_exclusive_zone(exclusive_zone);
+    surface.set_exclusive_zone(placement.exclusive_zone);
+    let [top, right, bottom, left] = placement.margin;
+    surface.set_margin(top, right, bottom, left);
 }
 
 impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, SurfaceId> for State {

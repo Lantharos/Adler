@@ -76,13 +76,13 @@ interface Native {
   quit(): void;
   spawn(command: string[]): void;
   post(topic: string, json: string): void;
-  layer(width: number | null, height?: number, exclusiveZone?: number): void;
+  layer(width: number | null, height?: number, exclusiveZone?: number, top?: number, right?: number, bottom?: number, left?: number): void;
   launch(appId: string, uris: string[]): void;
   revealSession(): void;
   activateInputSource(index: number): void;
   timer(milliseconds: number): number;
   cancelTimer(id: number): void;
-  shortcut(id: number, accelerator: string, unmaskable: boolean, lockScreen: boolean): void;
+  shortcut(id: number, accelerator: string, unmaskable: boolean, lockScreen: boolean, repeats: boolean): void;
   idle(id: number, milliseconds: number): void;
   unwatchIdle(id: number): void;
   unbindShortcut(id: number): void;
@@ -99,7 +99,8 @@ declare global {
     outputs(outputs: Output[]): void;
     emit(topic: string, value: unknown): void;
     fire(timers: number[]): void;
-    shortcutEvent(id: number, phase: string): void;
+    shortcutEvent(id: number, phase: string, output?: string): void;
+    lockKeys(capsLock: boolean, numLock: boolean): void;
     idleEvent(id: number, idled: boolean): void;
     inputSourcesEvent(layouts: string[], current: number): void;
     modifiersEvent(shift: boolean, ctrl: boolean, alt: boolean, logo: boolean): void;

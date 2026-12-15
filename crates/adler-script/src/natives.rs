@@ -153,6 +153,7 @@ fn layer(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: 
         width: number(0, scope).max(0.0) as u32,
         height: number(1, scope).max(0.0) as u32,
         exclusive_zone: number(2, scope) as i32,
+        margin: [3, 4, 5, 6].map(|index| number(index, scope) as i32),
     });
     scope
         .get_slot_mut::<Requests>()
@@ -249,6 +250,7 @@ fn shortcut(
     let accelerator = arguments.get(1).to_rust_string_lossy(scope);
     let unmaskable = arguments.get(2).boolean_value(scope);
     let lock_screen = arguments.get(3).boolean_value(scope);
+    let repeats = arguments.get(4).boolean_value(scope);
     request(
         scope,
         Request::BindShortcut {
@@ -256,6 +258,7 @@ fn shortcut(
             accelerator,
             unmaskable,
             lock_screen,
+            repeats,
         },
     );
 }

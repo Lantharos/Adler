@@ -10,11 +10,11 @@ export type { Accessor, Setter } from "./signals.ts";
 export type { AdlerNode, Child, CoverProps, DecorationProps, Drag, Files, ImageProps, PopupProps, ViewProps } from "./jsx-runtime.ts";
 export type { Style } from "./style.ts";
 export type { AppInfo, Key, Output, Screen, Toplevel, ToplevelAction };
-export { app, apps, controlToplevel, feed, hideLayer, launch, outputs, post, quit, revealSession, screen, showLayer, spawn, symbol, toplevels } from "./desktop.ts";
+export { app, apps, controlToplevel, feed, hideLayer, launch, outputs, post, quit, revealSession, screen, showLayer, spawn, symbol, toplevels, type Margin } from "./desktop.ts";
 export { after, every } from "./timers.ts";
 export { idle, type IdleHandlers } from "./idle.ts";
 export { activateInputSource, inputSources, type InputSources, type Modifiers } from "./inputs.ts";
-export { shortcut, type ShortcutHandlers, type ShortcutOptions } from "./shortcuts.ts";
+export { lockKeys, shortcut, type LockKeys, type ShortcutHandlers, type ShortcutOptions } from "./shortcuts.ts";
 export { scheme, setScheme, tone } from "./scheme.ts";
 export type { Color, Scheme, Toned } from "./scheme.ts";
 

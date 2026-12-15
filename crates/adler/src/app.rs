@@ -4,8 +4,8 @@ use adler_render::{NewTarget, Presentation, Renderer};
 use adler_scene::{Node, PointerEvent, Scene};
 use adler_text::{GlyphAtlas, TextSystem};
 use adler_wayland::{
-    Dmabuf, Frame, GlassArea, GlassMaterial, InputEvent, Key, Modifiers, PointerButton,
-    PopupPosition, Role, ShortcutPhase, SurfaceId, Wake, Window, WindowOptions,
+    Dmabuf, Frame, GlassArea, GlassMaterial, InputEvent, Key, LockKeys, Modifiers, Placement,
+    PointerButton, PopupPosition, Role, ShortcutEvent, SurfaceId, Wake, Window, WindowOptions,
 };
 
 use crate::Error;
@@ -25,7 +25,8 @@ pub enum Event {
     Scroll(f32),
     Ready(usize),
     Due,
-    Shortcut(u32, ShortcutPhase),
+    Shortcut(ShortcutEvent),
+    LockKeys(LockKeys),
     Idle(u32, bool),
     InputSources,
     Modifiers(Modifiers),
@@ -98,6 +99,7 @@ pub struct App {
     pub(crate) surfaces: HashMap<SurfaceId, Shown>,
     pub(crate) dismissed: HashSet<Node>,
     pub(crate) bar: BarPointer,
+    pub(crate) layer_hidden: bool,
 }
 
 impl App {
@@ -121,6 +123,7 @@ impl App {
             surfaces: HashMap::from([(SurfaceId::MAIN, Shown::main(root))]),
             dismissed: HashSet::new(),
             bar: BarPointer::default(),
+            layer_hidden: false,
         })
     }
 
@@ -185,12 +188,8 @@ impl App {
         if changes.input_sources {
             events.push(Event::InputSources);
         }
-        events.extend(
-            changes
-                .shortcuts
-                .into_iter()
-                .map(|(id, phase)| Event::Shortcut(id, phase)),
-        );
+        events.extend(changes.shortcuts.into_iter().map(Event::Shortcut));
+        events.extend(changes.lock_keys.map(Event::LockKeys));
         events.extend(
             changes
                 .idle
@@ -244,17 +243,18 @@ impl App {
         Ok(())
     }
 
-    pub(crate) fn set_layer(&mut self, layer: Option<((u32, u32), i32)>) {
-        let shown = self
-            .surfaces
-            .get_mut(&SurfaceId::MAIN)
-            .expect("the main surface is always there");
+    pub(crate) fn set_layer(&mut self, layer: Option<Placement>) {
+        self.layer_hidden = layer.is_none();
         match layer {
-            Some((size, exclusive_zone)) => self.window.show_layer(size, exclusive_zone),
+            Some(placement) => self.window.show_layer(placement),
             None => {
                 self.window.hide_layer();
-                shown.configured = false;
-                shown.frame_pending = false;
+                for shown in self.surfaces.values_mut() {
+                    if matches!(shown.kind, Kind::Main | Kind::Cover) {
+                        shown.configured = false;
+                        shown.frame_pending = false;
+                    }
+                }
             }
         }
     }

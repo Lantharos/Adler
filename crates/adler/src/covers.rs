@@ -17,6 +17,9 @@ impl App {
         for id in gone {
             self.close_surface(id)?;
         }
+        if self.layer_hidden {
+            return Ok(());
+        }
         for (root, output) in wanted {
             if self.surfaces.values().any(|shown| shown.root == root) {
                 continue;

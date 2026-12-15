@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use adler_scene::taffy::prelude::*;
 use adler_scene::{Node, Scene, Visual};
 use adler_script::{Request, ScreenOutput, Script, ScriptKey, Toplevel};
-use adler_wayland::{ShortcutOptions, ShortcutPhase, Wake, Window};
+use adler_wayland::{Placement, ShortcutOptions, ShortcutPhase, Wake, Window};
 
 use crate::feed::{Feed, Update};
 use crate::{App, AppOptions, Error, Event};
@@ -64,7 +64,10 @@ pub fn run_script(
                 Event::Scroll(delta) => script.scroll(delta)?,
                 Event::Ready(index) => emit(&mut script, feeds[watched[index]].read())?,
                 Event::Due => script.fire_due()?,
-                Event::Shortcut(id, phase) => script.shortcut(id, phase_name(phase))?,
+                Event::Shortcut(event) => {
+                    script.shortcut(event.id, phase_name(event.phase), event.output.as_deref())?
+                }
+                Event::LockKeys(locks) => script.lock_keys(locks.caps_lock, locks.num_lock)?,
                 Event::Idle(id, idled) => script.idle(id, idled)?,
                 Event::InputSources => {
                     if let Some((layouts, current)) = app.window().input_sources() {
@@ -87,12 +90,14 @@ pub fn run_script(
                     accelerator,
                     unmaskable,
                     lock_screen,
+                    repeats,
                 } => window.bind_shortcut(
                     id,
                     &accelerator,
                     ShortcutOptions {
                         unmaskable,
                         lock_screen,
+                        repeats,
                     },
                 ),
                 Request::UnbindShortcut(id) => window.unbind_shortcut(id),
@@ -109,9 +114,11 @@ pub fn run_script(
                 Request::ToggleMaximized(id) => window.toggle_maximized(id),
                 Request::SetAlwaysOnTop(id, on) => window.set_always_on_top(id, on),
                 Request::Close(id) => window.close_toplevel(id),
-                Request::Layer(size) => {
-                    app.set_layer(size.map(|size| ((size.width, size.height), size.exclusive_zone)))
-                }
+                Request::Layer(size) => app.set_layer(size.map(|size| Placement {
+                    size: (size.width, size.height),
+                    exclusive_zone: size.exclusive_zone,
+                    margin: size.margin,
+                })),
                 Request::Post(topic, json) => {
                     for feed in &mut feeds {
                         if feed.receive(&topic, &json) {

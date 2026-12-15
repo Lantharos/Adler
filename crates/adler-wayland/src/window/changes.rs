@@ -2,7 +2,7 @@ use std::os::fd::BorrowedFd;
 use std::time::Instant;
 
 use crate::input::InputEvent;
-use crate::shortcuts::ShortcutPhase;
+use crate::shortcuts::{LockKeys, ShortcutEvent};
 use crate::surface::pane::SurfaceId;
 
 #[derive(Debug, Default)]
@@ -18,7 +18,8 @@ pub struct Changes {
     pub due: bool,
     pub screen: bool,
     pub outputs: bool,
-    pub shortcuts: Vec<(u32, ShortcutPhase)>,
+    pub shortcuts: Vec<ShortcutEvent>,
+    pub lock_keys: Option<LockKeys>,
     pub idle: Vec<(u32, bool)>,
     pub input_sources: bool,
 }
@@ -45,6 +46,7 @@ impl Changes {
             && !self.toplevels
             && self.input.is_empty()
             && self.shortcuts.is_empty()
+            && self.lock_keys.is_none()
             && self.idle.is_empty()
             && !self.input_sources
             && !self.screen

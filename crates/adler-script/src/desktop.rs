@@ -36,6 +36,7 @@ pub enum Request {
         accelerator: String,
         unmaskable: bool,
         lock_screen: bool,
+        repeats: bool,
     },
     UnbindShortcut(u32),
     WatchIdle {
@@ -54,6 +55,7 @@ pub struct LayerSize {
     pub width: u32,
     pub height: u32,
     pub exclusive_zone: i32,
+    pub margin: [i32; 4],
 }
 
 #[derive(Default)]

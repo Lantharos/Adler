@@ -35,7 +35,8 @@ use kestrel_protocols::toplevel_control::client::kestrel_toplevel_control_manage
 use crate::idle::IdleWatches;
 use crate::shortcuts::{ShortcutOptions, Shortcuts};
 use crate::sources::InputSources;
-use crate::surface::role::{Role, RoleObjects};
+use crate::surface::layer::Cover;
+use crate::surface::role::{Placement, Role, RoleObjects};
 use crate::toplevels::{Toplevel, Toplevels};
 
 mod changes;
@@ -140,7 +141,7 @@ impl Window {
                 globals.bind(&qh, 1..=4, ()).ok();
             state.toplevels = Some(Toplevels::new(list, controls, decorations));
         }
-        state.shortcuts = globals.bind(&qh, 1..=1, ()).ok().map(Shortcuts::new);
+        state.shortcuts = globals.bind(&qh, 2..=2, ()).ok().map(Shortcuts::new);
         state.idle = globals.bind(&qh, 1..=2, ()).ok().map(IdleWatches::new);
         if role.shell() {
             state.input_sources = globals.bind(&qh, 1..=1, ()).ok().map(InputSources::new);
@@ -496,20 +497,31 @@ impl Window {
         self.panes[&id].present(id, size, frame, damage, &self.queue.handle());
     }
 
-    pub fn show_layer(&mut self, size: (u32, u32), exclusive_zone: i32) {
-        self.role.resize_layer(size, exclusive_zone);
-        self.panes[&SurfaceId::MAIN].commit();
+    pub fn show_layer(&mut self, placement: Placement) {
+        self.role.resize_layer(placement);
+        for pane in self.panes.values() {
+            if let Some(Cover::Layer(cover)) = &pane.cover {
+                self.role.place_cover(cover);
+            }
+        }
+        for (&id, pane) in &self.panes {
+            if id == SurfaceId::MAIN || matches!(pane.cover, Some(Cover::Layer(_))) {
+                pane.commit();
+            }
+        }
     }
 
     pub fn hide_layer(&mut self) {
-        let pane = &self.panes[&SurfaceId::MAIN];
-        pane.surface.attach(None, 0, 0);
-        pane.commit();
-        self.state
-            .panes
-            .get_mut(&SurfaceId::MAIN)
-            .expect("the main surface is always there")
-            .size = (0, 0);
+        for (id, pane) in &self.panes {
+            if *id != SurfaceId::MAIN && !matches!(pane.cover, Some(Cover::Layer(_))) {
+                continue;
+            }
+            pane.surface.attach(None, 0, 0);
+            pane.commit();
+            if let Some(shown) = self.state.panes.get_mut(id) {
+                shown.size = (0, 0);
+            }
+        }
     }
 
     pub fn commit(&mut self, id: SurfaceId) {

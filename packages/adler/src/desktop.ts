@@ -49,8 +49,15 @@ export function post(topic: string, value: unknown): void {
   adler.post(topic, JSON.stringify(value));
 }
 
-export function showLayer(width: number, height: number, exclusiveZone = 0): void {
-  adler.layer(width, height, exclusiveZone);
+export interface Margin {
+  top?: number;
+  right?: number;
+  bottom?: number;
+  left?: number;
+}
+
+export function showLayer(width: number, height: number, exclusiveZone = 0, margin: Margin = {}): void {
+  adler.layer(width, height, exclusiveZone, margin.top ?? 0, margin.right ?? 0, margin.bottom ?? 0, margin.left ?? 0);
 }
 
 export function hideLayer(): void {

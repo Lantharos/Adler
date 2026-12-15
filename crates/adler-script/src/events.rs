@@ -85,11 +85,25 @@ impl Script {
         })
     }
 
-    pub fn shortcut(&mut self, id: u32, phase: &str) -> Result<(), Error> {
+    pub fn shortcut(&mut self, id: u32, phase: &str, output: Option<&str>) -> Result<(), Error> {
         self.call("shortcutEvent", |scope| {
+            let output = match output {
+                Some(name) => v8::String::new(scope, name).expect("short").into(),
+                None => v8::undefined(scope).into(),
+            };
             vec![
                 v8::Integer::new_from_unsigned(scope, id).into(),
                 v8::String::new(scope, phase).expect("short").into(),
+                output,
+            ]
+        })
+    }
+
+    pub fn lock_keys(&mut self, caps_lock: bool, num_lock: bool) -> Result<(), Error> {
+        self.call("lockKeys", |scope| {
+            vec![
+                v8::Boolean::new(scope, caps_lock).into(),
+                v8::Boolean::new(scope, num_lock).into(),
             ]
         })
     }

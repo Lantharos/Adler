@@ -44,6 +44,13 @@ impl Edges {
     };
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Placement {
+    pub size: (u32, u32),
+    pub exclusive_zone: i32,
+    pub margin: [i32; 4],
+}
+
 #[derive(Clone, Debug)]
 pub struct LayerOptions {
     pub layer: Layer,
@@ -69,6 +76,7 @@ pub(crate) enum RoleObjects {
         shell: zwlr_layer_shell_v1::ZwlrLayerShellV1,
         surface: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
         options: LayerOptions,
+        placement: Placement,
     },
     Lock {
         lock: ext_session_lock_v1::ExtSessionLockV1,
@@ -100,12 +108,25 @@ impl RoleObjects {
             }
             Role::Layer(options) => {
                 let shell: zwlr_layer_shell_v1::ZwlrLayerShellV1 = globals.bind(qh, 4..=5, ())?;
-                let surface =
-                    layer_surface(&shell, surface, None, &options, size, SurfaceId::MAIN, qh);
+                let placement = Placement {
+                    size,
+                    exclusive_zone: options.exclusive_zone,
+                    margin: [0; 4],
+                };
+                let surface = layer_surface(
+                    &shell,
+                    surface,
+                    None,
+                    &options,
+                    placement,
+                    SurfaceId::MAIN,
+                    qh,
+                );
                 Self::Layer {
                     shell,
                     surface,
                     options,
+                    placement,
                 }
             }
             Role::Lock => {
@@ -140,12 +161,25 @@ impl RoleObjects {
         }
     }
 
-    pub(crate) fn resize_layer(&self, size: (u32, u32), exclusive_zone: i32) {
+    pub(crate) fn resize_layer(&mut self, wanted: Placement) {
         if let Self::Layer {
-            surface, options, ..
+            surface,
+            options,
+            placement,
+            ..
         } = self
         {
-            place_layer(surface, options.anchor, size, exclusive_zone);
+            *placement = wanted;
+            place_layer(surface, options.anchor, wanted);
+        }
+    }
+
+    pub(crate) fn place_cover(&self, cover: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1) {
+        if let Self::Layer {
+            options, placement, ..
+        } = self
+        {
+            place_layer(cover, options.anchor, *placement);
         }
     }
 
@@ -166,13 +200,18 @@ impl RoleObjects {
             Self::Lock { lock, .. } => {
                 Some(Cover::Lock(lock.get_lock_surface(surface, output, qh, id)))
             }
-            Self::Layer { shell, options, .. } => {
+            Self::Layer {
+                shell,
+                options,
+                placement,
+                ..
+            } => {
                 let options = LayerOptions {
-                    anchor: Edges::ALL,
                     keyboard: KeyboardMode::None,
                     ..options.clone()
                 };
-                let cover = layer_surface(shell, surface, Some(output), &options, (0, 0), id, qh);
+                let cover =
+                    layer_surface(shell, surface, Some(output), &options, *placement, id, qh);
                 surface.commit();
                 Some(Cover::Layer(cover))
             }
