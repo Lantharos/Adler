@@ -9,6 +9,7 @@ mod surface;
 mod toplevels;
 mod window;
 
+pub use input::give::DragIcon;
 pub use input::{CursorShape, InputEvent, Key, Modifiers, PointerButton};
 pub use kbvm::{Keysym, syms};
 pub use output::OutputInfo;

@@ -7,7 +7,7 @@ import type { Style } from "./style.ts";
 export { batch, createEffect, createMemo, createRoot, createSignal, onCleanup, untrack } from "./signals.ts";
 export { For, type ForProps } from "./keyed.ts";
 export type { Accessor, Setter } from "./signals.ts";
-export type { AdlerNode, Child, CoverProps, DecorationProps, Drag, Files, ImageProps, PopupProps, ViewProps } from "./jsx-runtime.ts";
+export type { AdlerNode, Child, CoverProps, DecorationProps, Drag, Files, GivenFiles, ImageProps, PopupProps, ViewProps } from "./jsx-runtime.ts";
 export type { Style } from "./style.ts";
 export type { AppInfo, Key, Output, Screen, Toplevel, ToplevelAction };
 export { app, apps, controlToplevel, feed, hideLayer, launch, outputs, post, quit, revealSession, screen, showLayer, spawn, symbol, toplevels, type Margin } from "./desktop.ts";

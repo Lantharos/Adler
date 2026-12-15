@@ -19,6 +19,7 @@ pub enum PointerEvent {
     Scroll(Node, f32),
     Menu(Node, [f32; 2]),
     FileHover(Node, bool),
+    GiveFiles(Node),
 }
 
 pub(crate) struct Drag {
@@ -26,6 +27,7 @@ pub(crate) struct Drag {
     start: [f32; 2],
     samples: VecDeque<(Instant, [f32; 2])>,
     moved: bool,
+    gives_files: bool,
 }
 
 impl Drag {
@@ -63,8 +65,19 @@ impl Scene {
         let motions = &self.roots[&root.0].motions;
         let target = self.hit(motions, root.0, Affine::IDENTITY, (0.0, 0.0), (x, y));
         let mut events = self.set_hovered(target);
-        if let Some(drag) = &mut self.drag {
-            events.push(PointerEvent::DragMove(Node(drag.node), drag.follow([x, y])));
+        let Some(drag) = &mut self.drag else {
+            return events;
+        };
+        let offset = drag.follow([x, y]);
+        if !drag.gives_files {
+            events.push(PointerEvent::DragMove(Node(drag.node), offset));
+            return events;
+        }
+        if drag.moved {
+            events.push(PointerEvent::GiveFiles(Node(drag.node)));
+            self.drag = None;
+            let released = self.pressed.take();
+            self.restyle(released);
         }
         events
     }
@@ -86,7 +99,8 @@ impl Scene {
         let clicked = released
             .filter(|&id| Some(id) == self.hovered && !drag.as_ref().is_some_and(|drag| drag.moved))
             .map(|id| PointerEvent::Click(Node(id)));
-        drag.map(|drag| PointerEvent::DragEnd(Node(drag.node), drag.velocity()))
+        drag.filter(|drag| !drag.gives_files)
+            .map(|drag| PointerEvent::DragEnd(Node(drag.node), drag.velocity()))
             .into_iter()
             .chain(clicked)
             .collect()
@@ -158,7 +172,15 @@ impl Scene {
     }
 
     fn start_drag(&mut self) -> Option<PointerEvent> {
-        let id = self.listener(Listen::Drag)?;
+        let id = self.lineage(self.hovered).into_iter().find(|&id| {
+            self.tree.get_node_context(id).is_some_and(|data| {
+                data.states.listens.has(Listen::Drag) || data.states.listens.has(Listen::GiveFiles)
+            })
+        })?;
+        let gives_files = !self
+            .tree
+            .get_node_context(id)
+            .is_some_and(|data| data.states.listens.has(Listen::Drag));
         let start = self.pointer_at?;
         let [left, top, width, height] = self.rect(Node(id))?;
         self.drag = Some(Drag {
@@ -166,7 +188,11 @@ impl Scene {
             start,
             samples: VecDeque::from([(Instant::now(), start)]),
             moved: false,
+            gives_files,
         });
+        if gives_files {
+            return None;
+        }
         Some(PointerEvent::DragStart(
             Node(id),
             [start[0] - left, start[1] - top, width, height],

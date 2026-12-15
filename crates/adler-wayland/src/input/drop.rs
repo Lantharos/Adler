@@ -33,7 +33,8 @@ struct Receiving {
 }
 
 pub(crate) struct Drops {
-    _device: wl_data_device::WlDataDevice,
+    pub(crate) manager: wl_data_device_manager::WlDataDeviceManager,
+    pub(crate) device: wl_data_device::WlDataDevice,
     offered: HashMap<ObjectId, Vec<String>>,
     hovering: Option<Hovering>,
     receiving: Option<Receiving>,
@@ -41,9 +42,13 @@ pub(crate) struct Drops {
 }
 
 impl Drops {
-    pub(crate) fn new(device: wl_data_device::WlDataDevice) -> Self {
+    pub(crate) fn new(
+        manager: wl_data_device_manager::WlDataDeviceManager,
+        device: wl_data_device::WlDataDevice,
+    ) -> Self {
         Self {
-            _device: device,
+            manager,
+            device,
             offered: HashMap::new(),
             hovering: None,
             receiving: None,

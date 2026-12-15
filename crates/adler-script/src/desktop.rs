@@ -48,6 +48,7 @@ pub enum Request {
     RevealSession,
     ActivateInputSource(usize),
     Layer(Option<LayerSize>),
+    GiveFiles(Vec<String>, Option<String>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,7 +107,7 @@ impl Images {
         });
     }
 
-    fn load(&mut self, source: &str) -> Option<Image> {
+    pub(crate) fn load(&mut self, source: &str) -> Option<Image> {
         self.loaded
             .entry(source.to_owned())
             .or_insert_with(|| match open(source) {

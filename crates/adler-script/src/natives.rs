@@ -1,3 +1,7 @@
+use std::fmt::Write;
+use std::os::unix::ffi::OsStrExt;
+use std::path::Path;
+
 use crate::apps::{AppInfo, Apps};
 use crate::desktop::{LayerSize, Request, Requests, decode_request};
 use crate::ops::{Pending, decode};
@@ -20,6 +24,7 @@ pub(crate) fn install(scope: &mut v8::PinScope, context: v8::Local<v8::Context>)
         ("post", v8::Function::new(scope, post)),
         ("layer", v8::Function::new(scope, layer)),
         ("launch", v8::Function::new(scope, launch)),
+        ("giveFiles", v8::Function::new(scope, give_files)),
         ("revealSession", v8::Function::new(scope, reveal_session)),
         (
             "activateInputSource",
@@ -177,7 +182,13 @@ fn app_object<'s>(
         .as_deref()
         .and_then(|icon| icon.to_str())
         .unwrap_or_default();
-    for (field, value) in [("id", app_id), ("name", info.name.as_str()), ("icon", icon)] {
+    let file = info.file.as_deref().map(file_uri).unwrap_or_default();
+    for (field, value) in [
+        ("id", app_id),
+        ("name", info.name.as_str()),
+        ("icon", icon),
+        ("file", file.as_str()),
+    ] {
         let key = v8::String::new(scope, field).expect("short");
         let value = v8::String::new(scope, value).expect("names are short");
         object.set(scope, key.into(), value.into());
@@ -197,6 +208,33 @@ fn launch(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _:
     let app_id = arguments.get(0).to_rust_string_lossy(scope);
     let uris = strings(scope, arguments.get(1));
     request(scope, Request::Launch(app_id, uris));
+}
+
+fn file_uri(path: &Path) -> String {
+    path.as_os_str()
+        .as_bytes()
+        .iter()
+        .fold(String::from("file://"), |mut uri, &byte| {
+            if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
+                uri.push(char::from(byte));
+            } else {
+                let _ = write!(uri, "%{byte:02X}");
+            }
+            uri
+        })
+}
+
+fn give_files(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    let uris = strings(scope, arguments.get(0));
+    let icon = arguments
+        .get(1)
+        .is_string()
+        .then(|| arguments.get(1).to_rust_string_lossy(scope));
+    request(scope, Request::GiveFiles(uris, icon));
 }
 
 fn reveal_session(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, _: v8::ReturnValue) {

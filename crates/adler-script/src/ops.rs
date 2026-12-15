@@ -55,6 +55,7 @@ pub(crate) fn decode<'s>(
                     "hover" => Listen::Hover,
                     "layout" => Listen::Layout,
                     "files" => Listen::Files,
+                    "givefiles" => Listen::GiveFiles,
                     _ => Listen::Click,
                 },
             ),

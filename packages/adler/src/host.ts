@@ -43,6 +43,7 @@ export interface AppInfo {
   id: string;
   name: string;
   icon: string;
+  file: string;
   launchable: boolean;
   opensFiles: boolean;
 }
@@ -79,6 +80,7 @@ interface Native {
   post(topic: string, json: string): void;
   layer(width: number | null, height?: number, exclusiveZone?: number, top?: number, right?: number, bottom?: number, left?: number): void;
   launch(appId: string, uris: string[]): void;
+  giveFiles(uris: string[], icon?: string): void;
   revealSession(): void;
   activateInputSource(index: number): void;
   timer(milliseconds: number): number;
@@ -112,7 +114,7 @@ let ops: unknown[] = [];
 let scheduled = false;
 let nextId = 1;
 type Handler = (...args: number[]) => void;
-export type Listener = "click" | "drag" | "scroll" | "menu" | "hover" | "files" | "layout";
+export type Listener = "click" | "drag" | "scroll" | "menu" | "hover" | "files" | "givefiles" | "layout";
 
 const handlers = new Map<number, Map<string, Handler>>();
 const fileHandlers = new Map<number, (uris: string[]) => void>();
@@ -225,6 +227,13 @@ export const host = {
     host.listen(id, "files");
     host.handle(id, "filehover", (over) => hover(over === 1));
     fileHandlers.set(id, drop);
+  },
+  giveFiles(id: number, give: () => { uris: string[]; icon?: string }) {
+    host.listen(id, "givefiles");
+    host.handle(id, "givefiles", () => {
+      const { uris, icon } = give();
+      if (uris.length > 0) adler.giveFiles(uris, icon);
+    });
   },
   handle(id: number, event: string, handler: Handler) {
     let events = handlers.get(id);

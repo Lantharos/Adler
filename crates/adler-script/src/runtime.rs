@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Once;
 
 use adler_scene::taffy::Style;
-use adler_scene::{Element, Node, PopupPlacement, Scene};
+use adler_scene::{Element, Image, Node, PopupPlacement, Scene};
 
 use std::time::Instant;
 
@@ -215,6 +215,10 @@ impl Script {
             .get_slot_mut::<Apps>()
             .expect("set at startup")
             .launch(app_id, uris, token);
+    }
+
+    pub fn image(&mut self, source: &str) -> Option<Image> {
+        self.images.load(source)
     }
 
     pub fn take_requests(&mut self) -> Vec<Request> {

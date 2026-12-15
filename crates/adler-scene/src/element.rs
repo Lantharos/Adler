@@ -95,6 +95,7 @@ pub enum Listen {
     Hover,
     Files,
     Layout,
+    GiveFiles,
 }
 
 impl Listen {

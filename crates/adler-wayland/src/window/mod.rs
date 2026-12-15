@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use wayland_client::backend::WaylandError;
 use wayland_client::globals::registry_queue_init;
 
-use wayland_client::protocol::{wl_compositor, wl_data_device_manager, wl_seat};
+use wayland_client::protocol::{wl_compositor, wl_data_device_manager, wl_seat, wl_shm};
 use wayland_client::{Connection, EventQueue};
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_manager_v1;
 use wayland_protocols::ext::foreign_toplevel_list::v1::client::ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1;
@@ -41,6 +41,7 @@ use crate::surface::role::{Placement, Role, RoleObjects};
 use crate::toplevels::{Toplevel, Toplevels};
 
 mod changes;
+mod give;
 mod lock;
 
 pub use changes::{Changes, Wake};
@@ -64,6 +65,7 @@ pub struct Window {
     role: RoleObjects,
     activation: Option<XdgActivationV1>,
     reveal: Option<KestrelLockManagerV1>,
+    shm: Option<wl_shm::WlShm>,
 }
 
 impl Window {
@@ -75,7 +77,7 @@ impl Window {
         let cursor_shapes: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1 =
             globals.bind(&qh, 1..=1, ())?;
         let shared = Globals {
-            compositor: globals.bind::<wl_compositor::WlCompositor, _, _>(&qh, 4..=6, ())?,
+            compositor: globals.bind::<wl_compositor::WlCompositor, _, _>(&qh, 5..=6, ())?,
             viewporter: globals.bind::<wp_viewporter::WpViewporter, _, _>(&qh, 1..=1, ())?,
             scales: globals
                 .bind::<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1, _, _>(
@@ -151,7 +153,10 @@ impl Window {
         state.drops = globals
             .bind::<wl_data_device_manager::WlDataDeviceManager, _, _>(&qh, 3..=3, ())
             .ok()
-            .map(|manager| Drops::new(manager.get_data_device(&shared.seat, &qh, ())));
+            .map(|manager| {
+                let device = manager.get_data_device(&shared.seat, &qh, ());
+                Drops::new(manager, device)
+            });
         while !(state.panes[&SurfaceId::MAIN].configured
             || state.session_lock == SessionLock::Refused)
             || state.formats.is_none()
@@ -173,6 +178,7 @@ impl Window {
             role,
             activation: globals.bind(&qh, 1..=1, ()).ok(),
             reveal,
+            shm: globals.bind(&qh, 1..=1, ()).ok(),
         })
     }
 

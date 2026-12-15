@@ -27,6 +27,7 @@ impl Script {
             PointerEvent::FileHover(node, over) => {
                 self.dispatch(node, "filehover", &[f32::from(u8::from(over))])
             }
+            PointerEvent::GiveFiles(node) => self.dispatch(node, "givefiles", &[]),
         }
     }
 

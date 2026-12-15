@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use adler_scene::taffy::prelude::*;
 use adler_scene::{Node, Scene, Visual};
 use adler_script::{Request, ScreenOutput, Script, ScriptKey, Toplevel};
-use adler_wayland::{Placement, ShortcutOptions, ShortcutPhase, Wake, Window};
+use adler_wayland::{DragIcon, Placement, ShortcutOptions, ShortcutPhase, Wake, Window};
 
 use crate::feed::{Feed, Update};
 use crate::{App, AppOptions, Error, Event};
@@ -108,6 +108,17 @@ pub fn run_script(
                 Request::Launch(app_id, uris) => {
                     let token = window.activation_token();
                     script.launch(&app_id, &uris, token.as_deref());
+                }
+                Request::GiveFiles(uris, icon) => {
+                    let icon = icon.and_then(|source| script.image(&source));
+                    window.give_files(
+                        &uris,
+                        icon.as_ref().map(|icon| DragIcon {
+                            width: icon.width,
+                            height: icon.height,
+                            premultiplied_rgba: &icon.pixels,
+                        }),
+                    );
                 }
                 Request::Activate(id) => window.activate_toplevel(id),
                 Request::Minimize(id) => window.minimize_toplevel(id),

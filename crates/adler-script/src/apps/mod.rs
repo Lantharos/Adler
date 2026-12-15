@@ -19,6 +19,7 @@ pub(crate) struct AppInfo {
     pub(crate) icon: Option<PathBuf>,
     pub(crate) exec: Option<String>,
     pub(crate) opens_files: bool,
+    pub(crate) file: Option<PathBuf>,
 }
 
 pub(crate) struct Listed {
@@ -91,6 +92,7 @@ fn info_of(dirs: &[PathBuf], entry: Entry) -> Option<AppInfo> {
         icon: entry.icon.and_then(|icon| icons::app_icon(dirs, &icon)),
         opens_files: entry.exec.as_deref().is_some_and(opens_files),
         exec: entry.exec,
+        file: entry.file,
     })
 }
 

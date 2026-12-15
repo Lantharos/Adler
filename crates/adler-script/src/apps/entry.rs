@@ -8,11 +8,15 @@ pub(crate) struct Entry {
     pub(crate) icon: Option<String>,
     pub(crate) exec: Option<String>,
     pub(crate) shown: bool,
+    pub(crate) file: Option<PathBuf>,
 }
 
 impl Entry {
     pub(crate) fn read(path: &Path) -> Option<Self> {
-        Some(Self::parse(&fs::read_to_string(path).ok()?))
+        Some(Self {
+            file: Some(path.to_owned()),
+            ..Self::parse(&fs::read_to_string(path).ok()?)
+        })
     }
 
     pub(crate) fn parse(text: &str) -> Self {
@@ -21,6 +25,7 @@ impl Entry {
             icon: None,
             exec: None,
             shown: true,
+            file: None,
         };
         let mut in_main = false;
         for line in text.lines() {
