@@ -36,6 +36,10 @@ export function app(appId: string): AppInfo {
   return adler.app(appId);
 }
 
+export function appRunning(program: string): string | null {
+  return adler.appRunning(program);
+}
+
 export function apps(): AppInfo[] {
   return adler.apps();
 }

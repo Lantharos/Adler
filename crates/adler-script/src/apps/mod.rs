@@ -1,8 +1,10 @@
 mod entry;
 mod icons;
+mod programs;
 mod steam;
 
 pub use icons::find_icon;
+pub(crate) use programs::app_running;
 
 use std::collections::HashMap;
 use std::env;

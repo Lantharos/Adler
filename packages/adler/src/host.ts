@@ -74,6 +74,7 @@ interface Native {
   log(message: string): void;
   toplevel(id: number, action: ToplevelAction): void;
   app(appId: string): AppInfo;
+  appRunning(program: string): string | null;
   apps(): AppInfo[];
   symbol(name: string): string;
   quit(): void;

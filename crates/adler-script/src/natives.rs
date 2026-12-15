@@ -17,6 +17,7 @@ pub(crate) fn install(scope: &mut v8::PinScope, context: v8::Local<v8::Context>)
         ("log", v8::Function::new(scope, log)),
         ("toplevel", v8::Function::new(scope, toplevel)),
         ("app", v8::Function::new(scope, app)),
+        ("appRunning", v8::Function::new(scope, app_running)),
         ("apps", v8::Function::new(scope, list_apps)),
         ("symbol", v8::Function::new(scope, symbol)),
         ("quit", v8::Function::new(scope, quit)),
@@ -98,6 +99,22 @@ fn app(
     let info = apps(scope).info(&app_id).clone();
     let object = app_object(scope, &app_id, &info);
     result.set(object.into());
+}
+
+fn app_running(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    mut result: v8::ReturnValue,
+) {
+    let program = arguments.get(0).to_rust_string_lossy(scope);
+    match crate::apps::app_running(std::path::Path::new(&program)) {
+        Some(id) => result.set(
+            v8::String::new(scope, &id)
+                .expect("app IDs are short")
+                .into(),
+        ),
+        None => result.set_null(),
+    }
 }
 
 fn list_apps(
