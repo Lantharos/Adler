@@ -34,6 +34,7 @@ use kestrel_protocols::toplevel_control::client::kestrel_toplevel_control_manage
 
 use crate::idle::IdleWatches;
 use crate::shortcuts::{ShortcutOptions, Shortcuts};
+use crate::sources::InputSources;
 use crate::surface::role::{Role, RoleObjects};
 use crate::toplevels::{Toplevel, Toplevels};
 
@@ -141,6 +142,9 @@ impl Window {
         }
         state.shortcuts = globals.bind(&qh, 1..=1, ()).ok().map(Shortcuts::new);
         state.idle = globals.bind(&qh, 1..=2, ()).ok().map(IdleWatches::new);
+        if role.shell() {
+            state.input_sources = globals.bind(&qh, 1..=1, ()).ok().map(InputSources::new);
+        }
         state.drops = globals
             .bind::<wl_data_device_manager::WlDataDeviceManager, _, _>(&qh, 3..=3, ())
             .ok()

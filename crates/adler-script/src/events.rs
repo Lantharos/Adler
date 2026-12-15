@@ -103,6 +103,27 @@ impl Script {
         })
     }
 
+    pub fn input_sources(&mut self, layouts: &[String], current: usize) -> Result<(), Error> {
+        self.call("inputSourcesEvent", |scope| {
+            let layouts: Vec<v8::Local<v8::Value>> = layouts
+                .iter()
+                .map(|layout| v8::String::new(scope, layout).expect("short").into())
+                .collect();
+            vec![
+                v8::Array::new_with_elements(scope, &layouts).into(),
+                v8::Integer::new_from_unsigned(scope, current as u32).into(),
+            ]
+        })
+    }
+
+    pub fn modifiers(&mut self, held: [bool; 4]) -> Result<(), Error> {
+        self.call("modifiersEvent", |scope| {
+            held.iter()
+                .map(|&held| v8::Boolean::new(scope, held).into())
+                .collect()
+        })
+    }
+
     pub fn files(&mut self, node: Node, uris: &[String]) -> Result<(), Error> {
         let Some(&id) = self.ids.get(&node) else {
             return Ok(());

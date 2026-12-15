@@ -128,7 +128,7 @@ impl Keyboard {
             })
     }
 
-    fn modifiers(&self) -> Modifiers {
+    pub(crate) fn modifiers(&self) -> Modifiers {
         let mods = self.components.mods;
         Modifiers {
             shift: mods.contains(ModifierMask::SHIFT),

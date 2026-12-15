@@ -206,6 +206,8 @@ fn main() -> Result<(), adler::Error> {
         | Event::Ready(_)
         | Event::Due
         | Event::Shortcut(..)
-        | Event::Idle(..) => {}
+        | Event::Idle(..)
+        | Event::InputSources
+        | Event::Modifiers(_) => {}
     })
 }

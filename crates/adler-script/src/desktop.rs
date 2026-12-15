@@ -43,6 +43,7 @@ pub enum Request {
     UnwatchIdle(u32),
     Launch(String, Vec<String>),
     RevealSession,
+    ActivateInputSource(usize),
     Layer(Option<LayerSize>),
 }
 

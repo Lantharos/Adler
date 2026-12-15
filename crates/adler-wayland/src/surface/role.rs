@@ -129,6 +129,10 @@ impl RoleObjects {
         }
     }
 
+    pub(crate) fn shell(&self) -> bool {
+        self.xdg_surface().is_none()
+    }
+
     pub(crate) fn lock(&self) -> Option<&ext_session_lock_v1::ExtSessionLockV1> {
         match self {
             Self::Lock { lock, .. } => Some(lock),

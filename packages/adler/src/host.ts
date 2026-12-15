@@ -77,6 +77,7 @@ interface Native {
   layer(width: number | null, height?: number, exclusiveZone?: number): void;
   launch(appId: string, uris: string[]): void;
   revealSession(): void;
+  activateInputSource(index: number): void;
   timer(milliseconds: number): number;
   cancelTimer(id: number): void;
   shortcut(id: number, accelerator: string, unmaskable: boolean, lockScreen: boolean): void;
@@ -98,6 +99,8 @@ declare global {
     fire(timers: number[]): void;
     shortcutEvent(id: number, phase: string): void;
     idleEvent(id: number, idled: boolean): void;
+    inputSourcesEvent(layouts: string[], current: number): void;
+    modifiersEvent(shift: boolean, ctrl: boolean, alt: boolean, logo: boolean): void;
   };
 }
 

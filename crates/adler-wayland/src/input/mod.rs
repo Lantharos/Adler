@@ -59,6 +59,7 @@ pub enum InputEvent {
     },
     KeyPressed(Key),
     KeyReleased(Key),
+    Modifiers(Modifiers),
     WindowMenu {
         surface: SurfaceId,
         x: f32,

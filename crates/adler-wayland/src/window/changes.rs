@@ -20,6 +20,7 @@ pub struct Changes {
     pub outputs: bool,
     pub shortcuts: Vec<(u32, ShortcutPhase)>,
     pub idle: Vec<(u32, bool)>,
+    pub input_sources: bool,
 }
 
 #[derive(Default)]
@@ -45,6 +46,7 @@ impl Changes {
             && self.input.is_empty()
             && self.shortcuts.is_empty()
             && self.idle.is_empty()
+            && !self.input_sources
             && !self.screen
             && !self.outputs
     }

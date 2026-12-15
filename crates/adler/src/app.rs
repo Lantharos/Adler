@@ -4,8 +4,8 @@ use adler_render::{NewTarget, Presentation, Renderer};
 use adler_scene::{Node, PointerEvent, Scene};
 use adler_text::{GlyphAtlas, TextSystem};
 use adler_wayland::{
-    Dmabuf, Frame, GlassArea, GlassMaterial, InputEvent, Key, PointerButton, PopupPosition, Role,
-    ShortcutPhase, SurfaceId, Wake, Window, WindowOptions,
+    Dmabuf, Frame, GlassArea, GlassMaterial, InputEvent, Key, Modifiers, PointerButton,
+    PopupPosition, Role, ShortcutPhase, SurfaceId, Wake, Window, WindowOptions,
 };
 
 use crate::Error;
@@ -27,6 +27,8 @@ pub enum Event {
     Due,
     Shortcut(u32, ShortcutPhase),
     Idle(u32, bool),
+    InputSources,
+    Modifiers(Modifiers),
 }
 
 pub struct AppOptions {
@@ -180,6 +182,9 @@ impl App {
         if changes.outputs {
             events.push(Event::Outputs);
         }
+        if changes.input_sources {
+            events.push(Event::InputSources);
+        }
         events.extend(
             changes
                 .shortcuts
@@ -293,6 +298,7 @@ impl App {
             }
             InputEvent::KeyPressed(key) => return events.push(Event::Key(key)),
             InputEvent::KeyReleased(key) => return events.push(Event::KeyReleased(key)),
+            InputEvent::Modifiers(modifiers) => return events.push(Event::Modifiers(modifiers)),
             InputEvent::Scroll { dy, .. } => {
                 return events.push(
                     self.scene

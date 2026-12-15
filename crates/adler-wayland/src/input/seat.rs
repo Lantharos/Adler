@@ -207,6 +207,8 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
                 state
                     .keyboard
                     .set_modifiers(mods_depressed, mods_latched, mods_locked, group);
+                let modifiers = state.keyboard.modifiers();
+                state.input.push(InputEvent::Modifiers(modifiers));
             }
             wl_keyboard::Event::RepeatInfo { rate, delay } => {
                 state.keyboard.set_repeat(rate, delay)

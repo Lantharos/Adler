@@ -22,6 +22,7 @@ use crate::input::keyboard::Keyboard;
 use crate::input::{CursorShape, InputEvent};
 use crate::output::{NEWEST_OUTPUT, OLDEST_OUTPUT, Outputs};
 use crate::shortcuts::Shortcuts;
+use crate::sources::InputSources;
 use crate::surface::dmabuf::{DmabufFormats, FeedbackBuilder};
 use crate::surface::glass::GlassMaterial;
 use crate::surface::pane::SurfaceId;
@@ -82,6 +83,7 @@ pub(crate) struct State {
     pub(crate) toplevels: Option<Toplevels>,
     pub(crate) shortcuts: Option<Shortcuts>,
     pub(crate) idle: Option<IdleWatches>,
+    pub(crate) input_sources: Option<InputSources>,
     pub(crate) token: Option<String>,
     pub(crate) outputs: Outputs,
     pub(crate) session_lock: SessionLock,
@@ -110,6 +112,7 @@ impl State {
             formats: None,
             glass_material: GlassMaterial::default(),
             toplevels: None,
+            input_sources: None,
             shortcuts: None,
             idle: None,
             token: None,

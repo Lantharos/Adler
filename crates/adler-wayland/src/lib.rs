@@ -3,6 +3,7 @@ mod idle;
 mod input;
 mod output;
 mod shortcuts;
+mod sources;
 mod state;
 mod surface;
 mod toplevels;

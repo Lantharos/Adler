@@ -66,6 +66,17 @@ pub fn run_script(
                 Event::Due => script.fire_due()?,
                 Event::Shortcut(id, phase) => script.shortcut(id, phase_name(phase))?,
                 Event::Idle(id, idled) => script.idle(id, idled)?,
+                Event::InputSources => {
+                    if let Some((layouts, current)) = app.window().input_sources() {
+                        script.input_sources(layouts, current)?;
+                    }
+                }
+                Event::Modifiers(modifiers) => script.modifiers([
+                    modifiers.shift,
+                    modifiers.ctrl,
+                    modifiers.alt,
+                    modifiers.logo,
+                ])?,
             }
         }
         for request in script.take_requests() {
@@ -88,6 +99,7 @@ pub fn run_script(
                 Request::WatchIdle { id, milliseconds } => window.watch_idle(id, milliseconds),
                 Request::UnwatchIdle(id) => window.unwatch_idle(id),
                 Request::RevealSession => window.reveal_session(),
+                Request::ActivateInputSource(index) => window.activate_input_source(index),
                 Request::Launch(app_id, uris) => {
                     let token = window.activation_token();
                     script.launch(&app_id, &uris, token.as_deref());

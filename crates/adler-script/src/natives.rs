@@ -21,6 +21,10 @@ pub(crate) fn install(scope: &mut v8::PinScope, context: v8::Local<v8::Context>)
         ("layer", v8::Function::new(scope, layer)),
         ("launch", v8::Function::new(scope, launch)),
         ("revealSession", v8::Function::new(scope, reveal_session)),
+        (
+            "activateInputSource",
+            v8::Function::new(scope, activate_input_source),
+        ),
         ("timer", v8::Function::new(scope, timer)),
         ("cancelTimer", v8::Function::new(scope, cancel_timer)),
         ("shortcut", v8::Function::new(scope, shortcut)),
@@ -196,6 +200,16 @@ fn launch(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _:
 
 fn reveal_session(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
     request(scope, Request::RevealSession);
+}
+
+fn activate_input_source(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    if let Some(index) = arguments.get(0).uint32_value(scope) {
+        request(scope, Request::ActivateInputSource(index as usize));
+    }
 }
 
 fn timer(
