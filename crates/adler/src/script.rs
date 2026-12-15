@@ -3,7 +3,9 @@ use std::collections::HashMap;
 use adler_scene::taffy::prelude::*;
 use adler_scene::{Node, Scene, Visual};
 use adler_script::{Request, ScreenOutput, Script, ScriptKey, Toplevel};
-use adler_wayland::{DragIcon, Placement, ShortcutOptions, ShortcutPhase, Wake, Window};
+use adler_wayland::{
+    CursorShape, DragIcon, Placement, ShortcutOptions, ShortcutPhase, Wake, Window,
+};
 
 use crate::feed::{Feed, Update};
 use crate::{App, AppOptions, Error, Event};
@@ -105,6 +107,11 @@ pub fn run_script(
                 Request::WatchIdle { id, milliseconds } => window.watch_idle(id, milliseconds),
                 Request::UnwatchIdle(id) => window.unwatch_idle(id),
                 Request::RevealSession => window.reveal_session(),
+                Request::Crosshair(shown) => window.set_cursor(if shown {
+                    CursorShape::Crosshair
+                } else {
+                    CursorShape::Default
+                }),
                 Request::ActivateInputSource(index) => window.activate_input_source(index),
                 Request::Launch(app_id, uris) => {
                     let token = window.activation_token(Some(&app_id));

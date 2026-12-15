@@ -236,6 +236,7 @@ fn shape(cursor: CursorShape) -> wp_cursor_shape_device_v1::Shape {
         CursorShape::Grabbing => Shape::Grabbing,
         CursorShape::ColumnResize => Shape::ColResize,
         CursorShape::RowResize => Shape::RowResize,
+        CursorShape::Crosshair => Shape::Crosshair,
     }
 }
 

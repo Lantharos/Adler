@@ -82,6 +82,7 @@ interface Native {
   launch(appId: string, uris: string[]): void;
   giveFiles(uris: string[], icon?: string): void;
   revealSession(): void;
+  crosshair(shown: boolean): void;
   activateInputSource(index: number): void;
   timer(milliseconds: number): number;
   cancelTimer(id: number): void;
@@ -115,7 +116,7 @@ let ops: unknown[] = [];
 let scheduled = false;
 let nextId = 1;
 type Handler = (...args: number[]) => void;
-export type Listener = "click" | "drag" | "scroll" | "menu" | "hover" | "files" | "givefiles" | "layout";
+export type Listener = "click" | "drag" | "scroll" | "menu" | "move" | "hover" | "files" | "givefiles" | "layout";
 
 const handlers = new Map<number, Map<string, Handler>>();
 const fileHandlers = new Map<number, (uris: string[]) => void>();

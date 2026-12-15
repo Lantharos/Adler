@@ -26,6 +26,7 @@ pub(crate) fn install(scope: &mut v8::PinScope, context: v8::Local<v8::Context>)
         ("launch", v8::Function::new(scope, launch)),
         ("giveFiles", v8::Function::new(scope, give_files)),
         ("revealSession", v8::Function::new(scope, reveal_session)),
+        ("crosshair", v8::Function::new(scope, crosshair)),
         (
             "activateInputSource",
             v8::Function::new(scope, activate_input_source),
@@ -239,6 +240,15 @@ fn give_files(
 
 fn reveal_session(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
     request(scope, Request::RevealSession);
+}
+
+fn crosshair(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    let shown = arguments.get(0).boolean_value(scope);
+    request(scope, Request::Crosshair(shown));
 }
 
 fn activate_input_source(

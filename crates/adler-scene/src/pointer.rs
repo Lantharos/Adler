@@ -18,6 +18,7 @@ pub enum PointerEvent {
     DragEnd(Node, [f32; 2]),
     Scroll(Node, f32),
     Menu(Node, [f32; 2]),
+    Move(Node, [f32; 2]),
     FileHover(Node, bool),
     GiveFiles(Node),
 }
@@ -65,6 +66,11 @@ impl Scene {
         let motions = &self.roots[&root.0].motions;
         let target = self.hit(motions, root.0, Affine::IDENTITY, (0.0, 0.0), (x, y));
         let mut events = self.set_hovered(target);
+        if let Some(id) = self.listener(Listen::Move)
+            && let Some(local) = self.local(id)
+        {
+            events.push(PointerEvent::Move(Node(id), local));
+        }
         let Some(drag) = &mut self.drag else {
             return events;
         };

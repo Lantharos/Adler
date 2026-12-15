@@ -49,6 +49,7 @@ pub enum Request {
     ActivateInputSource(usize),
     Layer(Option<LayerSize>),
     GiveFiles(Vec<String>, Option<String>),
+    Crosshair(bool),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

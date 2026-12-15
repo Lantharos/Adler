@@ -71,6 +71,10 @@ export function quit(): void {
   adler.quit();
 }
 
+export function crosshair(shown: boolean): void {
+  adler.crosshair(shown);
+}
+
 export function revealSession(): void {
   adler.revealSession();
 }

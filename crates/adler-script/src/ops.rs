@@ -52,6 +52,7 @@ pub(crate) fn decode<'s>(
                     "drag" => Listen::Drag,
                     "scroll" => Listen::Scroll,
                     "menu" => Listen::Menu,
+                    "move" => Listen::Move,
                     "hover" => Listen::Hover,
                     "layout" => Listen::Layout,
                     "files" => Listen::Files,

@@ -1,7 +1,8 @@
-use wayland_client::protocol::wl_output;
+use wayland_client::protocol::{wl_output, wl_surface};
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum};
 
 use crate::state::State;
+use crate::surface::pane::SurfaceId;
 
 pub const OLDEST_OUTPUT: u32 = 2;
 pub const NEWEST_OUTPUT: u32 = 4;
@@ -54,6 +55,13 @@ impl Outputs {
             output.object.release();
         }
         true
+    }
+
+    fn entered(&mut self, object: &wl_output::WlOutput) -> bool {
+        let Some(output) = self.list.iter().find(|output| output.object == *object) else {
+            return false;
+        };
+        self.main.replace(output.name) != Some(output.name)
     }
 
     pub(crate) fn main(&self) -> Option<&Output> {
@@ -125,6 +133,27 @@ impl Dispatch<wl_output::WlOutput, u32> for State {
                 }
             }
             _ => {}
+        }
+    }
+}
+
+impl Dispatch<wl_surface::WlSurface, ()> for State {
+    fn event(
+        state: &mut Self,
+        surface: &wl_surface::WlSurface,
+        event: wl_surface::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let wl_surface::Event::Enter { output } = event else {
+            return;
+        };
+        if state.surface_ids.get(&surface.id()) == Some(&SurfaceId::MAIN)
+            && state.outputs.entered(&output)
+        {
+            state.changes.outputs = true;
+            state.changes.screen = true;
         }
     }
 }

@@ -32,6 +32,7 @@ export interface ViewProps {
   onDrag?: Drag;
   onScroll?: (delta: number) => void;
   onMenu?: (x: number, y: number) => void;
+  onMove?: (x: number, y: number) => void;
   onHover?: (hovered: boolean) => void;
   onFiles?: Files;
   givesFiles?: () => GivenFiles;
@@ -123,12 +124,13 @@ function applyStyle(id: number, style: Style | (() => Style) | undefined) {
 
 function view(props: ViewProps): AdlerNode {
   const id = host.create();
-  const { style, onClick, onDrag, onScroll, onMenu, onHover, onFiles, givesFiles, onLayout, represents, children } = props;
+  const { style, onClick, onDrag, onScroll, onMenu, onMove, onHover, onFiles, givesFiles, onLayout, represents, children } = props;
   applyStyle(id, style);
   if (onClick) host.on(id, "click", onClick);
   if (onDrag) listenToDrag(id, onDrag);
   if (onScroll) host.on(id, "scroll", onScroll);
   if (onMenu) host.on(id, "menu", onMenu);
+  if (onMove) host.on(id, "move", onMove);
   if (onHover) host.on(id, "hover", (entered) => onHover(entered === 1));
   if (onFiles) host.takeFiles(id, (over) => onFiles.hover?.(over), onFiles.drop);
   if (givesFiles) host.giveFiles(id, givesFiles);

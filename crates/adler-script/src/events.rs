@@ -24,6 +24,7 @@ impl Script {
             PointerEvent::DragEnd(node, [x, y]) => self.dispatch(node, "dragend", &[x, y]),
             PointerEvent::Scroll(node, delta) => self.dispatch(node, "scroll", &[delta]),
             PointerEvent::Menu(node, [x, y]) => self.dispatch(node, "menu", &[x, y]),
+            PointerEvent::Move(node, [x, y]) => self.dispatch(node, "move", &[x, y]),
             PointerEvent::FileHover(node, over) => {
                 self.dispatch(node, "filehover", &[f32::from(u8::from(over))])
             }

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use wayland_client::backend::ObjectId;
 use wayland_client::globals::GlobalListContents;
-use wayland_client::protocol::{wl_callback, wl_compositor, wl_registry, wl_surface};
+use wayland_client::protocol::{wl_callback, wl_compositor, wl_registry};
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
 use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1, wp_fractional_scale_v1,
@@ -207,7 +207,6 @@ impl Dispatch<wl_callback::WlCallback, SurfaceId> for State {
 }
 
 delegate_noop!(State: wl_compositor::WlCompositor);
-delegate_noop!(State: ignore wl_surface::WlSurface);
 delegate_noop!(State: wp_viewporter::WpViewporter);
 delegate_noop!(State: wp_viewport::WpViewport);
 delegate_noop!(State: wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1);
