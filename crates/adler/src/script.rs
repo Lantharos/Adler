@@ -187,6 +187,8 @@ fn toplevels(listed: &[adler_wayland::Toplevel]) -> Vec<Toplevel<'_>> {
             maximized: toplevel.state.maximized,
             always_on_top: toplevel.state.always_on_top,
             urgent: toplevel.state.urgent,
+            x11: toplevel.state.x11,
+            enlarged: toplevel.state.enlarged,
             icon_name: toplevel.icon.name.as_deref(),
             icon_pixels: toplevel
                 .icon

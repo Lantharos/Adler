@@ -60,6 +60,8 @@ export interface Toplevel {
   maximized: boolean;
   alwaysOnTop: boolean;
   urgent: boolean;
+  x11: boolean;
+  enlarged: boolean;
 }
 
 export type ToplevelAction = "activate" | "minimize" | "maximize" | "alwaysOnTop" | "notAlwaysOnTop" | "close";

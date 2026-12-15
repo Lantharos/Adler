@@ -17,6 +17,8 @@ pub struct Toplevel<'a> {
     pub maximized: bool,
     pub always_on_top: bool,
     pub urgent: bool,
+    pub x11: bool,
+    pub enlarged: bool,
     pub icon_name: Option<&'a str>,
     pub icon_pixels: Option<(u32, &'a Arc<[u8]>)>,
 }

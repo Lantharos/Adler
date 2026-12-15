@@ -137,7 +137,7 @@ impl Window {
             let list: ExtForeignToplevelListV1 = globals.bind(&qh, 1..=1, ())?;
             let decorations = globals.bind(&qh, 1..=2, ()).ok();
             let controls: Option<KestrelToplevelControlManagerV1> =
-                globals.bind(&qh, 1..=3, ()).ok();
+                globals.bind(&qh, 1..=4, ()).ok();
             state.toplevels = Some(Toplevels::new(list, controls, decorations));
         }
         state.shortcuts = globals.bind(&qh, 1..=1, ()).ok().map(Shortcuts::new);

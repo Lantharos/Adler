@@ -146,6 +146,8 @@ impl Script {
                         ("maximized", toplevel.maximized),
                         ("alwaysOnTop", toplevel.always_on_top),
                         ("urgent", toplevel.urgent),
+                        ("x11", toplevel.x11),
+                        ("enlarged", toplevel.enlarged),
                     ] {
                         let value = v8::Boolean::new(scope, value).into();
                         set(scope, field, value);
