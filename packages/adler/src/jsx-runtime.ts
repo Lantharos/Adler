@@ -15,6 +15,11 @@ export interface Drag {
   end?(velocityX: number, velocityY: number): void;
 }
 
+export interface Files {
+  hover?(over: boolean): void;
+  drop(uris: string[]): void;
+}
+
 export interface ViewProps {
   class?: string;
   style?: Style | (() => Style);
@@ -23,6 +28,7 @@ export interface ViewProps {
   onScroll?: (delta: number) => void;
   onMenu?: (x: number, y: number) => void;
   onHover?: (hovered: boolean) => void;
+  onFiles?: Files;
   onLayout?: (width: number, height: number) => void;
   represents?: number[];
   children?: Child;
@@ -103,13 +109,14 @@ function applyStyle(id: number, style: Style | (() => Style) | undefined) {
 
 function view(props: ViewProps): AdlerNode {
   const id = host.create();
-  const { style, onClick, onDrag, onScroll, onMenu, onHover, onLayout, represents, children } = props;
+  const { style, onClick, onDrag, onScroll, onMenu, onHover, onFiles, onLayout, represents, children } = props;
   applyStyle(id, style);
   if (onClick) host.on(id, "click", onClick);
   if (onDrag) listenToDrag(id, onDrag);
   if (onScroll) host.on(id, "scroll", onScroll);
   if (onMenu) host.on(id, "menu", onMenu);
   if (onHover) host.on(id, "hover", (entered) => onHover(entered === 1));
+  if (onFiles) host.takeFiles(id, (over) => onFiles.hover?.(over), onFiles.drop);
   if (onLayout) host.on(id, "layout", onLayout);
   represents?.forEach((toplevel) => host.represent(id, toplevel));
   if (isText(children)) host.text(id, String(children));

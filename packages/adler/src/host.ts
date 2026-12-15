@@ -41,6 +41,7 @@ export interface AppInfo {
   name: string;
   icon: string;
   launchable: boolean;
+  opensFiles: boolean;
 }
 
 export interface Toplevel {
@@ -70,7 +71,7 @@ interface Native {
   quit(): void;
   spawn(command: string[]): void;
   post(topic: string, json: string): void;
-  launch(appId: string): void;
+  launch(appId: string, uris: string[]): void;
   revealSession(): void;
   timer(milliseconds: number): number;
   cancelTimer(id: number): void;
@@ -83,6 +84,7 @@ interface Native {
 declare global {
   var adler: Native & {
     dispatch(node: number, event: string, ...args: number[]): void;
+    files(node: number, uris: string[]): void;
     key(key: Key): void;
     scroll(delta: number): void;
     toplevels(toplevels: Toplevel[]): void;
@@ -99,9 +101,10 @@ let ops: unknown[] = [];
 let scheduled = false;
 let nextId = 1;
 type Handler = (...args: number[]) => void;
-export type Listener = "click" | "drag" | "scroll" | "menu" | "hover" | "layout";
+export type Listener = "click" | "drag" | "scroll" | "menu" | "hover" | "files" | "layout";
 
 const handlers = new Map<number, Map<string, Handler>>();
+const fileHandlers = new Map<number, (uris: string[]) => void>();
 const listening = new Map<number, Set<Listener>>();
 const children = new Map<number, number[]>();
 const parents = new Map<number, number>();
@@ -111,6 +114,7 @@ const scrollListeners = new Set<(delta: number) => void>();
 
 globalThis.console = { log: (...parts: unknown[]) => adler.log(parts.map(String).join(" ")) } as Console;
 adler.dispatch = (node, event, ...args) => handlers.get(node)?.get(event)?.(...args);
+adler.files = (node, uris) => fileHandlers.get(node)?.(uris);
 adler.key = (key) => (key.pressed ? keyListeners : releaseListeners).forEach((listener) => listener(key));
 adler.scroll = (delta) => scrollListeners.forEach((listener) => listener(delta));
 
@@ -134,6 +138,7 @@ function forget(id: number) {
   children.delete(id);
   parents.delete(id);
   handlers.delete(id);
+  fileHandlers.delete(id);
   listening.delete(id);
 }
 
@@ -201,6 +206,11 @@ export const host = {
     if (kinds.has(kind)) return;
     kinds.add(kind);
     push(Op.Listen, id, kind);
+  },
+  takeFiles(id: number, hover: (over: boolean) => void, drop: (uris: string[]) => void) {
+    host.listen(id, "files");
+    host.handle(id, "filehover", (over) => hover(over === 1));
+    fileHandlers.set(id, drop);
   },
   handle(id: number, event: string, handler: Handler) {
     let events = handlers.get(id);

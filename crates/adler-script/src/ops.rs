@@ -53,6 +53,7 @@ pub(crate) fn decode<'s>(
                     "menu" => Listen::Menu,
                     "hover" => Listen::Hover,
                     "layout" => Listen::Layout,
+                    "files" => Listen::Files,
                     _ => Listen::Click,
                 },
             ),

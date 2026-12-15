@@ -18,6 +18,7 @@ pub enum PointerEvent {
     DragEnd(Node, [f32; 2]),
     Scroll(Node, f32),
     Menu(Node, [f32; 2]),
+    FileHover(Node, bool),
 }
 
 pub(crate) struct Drag {
@@ -109,8 +110,41 @@ impl Scene {
         })
     }
 
+    pub fn files_moved(&mut self, root: Node, x: f32, y: f32) -> Vec<PointerEvent> {
+        let motions = &self.roots[&root.0].motions;
+        let under = self.hit(motions, root.0, Affine::IDENTITY, (0.0, 0.0), (x, y));
+        let target = self.listener_above(under, Listen::Files);
+        self.set_file_target(target)
+    }
+
+    pub fn files_left(&mut self) -> Vec<PointerEvent> {
+        self.set_file_target(None)
+    }
+
+    pub fn takes_files(&self) -> bool {
+        self.file_target.is_some()
+    }
+
+    pub fn files_dropped(&mut self) -> Option<Node> {
+        self.file_target.take().map(Node)
+    }
+
+    fn set_file_target(&mut self, target: Option<NodeId>) -> Vec<PointerEvent> {
+        let previous = std::mem::replace(&mut self.file_target, target);
+        if previous == target {
+            return Vec::new();
+        }
+        let left = previous.map(|id| PointerEvent::FileHover(Node(id), false));
+        let entered = target.map(|id| PointerEvent::FileHover(Node(id), true));
+        left.into_iter().chain(entered).collect()
+    }
+
     fn listener(&self, listen: Listen) -> Option<NodeId> {
-        self.lineage(self.hovered).into_iter().find(|&id| {
+        self.listener_above(self.hovered, listen)
+    }
+
+    fn listener_above(&self, id: Option<NodeId>, listen: Listen) -> Option<NodeId> {
+        self.lineage(id).into_iter().find(|&id| {
             self.tree
                 .get_node_context(id)
                 .is_some_and(|data| data.states.listens.has(listen))

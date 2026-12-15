@@ -57,6 +57,7 @@ pub fn run_script(
                 }
                 Event::Outputs => script.outputs(&outputs(app.window()))?,
                 Event::Pointer(pointer) => script.pointer(pointer)?,
+                Event::Files(node, uris) => script.files(node, &uris)?,
                 Event::Dismissed(node) => script.dispatch(node, "close", &[])?,
                 Event::Key(key) => script.key(script_key(&key, true))?,
                 Event::KeyReleased(key) => script.key(script_key(&key, false))?,
@@ -87,9 +88,9 @@ pub fn run_script(
                 Request::WatchIdle { id, milliseconds } => window.watch_idle(id, milliseconds),
                 Request::UnwatchIdle(id) => window.unwatch_idle(id),
                 Request::RevealSession => window.reveal_session(),
-                Request::Launch(app_id) => {
+                Request::Launch(app_id, uris) => {
                     let token = window.activation_token();
-                    script.launch(&app_id, token.as_deref());
+                    script.launch(&app_id, &uris, token.as_deref());
                 }
                 Request::Activate(id) => window.activate_toplevel(id),
                 Request::Minimize(id) => window.minimize_toplevel(id),

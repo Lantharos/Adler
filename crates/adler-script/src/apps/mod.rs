@@ -11,13 +11,14 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::thread;
 
-use entry::{Entry, command_words, data_dirs, entries, find_entry};
+use entry::{Entry, commands, data_dirs, entries, find_entry, opens_files};
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct AppInfo {
     pub(crate) name: String,
     pub(crate) icon: Option<PathBuf>,
     pub(crate) exec: Option<String>,
+    pub(crate) opens_files: bool,
 }
 
 pub(crate) struct Listed {
@@ -64,9 +65,11 @@ impl Apps {
         listed
     }
 
-    pub(crate) fn launch(&mut self, app_id: &str, token: Option<&str>) {
+    pub(crate) fn launch(&mut self, app_id: &str, uris: &[String], token: Option<&str>) {
         if let Some(exec) = self.info(app_id).exec.clone() {
-            start(&command_words(&exec), token);
+            for command in commands(&exec, uris) {
+                start(&command, token);
+            }
         }
     }
 }
@@ -86,6 +89,7 @@ fn info_of(dirs: &[PathBuf], entry: Entry) -> Option<AppInfo> {
     Some(AppInfo {
         name: entry.name?,
         icon: entry.icon.and_then(|icon| icons::app_icon(dirs, &icon)),
+        opens_files: entry.exec.as_deref().is_some_and(opens_files),
         exec: entry.exec,
     })
 }

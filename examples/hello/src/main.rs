@@ -200,6 +200,7 @@ fn main() -> Result<(), adler::Error> {
         | Event::Outputs
         | Event::Dismissed(_)
         | Event::Pointer(_)
+        | Event::Files(..)
         | Event::KeyReleased(_)
         | Event::Scroll(_)
         | Event::Ready(_)

@@ -57,6 +57,6 @@ export function revealSession(): void {
   adler.revealSession();
 }
 
-export function launch(appId: string): void {
-  adler.launch(appId);
+export function launch(appId: string, uris: string[] = []): void {
+  adler.launch(appId, uris);
 }

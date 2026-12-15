@@ -17,6 +17,7 @@ use wayland_protocols::wp::cursor_shape::v1::client::{
 
 use crate::Changes;
 use crate::idle::IdleWatches;
+use crate::input::drop::Drops;
 use crate::input::keyboard::Keyboard;
 use crate::input::{CursorShape, InputEvent};
 use crate::output::{NEWEST_OUTPUT, OLDEST_OUTPUT, Outputs};
@@ -82,6 +83,7 @@ pub(crate) struct State {
     pub(crate) token: Option<String>,
     pub(crate) outputs: Outputs,
     pub(crate) session_lock: SessionLock,
+    pub(crate) drops: Option<Drops>,
 }
 
 impl State {
@@ -109,6 +111,7 @@ impl State {
             token: None,
             outputs: Outputs::default(),
             session_lock: SessionLock::Pending,
+            drops: None,
         }
     }
 }

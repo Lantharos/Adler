@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use wayland_client::backend::WaylandError;
 use wayland_client::globals::registry_queue_init;
 
-use wayland_client::protocol::{wl_compositor, wl_seat};
+use wayland_client::protocol::{wl_compositor, wl_data_device_manager, wl_seat};
 use wayland_client::{Connection, EventQueue};
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_manager_v1;
 use wayland_protocols::ext::foreign_toplevel_list::v1::client::ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1;
@@ -20,6 +20,7 @@ use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActiva
 
 use crate::Error;
 use crate::input::CursorShape;
+use crate::input::drop::Drops;
 use crate::output::{NEWEST_OUTPUT, OLDEST_OUTPUT};
 use crate::state::{PaneState, SCALE_DENOMINATOR, SessionLock, State};
 use crate::surface::glass::{GlassArea, GlassMaterial};
@@ -140,6 +141,10 @@ impl Window {
         }
         state.shortcuts = globals.bind(&qh, 1..=1, ()).ok().map(Shortcuts::new);
         state.idle = globals.bind(&qh, 1..=2, ()).ok().map(IdleWatches::new);
+        state.drops = globals
+            .bind::<wl_data_device_manager::WlDataDeviceManager, _, _>(&qh, 3..=3, ())
+            .ok()
+            .map(|manager| Drops::new(manager.get_data_device(&shared.seat, &qh, ())));
         while !(state.panes[&SurfaceId::MAIN].configured
             || state.session_lock == SessionLock::Refused)
             || state.formats.is_none()
@@ -319,13 +324,17 @@ impl Window {
                     }
                 });
                 let connection = guard.connection_fd();
+                let dropped = self.state.drops.as_ref().and_then(Drops::pipe);
                 let mut fds: Vec<PollFd> = std::iter::once(&connection)
+                    .chain(&dropped)
                     .chain(&wake.fds)
                     .map(|fd| PollFd::new(fd, PollFlags::IN))
                     .collect();
                 poll(&mut fds, timeout.as_ref())?;
+                let first_wake = 1 + usize::from(dropped.is_some());
+                let receiving = dropped.is_some() && !fds[1].revents().is_empty();
                 ready.extend(
-                    fds[1..]
+                    fds[first_wake..]
                         .iter()
                         .enumerate()
                         .filter(|(_, fd)| !fd.revents().is_empty())
@@ -339,6 +348,9 @@ impl Window {
                         Err(error) => return Err(error.into()),
                     }
                 }
+                if receiving && let Some(drops) = self.state.drops.as_mut() {
+                    drops.read(&mut self.state.input);
+                }
             }
             self.queue.dispatch_pending(&mut self.state)?;
             let now = Instant::now();
@@ -350,6 +362,12 @@ impl Window {
         changes.ready = ready;
         changes.due = due;
         Ok(changes)
+    }
+
+    pub fn accept_drop(&mut self, accept: bool) {
+        if let Some(drops) = self.state.drops.as_mut() {
+            drops.accept(accept);
+        }
     }
 
     pub fn set_cursor(&mut self, cursor: CursorShape) {

@@ -121,14 +121,17 @@ fn quit(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, _: v8::Retur
 }
 
 fn spawn(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    let Ok(command) = v8::Local::<v8::Array>::try_from(arguments.get(0)) else {
-        return;
+    crate::apps::spawn(&strings(scope, arguments.get(0)));
+}
+
+fn strings(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Vec<String> {
+    let Ok(array) = v8::Local::<v8::Array>::try_from(value) else {
+        return Vec::new();
     };
-    let words: Vec<String> = (0..command.length())
-        .filter_map(|index| command.get_index(scope, index))
-        .map(|word| word.to_rust_string_lossy(scope))
-        .collect();
-    crate::apps::spawn(&words);
+    (0..array.length())
+        .filter_map(|index| array.get_index(scope, index))
+        .map(|item| item.to_rust_string_lossy(scope))
+        .collect()
 }
 
 fn post(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
@@ -157,15 +160,21 @@ fn app_object<'s>(
         let value = v8::String::new(scope, value).expect("names are short");
         object.set(scope, key.into(), value.into());
     }
-    let key = v8::String::new(scope, "launchable").expect("short");
-    let launchable = v8::Boolean::new(scope, info.exec.is_some());
-    object.set(scope, key.into(), launchable.into());
+    for (field, value) in [
+        ("launchable", info.exec.is_some()),
+        ("opensFiles", info.opens_files),
+    ] {
+        let key = v8::String::new(scope, field).expect("short");
+        let value = v8::Boolean::new(scope, value);
+        object.set(scope, key.into(), value.into());
+    }
     object
 }
 
 fn launch(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
     let app_id = arguments.get(0).to_rust_string_lossy(scope);
-    request(scope, Request::Launch(app_id));
+    let uris = strings(scope, arguments.get(1));
+    request(scope, Request::Launch(app_id, uris));
 }
 
 fn reveal_session(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, _: v8::ReturnValue) {

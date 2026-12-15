@@ -1,3 +1,4 @@
+pub(crate) mod drop;
 pub(crate) mod keyboard;
 pub(crate) mod seat;
 
@@ -40,7 +41,7 @@ pub struct Key {
     pub repeat: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum InputEvent {
     PointerMoved {
         surface: SurfaceId,
@@ -63,6 +64,13 @@ pub enum InputEvent {
         x: f32,
         y: f32,
     },
+    DropMoved {
+        surface: SurfaceId,
+        x: f32,
+        y: f32,
+    },
+    DropLeft,
+    FilesDropped(Vec<String>),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -15,6 +15,7 @@ const ATLAS_SIZE: u32 = 2048;
 
 pub enum Event {
     Pointer(PointerEvent),
+    Files(Node, Vec<String>),
     Dismissed(Node),
     Key(Key),
     KeyReleased(Key),
@@ -283,6 +284,22 @@ impl App {
                         .pointer_scroll(dy)
                         .map_or(Event::Scroll(dy), Event::Pointer),
                 );
+            }
+            InputEvent::DropMoved { surface, x, y } => {
+                let Some(shown) = self.surfaces.get(&surface) else {
+                    return;
+                };
+                let events = self.scene.files_moved(shown.root, x, y);
+                self.window.accept_drop(self.scene.takes_files());
+                events
+            }
+            InputEvent::DropLeft => self.scene.files_left(),
+            InputEvent::FilesDropped(uris) => {
+                if let Some(node) = self.scene.files_dropped() {
+                    events.push(Event::Pointer(PointerEvent::FileHover(node, false)));
+                    events.push(Event::Files(node, uris));
+                }
+                return;
             }
             InputEvent::PointerButton { .. } => return,
         };

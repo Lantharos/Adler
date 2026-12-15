@@ -207,11 +207,11 @@ impl Script {
         self.represented.iter().map(|(&id, &node)| (node, id))
     }
 
-    pub fn launch(&mut self, app_id: &str, token: Option<&str>) {
+    pub fn launch(&mut self, app_id: &str, uris: &[String], token: Option<&str>) {
         self.isolate
             .get_slot_mut::<Apps>()
             .expect("set at startup")
-            .launch(app_id, token);
+            .launch(app_id, uris, token);
     }
 
     pub fn take_requests(&mut self) -> Vec<Request> {

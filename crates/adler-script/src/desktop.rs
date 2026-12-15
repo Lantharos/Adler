@@ -40,7 +40,7 @@ pub enum Request {
         milliseconds: u32,
     },
     UnwatchIdle(u32),
-    Launch(String),
+    Launch(String, Vec<String>),
     RevealSession,
 }
 

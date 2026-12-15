@@ -22,6 +22,9 @@ impl Script {
             PointerEvent::DragEnd(node, [x, y]) => self.dispatch(node, "dragend", &[x, y]),
             PointerEvent::Scroll(node, delta) => self.dispatch(node, "scroll", &[delta]),
             PointerEvent::Menu(node, [x, y]) => self.dispatch(node, "menu", &[x, y]),
+            PointerEvent::FileHover(node, over) => {
+                self.dispatch(node, "filehover", &[f32::from(u8::from(over))])
+            }
         }
     }
 
@@ -84,6 +87,22 @@ impl Script {
             vec![
                 v8::Integer::new_from_unsigned(scope, id).into(),
                 v8::Boolean::new(scope, idled).into(),
+            ]
+        })
+    }
+
+    pub fn files(&mut self, node: Node, uris: &[String]) -> Result<(), Error> {
+        let Some(&id) = self.ids.get(&node) else {
+            return Ok(());
+        };
+        self.call("files", |scope| {
+            let uris: Vec<v8::Local<v8::Value>> = uris
+                .iter()
+                .map(|uri| v8::String::new(scope, uri).expect("uris fit").into())
+                .collect();
+            vec![
+                v8::Integer::new_from_unsigned(scope, id).into(),
+                v8::Array::new_with_elements(scope, &uris).into(),
             ]
         })
     }
