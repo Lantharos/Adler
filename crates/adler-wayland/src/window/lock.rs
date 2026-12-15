@@ -1,6 +1,6 @@
 use crate::Error;
 use crate::output::OutputInfo;
-use crate::sources::InputSources;
+use crate::sources::{InputSource, InputSources};
 use crate::state::{PaneState, SessionLock};
 use crate::surface::pane::{Pane, SurfaceId};
 
@@ -28,7 +28,7 @@ impl Window {
         Some(id)
     }
 
-    pub fn input_sources(&self) -> Option<(&[String], usize)> {
+    pub fn input_sources(&self) -> Option<(&[InputSource], usize)> {
         self.state.input_sources.as_ref().map(InputSources::listed)
     }
 

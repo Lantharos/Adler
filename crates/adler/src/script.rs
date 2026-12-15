@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use adler_scene::taffy::prelude::*;
 use adler_scene::{Node, Scene, Visual};
-use adler_script::{Request, ScreenOutput, Script, ScriptKey, Toplevel};
+use adler_script::{ListedSource, Request, ScreenOutput, Script, ScriptKey, Toplevel};
 use adler_wayland::{
     CursorShape, DragIcon, Placement, ShortcutOptions, ShortcutPhase, Wake, Window,
 };
@@ -73,8 +73,18 @@ pub fn run_script(
                 Event::LockKeys(locks) => script.lock_keys(locks.caps_lock, locks.num_lock)?,
                 Event::Idle(id, idled) => script.idle(id, idled)?,
                 Event::InputSources => {
-                    if let Some((layouts, current)) = app.window().input_sources() {
-                        script.input_sources(layouts, current)?;
+                    if let Some((sources, current)) = app.window().input_sources() {
+                        let listed: Vec<ListedSource> = sources
+                            .iter()
+                            .map(|source| ListedSource {
+                                kind: &source.kind,
+                                id: &source.id,
+                                engine: source.engine.as_ref().map(|engine| {
+                                    [&*engine.name, &*engine.symbol, &*engine.language]
+                                }),
+                            })
+                            .collect();
+                        script.input_sources(&listed, current)?;
                     }
                 }
                 Event::Modifiers(modifiers) => script.modifiers([

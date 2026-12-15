@@ -1,4 +1,5 @@
 import type { Style } from "./style.ts";
+import type { InputSource } from "./inputs.ts";
 
 const enum Op {
   Create = 0,
@@ -107,7 +108,7 @@ declare global {
     shortcutEvent(id: number, phase: string, output?: string): void;
     lockKeys(capsLock: boolean, numLock: boolean): void;
     idleEvent(id: number, idled: boolean): void;
-    inputSourcesEvent(layouts: string[], current: number): void;
+    inputSourcesEvent(sources: InputSource[], current: number): void;
     modifiersEvent(shift: boolean, ctrl: boolean, alt: boolean, logo: boolean): void;
   };
 }

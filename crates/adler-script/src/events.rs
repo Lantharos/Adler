@@ -2,6 +2,12 @@ use adler_scene::{Node, PointerEvent};
 
 use crate::{Error, Script};
 
+pub struct ListedSource<'a> {
+    pub kind: &'a str,
+    pub id: &'a str,
+    pub engine: Option<[&'a str; 3]>,
+}
+
 pub struct ScreenOutput {
     pub id: u32,
     pub name: String,
@@ -119,14 +125,26 @@ impl Script {
         })
     }
 
-    pub fn input_sources(&mut self, layouts: &[String], current: usize) -> Result<(), Error> {
+    pub fn input_sources(&mut self, sources: &[ListedSource], current: usize) -> Result<(), Error> {
         self.call("inputSourcesEvent", |scope| {
-            let layouts: Vec<v8::Local<v8::Value>> = layouts
+            let sources: Vec<v8::Local<v8::Value>> = sources
                 .iter()
-                .map(|layout| v8::String::new(scope, layout).expect("short").into())
+                .map(|source| {
+                    let object = v8::Object::new(scope);
+                    let mut fields = vec![("type", source.kind), ("id", source.id)];
+                    if let Some([name, symbol, language]) = source.engine {
+                        fields.extend([("name", name), ("symbol", symbol), ("language", language)]);
+                    }
+                    for (name, value) in fields {
+                        let name = v8::String::new(scope, name).expect("short");
+                        let value = v8::String::new(scope, value).expect("short");
+                        object.set(scope, name.into(), value.into());
+                    }
+                    object.into()
+                })
                 .collect();
             vec![
-                v8::Array::new_with_elements(scope, &layouts).into(),
+                v8::Array::new_with_elements(scope, &sources).into(),
                 v8::Integer::new_from_unsigned(scope, current as u32).into(),
             ]
         })

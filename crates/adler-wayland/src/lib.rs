@@ -14,6 +14,7 @@ pub use input::{CursorShape, InputEvent, Key, Modifiers, PointerButton};
 pub use kbvm::{Keysym, syms};
 pub use output::OutputInfo;
 pub use shortcuts::{LockKeys, ShortcutEvent, ShortcutOptions, ShortcutPhase};
+pub use sources::{EngineName, InputSource};
 pub use surface::glass::{GlassArea, GlassMaterial};
 pub use surface::pane::{Frame, SurfaceId};
 pub use surface::popup::{Direction, PopupPosition};

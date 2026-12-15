@@ -5,9 +5,21 @@ use wayland_client::{Connection, Dispatch, QueueHandle};
 
 use crate::state::State;
 
+pub struct InputSource {
+    pub kind: String,
+    pub id: String,
+    pub engine: Option<EngineName>,
+}
+
+pub struct EngineName {
+    pub name: String,
+    pub symbol: String,
+    pub language: String,
+}
+
 pub(crate) struct InputSources {
     object: KestrelInputSourcesV1,
-    layouts: Vec<String>,
+    sources: Vec<InputSource>,
     current: usize,
     complete: bool,
 }
@@ -16,14 +28,14 @@ impl InputSources {
     pub(crate) fn new(object: KestrelInputSourcesV1) -> Self {
         Self {
             object,
-            layouts: Vec::new(),
+            sources: Vec::new(),
             current: 0,
             complete: true,
         }
     }
 
-    pub(crate) fn listed(&self) -> (&[String], usize) {
-        (&self.layouts, self.current)
+    pub(crate) fn listed(&self) -> (&[InputSource], usize) {
+        (&self.sources, self.current)
     }
 
     pub(crate) fn activate(&self, index: usize) {
@@ -44,12 +56,29 @@ impl Dispatch<KestrelInputSourcesV1, ()> for State {
             return;
         };
         match event {
-            kestrel_input_sources_v1::Event::Source { layout } => {
+            kestrel_input_sources_v1::Event::Source { kind, id } => {
                 if sources.complete {
-                    sources.layouts.clear();
+                    sources.sources.clear();
                     sources.complete = false;
                 }
-                sources.layouts.push(layout);
+                sources.sources.push(InputSource {
+                    kind,
+                    id,
+                    engine: None,
+                });
+            }
+            kestrel_input_sources_v1::Event::Engine {
+                name,
+                symbol,
+                language,
+            } => {
+                if let Some(source) = sources.sources.last_mut() {
+                    source.engine = Some(EngineName {
+                        name,
+                        symbol,
+                        language,
+                    });
+                }
             }
             kestrel_input_sources_v1::Event::Current { index } => {
                 sources.current = index as usize;

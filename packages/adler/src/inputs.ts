@@ -1,7 +1,15 @@
 import { createSignal } from "./signals.ts";
 
+export interface InputSource {
+  type: "xkb" | "ibus";
+  id: string;
+  name?: string;
+  symbol?: string;
+  language?: string;
+}
+
 export interface InputSources {
-  layouts: string[];
+  sources: InputSource[];
   current: number;
 }
 
@@ -15,7 +23,7 @@ export interface Modifiers {
 const [sources, setSources] = createSignal<InputSources | null>(null);
 const modifierListeners = new Set<(modifiers: Modifiers) => void>();
 
-adler.inputSourcesEvent = (layouts, current) => setSources({ layouts, current });
+adler.inputSourcesEvent = (sources, current) => setSources({ sources, current });
 adler.modifiersEvent = (shift, ctrl, alt, logo) =>
   modifierListeners.forEach((listener) => listener({ shift, ctrl, alt, logo }));
 
