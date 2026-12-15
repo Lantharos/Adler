@@ -15,12 +15,16 @@ pub enum TextAlign {
     End,
 }
 
+const TABULAR: &str = "\"tnum\" on";
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextStyle {
     pub size: f32,
     pub weight: f32,
     pub align: TextAlign,
     pub truncate: bool,
+    pub tracking: f32,
+    pub tabular: bool,
 }
 
 impl Default for TextStyle {
@@ -30,6 +34,8 @@ impl Default for TextStyle {
             weight: 400.0,
             align: TextAlign::Start,
             truncate: false,
+            tracking: 0.0,
+            tabular: false,
         }
     }
 }
@@ -66,6 +72,10 @@ impl TextSystem {
         )));
         builder.push_default(StyleProperty::FontSize(style.size));
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight)));
+        builder.push_default(StyleProperty::LetterSpacing(style.tracking * style.size));
+        if style.tabular {
+            builder.push_default(StyleProperty::FontFeatures(TABULAR.into()));
+        }
         let mut layout = builder.build(text);
         let alignment = match style.align {
             TextAlign::Start => Alignment::Start,

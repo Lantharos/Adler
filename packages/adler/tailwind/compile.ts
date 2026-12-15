@@ -95,7 +95,9 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
     "ease-thrown": { settle: "thrown" },
     "ease-arrive": { settle: "arrive" },
     "ease-follow": { settle: "follow" },
+    "ease-smooth": { settle: "smooth" },
     truncate: { truncate: true },
+    "tabular-nums": { tabular: true },
     "overflow-hidden": { clip: true },
   };
   if (utility in fixed) {
@@ -161,6 +163,9 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
       else if (/^\[\d+(\.\d+)?px\]$/.test(value)) style.fontSize = arbitrary(value, name);
       else style.color = color(value, theme, name);
       return;
+    case "tracking":
+      style.tracking = ems(value, name);
+      return;
     case "border":
       if (/^\d+$/.test(value) || value.startsWith("[") && value.endsWith("px]")) style.borderWidth = length(value, name) as number;
       else style.borderColor = color(value, theme, name);
@@ -201,6 +206,12 @@ function arbitrary(value: string, name: string): number {
   const pixels = /^\[(\d+(?:\.\d+)?)(?:px)?\]$/.exec(value);
   if (!pixels) throw new Error(`"${name}" takes a size in pixels`);
   return Number(pixels[1]);
+}
+
+function ems(value: string, name: string): number {
+  const spacing = /^\[(-?\d*\.?\d+)em\]$/.exec(value);
+  if (!spacing) throw new Error(`"${name}" takes a spacing in em`);
+  return Number(spacing[1]);
 }
 
 function degrees(value: string, name: string): number {

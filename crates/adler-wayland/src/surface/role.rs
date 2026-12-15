@@ -1,11 +1,15 @@
-use wayland_client::protocol::wl_surface;
+use wayland_client::protocol::{wl_output, wl_surface};
 use wayland_client::{Connection, Dispatch, QueueHandle};
+use wayland_protocols::ext::session_lock::v1::client::{
+    ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1,
+};
 use wayland_protocols::xdg::shell::client::{xdg_popup, xdg_surface, xdg_toplevel, xdg_wm_base};
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 
 use crate::Error;
-use crate::state::State;
+use crate::state::{SessionLock, State};
 use crate::surface::pane::SurfaceId;
+use crate::surface::ready::announce_locked;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layer {
@@ -52,6 +56,7 @@ pub struct LayerOptions {
 pub enum Role {
     Toplevel { title: String, app_id: String },
     Layer(LayerOptions),
+    Lock,
 }
 
 pub(crate) enum RoleObjects {
@@ -62,6 +67,10 @@ pub(crate) enum RoleObjects {
     Layer {
         surface: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
     },
+    Lock {
+        lock: ext_session_lock_v1::ExtSessionLockV1,
+        _surface: ext_session_lock_surface_v1::ExtSessionLockSurfaceV1,
+    },
 }
 
 impl RoleObjects {
@@ -69,6 +78,7 @@ impl RoleObjects {
         role: Role,
         size: (u32, u32),
         surface: &wl_surface::WlSurface,
+        output: &wl_output::WlOutput,
         wm_base: Option<&xdg_wm_base::XdgWmBase>,
         globals: &wayland_client::globals::GlobalList,
         qh: &QueueHandle<State>,
@@ -120,13 +130,31 @@ impl RoleObjects {
                     surface: layer_surface,
                 }
             }
+            Role::Lock => {
+                let manager: ext_session_lock_manager_v1::ExtSessionLockManagerV1 =
+                    globals.bind(qh, 1..=1, ())?;
+                let lock = manager.lock(qh, ());
+                manager.destroy();
+                let surface = lock.get_lock_surface(surface, output, qh, ());
+                Self::Lock {
+                    lock,
+                    _surface: surface,
+                }
+            }
         })
     }
 
     pub(crate) fn xdg_surface(&self) -> Option<&xdg_surface::XdgSurface> {
         match self {
             Self::Toplevel { xdg_surface, .. } => Some(xdg_surface),
-            Self::Layer { .. } => None,
+            Self::Layer { .. } | Self::Lock { .. } => None,
+        }
+    }
+
+    pub(crate) fn lock(&self) -> Option<&ext_session_lock_v1::ExtSessionLockV1> {
+        match self {
+            Self::Lock { lock, .. } => Some(lock),
+            _ => None,
         }
     }
 
@@ -209,4 +237,53 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for State {
     }
 }
 
+impl Dispatch<ext_session_lock_v1::ExtSessionLockV1, ()> for State {
+    fn event(
+        state: &mut Self,
+        _: &ext_session_lock_v1::ExtSessionLockV1,
+        event: ext_session_lock_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            ext_session_lock_v1::Event::Locked => {
+                state.session_lock = SessionLock::Locked;
+                announce_locked();
+            }
+            ext_session_lock_v1::Event::Finished => {
+                state.session_lock = SessionLock::Refused;
+                state.changes.close = true;
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<ext_session_lock_surface_v1::ExtSessionLockSurfaceV1, ()> for State {
+    fn event(
+        state: &mut Self,
+        surface: &ext_session_lock_surface_v1::ExtSessionLockSurfaceV1,
+        event: ext_session_lock_surface_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let ext_session_lock_surface_v1::Event::Configure {
+            serial,
+            width,
+            height,
+        } = event
+        {
+            surface.ack_configure(serial);
+            let pane = state
+                .panes
+                .get_mut(&SurfaceId::MAIN)
+                .expect("the main surface is always there");
+            pane.settle((width, height), &mut state.changes, SurfaceId::MAIN);
+        }
+    }
+}
+
 wayland_client::delegate_noop!(State: zwlr_layer_shell_v1::ZwlrLayerShellV1);
+wayland_client::delegate_noop!(State: ext_session_lock_manager_v1::ExtSessionLockManagerV1);

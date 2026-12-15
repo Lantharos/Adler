@@ -114,6 +114,10 @@ impl App {
         })
     }
 
+    pub fn finish(&mut self) -> Result<(), Error> {
+        self.window.finish()
+    }
+
     pub fn window(&self) -> &Window {
         &self.window
     }

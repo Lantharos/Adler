@@ -17,6 +17,8 @@ impl Scene {
                     weight: Some(style.weight),
                     align: Some(style.align),
                     truncate: Some(style.truncate),
+                    tracking: Some(style.tracking),
+                    tabular: Some(style.tabular),
                     color: Some(color),
                 },
                 Some(Text {

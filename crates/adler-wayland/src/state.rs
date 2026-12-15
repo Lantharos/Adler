@@ -51,6 +51,13 @@ impl PaneState {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SessionLock {
+    Pending,
+    Locked,
+    Refused,
+}
+
 pub(crate) struct State {
     pub(crate) panes: HashMap<SurfaceId, PaneState>,
     pub(crate) surface_ids: HashMap<ObjectId, SurfaceId>,
@@ -72,6 +79,7 @@ pub(crate) struct State {
     pub(crate) shortcuts: Option<Shortcuts>,
     pub(crate) token: Option<String>,
     pub(crate) output: Output,
+    pub(crate) session_lock: SessionLock,
 }
 
 impl State {
@@ -97,6 +105,7 @@ impl State {
             shortcuts: None,
             token: None,
             output: Output::default(),
+            session_lock: SessionLock::Pending,
         }
     }
 }

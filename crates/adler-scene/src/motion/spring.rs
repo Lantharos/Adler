@@ -31,6 +31,10 @@ impl Spring {
         duration: 0.32,
         bounce: 0.35,
     };
+    pub const SMOOTH: Self = Self {
+        duration: 0.35,
+        bounce: 0.0,
+    };
     pub const FOLLOW: Self = Self {
         duration: 0.0,
         bounce: 0.0,

@@ -93,7 +93,7 @@ pub fn run_script(
             }
         }
         if script.quitting() {
-            return Ok(());
+            return app.finish();
         }
         script.apply(app.scene());
         app.present()?;

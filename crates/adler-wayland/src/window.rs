@@ -20,7 +20,7 @@ use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActiva
 
 use crate::Error;
 use crate::input::{CursorShape, InputEvent};
-use crate::state::{PaneState, SCALE_DENOMINATOR, State};
+use crate::state::{PaneState, SCALE_DENOMINATOR, SessionLock, State};
 use crate::surface::glass::{GlassArea, GlassMaterial};
 use crate::surface::pane::{Frame, Globals, Pane, SurfaceId};
 use crate::surface::popup::{PopupObjects, PopupPosition, positioner};
@@ -133,18 +133,21 @@ impl Window {
 
         let main = Pane::new(&shared, SurfaceId::MAIN, &qh);
         shared.dmabuf.get_surface_feedback(&main.surface, &qh, ());
+        let output = globals.bind::<wl_output::WlOutput, _, _>(&qh, 2..=4, ())?;
         let size = (options.width, options.height);
         let role = RoleObjects::new(
             options.role,
             size,
             &main.surface,
+            &output,
             shared.wm_base.as_ref(),
             &globals,
             &qh,
         )?;
-        main.surface.commit();
+        if role.lock().is_none() {
+            main.surface.commit();
+        }
 
-        globals.bind::<wl_output::WlOutput, _, _>(&qh, 2..=4, ())?;
         let mut state = State::new(cursor_shapes);
         state.panes.insert(SurfaceId::MAIN, PaneState::new(size));
         state.surface_ids.insert(main.object(), SurfaceId::MAIN);
@@ -156,7 +159,10 @@ impl Window {
             state.toplevels = Some(Toplevels::new(list, controls, decorations));
         }
         state.shortcuts = globals.bind(&qh, 1..=1, ()).ok().map(Shortcuts::new);
-        while !state.panes[&SurfaceId::MAIN].configured || state.formats.is_none() {
+        while !(state.panes[&SurfaceId::MAIN].configured
+            || state.session_lock == SessionLock::Refused)
+            || state.formats.is_none()
+        {
             queue.blocking_dispatch(&mut state)?;
         }
         let formats = state.formats.take().expect("the loop waited for formats");
@@ -173,6 +179,20 @@ impl Window {
             role,
             activation: globals.bind(&qh, 1..=1, ()).ok(),
         })
+    }
+
+    pub fn finish(&mut self) -> Result<(), Error> {
+        let Some(lock) = self.role.lock() else {
+            return Ok(());
+        };
+        while self.state.session_lock == SessionLock::Pending {
+            self.queue.blocking_dispatch(&mut self.state)?;
+        }
+        if self.state.session_lock == SessionLock::Locked {
+            lock.unlock_and_destroy();
+            self.connection.roundtrip()?;
+        }
+        Ok(())
     }
 
     pub fn main_device(&self) -> u64 {

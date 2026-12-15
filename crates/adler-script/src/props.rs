@@ -141,6 +141,7 @@ impl Props {
                 Some("thrown") => Spring::THROWN,
                 Some("arrive") => Spring::ARRIVE,
                 Some("follow") => Spring::FOLLOW,
+                Some("smooth") => Spring::SMOOTH,
                 _ => Spring::SNAPPY,
             },
             layout_id: read.string("layoutId"),
@@ -155,6 +156,8 @@ impl Props {
             }),
             color: read.color("color"),
             truncate: read.boolean("truncate").then_some(true),
+            tracking: read.number("tracking"),
+            tabular: read.boolean("tabular").then_some(true),
         };
         Self {
             layout,
