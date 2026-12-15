@@ -3,12 +3,25 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[derive(Default)]
 pub(crate) struct Entry {
     pub(crate) name: Option<String>,
+    pub(crate) generic_name: Option<String>,
+    pub(crate) comment: Option<String>,
     pub(crate) icon: Option<String>,
     pub(crate) exec: Option<String>,
+    pub(crate) keywords: Vec<String>,
+    pub(crate) categories: Vec<String>,
+    pub(crate) actions: Vec<Action>,
     pub(crate) shown: bool,
     pub(crate) file: Option<PathBuf>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Action {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) exec: String,
 }
 
 impl Entry {
@@ -21,25 +34,61 @@ impl Entry {
 
     pub(crate) fn parse(text: &str) -> Self {
         let mut entry = Self {
-            name: None,
-            icon: None,
-            exec: None,
             shown: true,
-            file: None,
+            ..Self::default()
         };
-        let mut in_main = false;
+        let mut group = Group::Other;
+        let mut listed = Vec::new();
+        let mut actions: HashMap<String, (Option<String>, Option<String>)> = HashMap::new();
         for line in text.lines() {
-            if line.starts_with('[') {
-                in_main = line == "[Desktop Entry]";
+            if let Some(name) = line
+                .strip_prefix('[')
+                .and_then(|line| line.strip_suffix(']'))
+            {
+                group = match name.strip_prefix("Desktop Action ") {
+                    _ if name == "Desktop Entry" => Group::Main,
+                    Some(action) => Group::Action(action.to_owned()),
+                    None => Group::Other,
+                };
                 continue;
             }
-            let Some((key, value)) = line.split_once('=').filter(|_| in_main) else {
+            let Some((key, value)) = line.split_once('=') else {
                 continue;
             };
+            let main = match &group {
+                Group::Main => true,
+                Group::Action(action) => {
+                    let (name, exec) = actions.entry(action.clone()).or_default();
+                    match key {
+                        "Name" => name.get_or_insert_with(|| value.to_owned()),
+                        "Exec" => exec.get_or_insert_with(|| value.to_owned()),
+                        _ => continue,
+                    };
+                    continue;
+                }
+                Group::Other => false,
+            };
+            if !main {
+                continue;
+            }
             let field = match key {
                 "Name" => &mut entry.name,
+                "GenericName" => &mut entry.generic_name,
+                "Comment" => &mut entry.comment,
                 "Icon" => &mut entry.icon,
                 "Exec" => &mut entry.exec,
+                "Keywords" => {
+                    entry.keywords = list(value);
+                    continue;
+                }
+                "Categories" => {
+                    entry.categories = list(value);
+                    continue;
+                }
+                "Actions" => {
+                    listed = list(value);
+                    continue;
+                }
                 "NoDisplay" | "Hidden" => {
                     entry.shown &= value != "true";
                     continue;
@@ -52,8 +101,33 @@ impl Entry {
             };
             field.get_or_insert_with(|| value.to_owned());
         }
+        entry.actions = listed
+            .into_iter()
+            .filter_map(|id| {
+                let (name, exec) = actions.remove(&id)?;
+                Some(Action {
+                    id,
+                    name: name?,
+                    exec: exec?,
+                })
+            })
+            .collect();
         entry
     }
+}
+
+enum Group {
+    Main,
+    Action(String),
+    Other,
+}
+
+fn list(value: &str) -> Vec<String> {
+    value
+        .split(';')
+        .filter(|item| !item.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 pub(crate) fn data_home() -> Option<PathBuf> {

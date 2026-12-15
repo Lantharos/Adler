@@ -210,11 +210,21 @@ impl Script {
         self.represented.iter().map(|(&id, &node)| (node, id))
     }
 
-    pub fn launch(&mut self, app_id: &str, uris: &[String], token: Option<&str>) {
+    pub fn launch(
+        &mut self,
+        app_id: &str,
+        action: Option<&str>,
+        uris: &[String],
+        token: Option<&str>,
+    ) {
         self.isolate
             .get_slot_mut::<Apps>()
             .expect("set at startup")
-            .launch(app_id, uris, token);
+            .launch(app_id, action, uris, token);
+    }
+
+    pub fn open(&mut self, uri: &str, token: Option<&str>) {
+        crate::apps::spawn(&["gio".into(), "open".into(), uri.into()], token);
     }
 
     pub fn image(&mut self, source: &str) -> Option<Image> {

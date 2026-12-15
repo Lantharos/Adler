@@ -44,7 +44,12 @@ pub enum Request {
         milliseconds: u32,
     },
     UnwatchIdle(u32),
-    Launch(String, Vec<String>),
+    Launch {
+        app_id: String,
+        action: Option<String>,
+        uris: Vec<String>,
+    },
+    Open(String),
     RevealSession,
     ActivateInputSource(usize),
     ActivateInputProperty(String, bool),

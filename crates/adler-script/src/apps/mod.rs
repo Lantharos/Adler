@@ -11,11 +11,16 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::thread;
 
-use entry::{Entry, commands, data_dirs, entries, find_entry, opens_files};
+use entry::{Action, Entry, commands, data_dirs, entries, find_entry, opens_files};
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct AppInfo {
     pub(crate) name: String,
+    pub(crate) generic_name: Option<String>,
+    pub(crate) comment: Option<String>,
+    pub(crate) keywords: Vec<String>,
+    pub(crate) categories: Vec<String>,
+    pub(crate) actions: Vec<Action>,
     pub(crate) icon: Option<PathBuf>,
     pub(crate) exec: Option<String>,
     pub(crate) opens_files: bool,
@@ -66,8 +71,23 @@ impl Apps {
         listed
     }
 
-    pub(crate) fn launch(&mut self, app_id: &str, uris: &[String], token: Option<&str>) {
-        if let Some(exec) = self.info(app_id).exec.clone() {
+    pub(crate) fn launch(
+        &mut self,
+        app_id: &str,
+        action: Option<&str>,
+        uris: &[String],
+        token: Option<&str>,
+    ) {
+        let info = self.info(app_id);
+        let exec = match action {
+            Some(action) => info
+                .actions
+                .iter()
+                .find(|listed| listed.id == action)
+                .map(|listed| listed.exec.clone()),
+            None => info.exec.clone(),
+        };
+        if let Some(exec) = exec {
             for command in commands(&exec, uris) {
                 start(&command, token);
             }
@@ -89,6 +109,11 @@ fn lookup(app_id: &str) -> Option<AppInfo> {
 fn info_of(dirs: &[PathBuf], entry: Entry) -> Option<AppInfo> {
     Some(AppInfo {
         name: entry.name?,
+        generic_name: entry.generic_name,
+        comment: entry.comment,
+        keywords: entry.keywords,
+        categories: entry.categories,
+        actions: entry.actions,
         icon: entry.icon.and_then(|icon| icons::app_icon(dirs, &icon)),
         opens_files: entry.exec.as_deref().is_some_and(opens_files),
         exec: entry.exec,
@@ -96,8 +121,8 @@ fn info_of(dirs: &[PathBuf], entry: Entry) -> Option<AppInfo> {
     })
 }
 
-pub(crate) fn spawn(command: &[String]) {
-    start(command, None);
+pub(crate) fn spawn(command: &[String], token: Option<&str>) {
+    start(command, token);
 }
 
 fn start(command: &[String], token: Option<&str>) {
