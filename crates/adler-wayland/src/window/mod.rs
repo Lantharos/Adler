@@ -52,6 +52,7 @@ pub struct WindowOptions {
     pub width: u32,
     pub height: u32,
     pub list_toplevels: bool,
+    pub reopen_lost: bool,
 }
 
 pub struct Window {
@@ -145,7 +146,8 @@ impl Window {
             let controls: Option<KestrelToplevelControlManagerV1> =
                 globals.bind(&qh, 1..=4, ()).ok();
             state.toplevels = Some(Toplevels::new(list, controls, decorations));
-            state.launches = globals.bind(&qh, 2..=2, ()).ok();
+            let version = if options.reopen_lost { 3 } else { 2 };
+            state.launches = globals.bind(&qh, version..=version, ()).ok();
         }
         state.shortcuts = globals.bind(&qh, 2..=2, ()).ok().map(Shortcuts::new);
         state.idle = globals.bind(&qh, 1..=2, ()).ok().map(IdleWatches::new);

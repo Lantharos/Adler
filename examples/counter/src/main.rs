@@ -10,6 +10,7 @@ fn main() -> Result<(), adler::Error> {
             width: 420,
             height: 260,
             list_toplevels: false,
+            reopen_lost: false,
         },
         include_str!(concat!(env!("OUT_DIR"), "/main.js")),
         Vec::new(),

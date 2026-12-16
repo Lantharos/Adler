@@ -93,6 +93,7 @@ pub(crate) struct State {
     pub(crate) given: Option<Given>,
     pub(crate) launching: Vec<(String, String)>,
     pub(crate) launches: Option<KestrelActivationV1>,
+    pub(crate) lost: Vec<String>,
 }
 
 impl State {
@@ -127,6 +128,7 @@ impl State {
             given: None,
             launching: Vec::new(),
             launches: None,
+            lost: Vec::new(),
         }
     }
 }

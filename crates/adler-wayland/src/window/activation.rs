@@ -16,6 +16,10 @@ impl Window {
         self.state.token.take()
     }
 
+    pub fn take_lost(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.state.lost)
+    }
+
     pub fn launching(&self) -> Vec<String> {
         self.state
             .launching

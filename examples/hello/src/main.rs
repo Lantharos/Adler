@@ -158,6 +158,7 @@ fn main() -> Result<(), adler::Error> {
             width: 560,
             height: 300,
             list_toplevels: false,
+            reopen_lost: false,
         },
         scene,
     )?

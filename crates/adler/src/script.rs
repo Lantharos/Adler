@@ -54,6 +54,10 @@ pub fn run_script(
                     let listed = app.window().toplevels();
                     script.toplevels(&toplevels(&listed))?;
                     script.launching(&app.window().launching())?;
+                    for app_id in app.window_mut().take_lost() {
+                        let token = app.window_mut().activation_token(Some(&app_id));
+                        script.launch(&app_id, &[], token.as_deref());
+                    }
                 }
                 Event::Screen => {
                     if let Some(size) = app.window().screen_size() {

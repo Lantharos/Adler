@@ -41,6 +41,7 @@ impl Dispatch<KestrelActivationV1, ()> for State {
             kestrel_activation_v1::Event::Launched { token } => {
                 state.launching.retain(|(known, _)| *known != token);
             }
+            kestrel_activation_v1::Event::Reopen { app_id } => state.lost.push(app_id),
             _ => return,
         }
         state.changes.toplevels = true;

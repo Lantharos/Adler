@@ -38,6 +38,7 @@ pub struct AppOptions {
     pub width: u32,
     pub height: u32,
     pub list_toplevels: bool,
+    pub reopen_lost: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -110,6 +111,7 @@ impl App {
             width: options.width,
             height: options.height,
             list_toplevels: options.list_toplevels,
+            reopen_lost: options.reopen_lost,
         })?;
         let mut renderer =
             Renderer::new(window.main_device(), window.preferred_formats(), ATLAS_SIZE)?;
