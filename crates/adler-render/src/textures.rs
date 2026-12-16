@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use adler_scene::Image;
+use adler_scene::{Canvas, Image, Region};
 use ash::vk;
 
 use crate::Error;
@@ -96,21 +96,59 @@ impl Textures {
         Ok(())
     }
 
-    fn upload(
+    pub(crate) fn paint(
         &mut self,
         gpu: &Gpu,
         cmd: vk::CommandBuffer,
-        slot: usize,
-        picture: &Image,
-    ) -> Result<Texture, Error> {
+        staging: &mut HostBuffer,
+        canvases: &[Canvas],
+    ) -> Result<(), Error> {
+        let mut changes = Vec::new();
+        for canvas in canvases {
+            let fresh = !self.textures.contains_key(&canvas.id);
+            if fresh {
+                let texture = self.allocate(gpu, canvas.width, canvas.height, 1)?;
+                self.textures.insert(canvas.id, texture);
+            }
+            let texture = self.textures.get_mut(&canvas.id).expect("allocated above");
+            texture.last_used = self.frame;
+            if let Some((region, pixels)) = canvas.take_changed(fresh) {
+                changes.push((texture.image, fresh, region, pixels));
+            }
+        }
+        staging.reserve(
+            gpu,
+            changes.iter().map(|change| change.3.len() as u64).sum(),
+        )?;
+        let mut offset = 0;
+        for (image, fresh, region, pixels) in changes {
+            staging.write_at(offset, &pixels);
+            let from = if fresh {
+                vk::ImageLayout::UNDEFINED
+            } else {
+                vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
+            };
+            copy_into(
+                gpu,
+                cmd,
+                (staging.buffer, offset as u64),
+                image,
+                region,
+                from,
+            );
+            offset += pixels.len();
+        }
+        Ok(())
+    }
+
+    fn allocate(&self, gpu: &Gpu, width: u32, height: u32, levels: u32) -> Result<Texture, Error> {
         let device = &gpu.device;
         let format = vk::Format::R8G8B8A8_UNORM;
         let extent = vk::Extent3D {
-            width: picture.width,
-            height: picture.height,
+            width,
+            height,
             depth: 1,
         };
-        let levels = picture.width.max(picture.height).max(1).ilog2() + 1;
         let image = unsafe {
             device.create_image(
                 &vk::ImageCreateInfo::default()
@@ -152,6 +190,30 @@ impl Textures {
                 None,
             )?
         };
+        Ok(Texture {
+            image,
+            memory,
+            view,
+            last_used: self.frame,
+        })
+    }
+
+    fn upload(
+        &mut self,
+        gpu: &Gpu,
+        cmd: vk::CommandBuffer,
+        slot: usize,
+        picture: &Image,
+    ) -> Result<Texture, Error> {
+        let device = &gpu.device;
+        let extent = vk::Extent3D {
+            width: picture.width,
+            height: picture.height,
+            depth: 1,
+        };
+        let levels = picture.width.max(picture.height).max(1).ilog2() + 1;
+        let texture = self.allocate(gpu, picture.width, picture.height, levels)?;
+        let image = texture.image;
         let mut staging = HostBuffer::new(
             gpu,
             picture.pixels.len() as u64,
@@ -256,12 +318,7 @@ impl Textures {
             ],
         );
         self.uploads.push((slot, staging));
-        Ok(Texture {
-            image,
-            memory,
-            view,
-            last_used: self.frame,
-        })
+        Ok(texture)
     }
 
     pub(crate) fn destroy(&mut self, gpu: &Gpu) {
@@ -301,4 +358,80 @@ fn corners([width, height]: [i32; 2]) -> [vk::Offset3D; 2] {
             z: 1,
         },
     ]
+}
+
+fn copy_into(
+    gpu: &Gpu,
+    cmd: vk::CommandBuffer,
+    (buffer, offset): (vk::Buffer, u64),
+    image: vk::Image,
+    region: Region,
+    from: vk::ImageLayout,
+) {
+    let device = &gpu.device;
+    let barrier = |old: vk::ImageLayout,
+                   new: vk::ImageLayout,
+                   stages: [vk::PipelineStageFlags2; 2],
+                   access: [vk::AccessFlags2; 2]| {
+        let barrier = [vk::ImageMemoryBarrier2::default()
+            .src_stage_mask(stages[0])
+            .src_access_mask(access[0])
+            .dst_stage_mask(stages[1])
+            .dst_access_mask(access[1])
+            .old_layout(old)
+            .new_layout(new)
+            .image(image)
+            .subresource_range(mip_range(0, 1))];
+        unsafe {
+            device.cmd_pipeline_barrier2(
+                cmd,
+                &vk::DependencyInfo::default().image_memory_barriers(&barrier),
+            )
+        };
+    };
+    barrier(
+        from,
+        vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+        [
+            vk::PipelineStageFlags2::FRAGMENT_SHADER,
+            vk::PipelineStageFlags2::COPY,
+        ],
+        [
+            vk::AccessFlags2::SHADER_SAMPLED_READ,
+            vk::AccessFlags2::TRANSFER_WRITE,
+        ],
+    );
+    unsafe {
+        device.cmd_copy_buffer_to_image(
+            cmd,
+            buffer,
+            image,
+            vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            &[vk::BufferImageCopy::default()
+                .buffer_offset(offset)
+                .image_subresource(mip_layers(0))
+                .image_offset(vk::Offset3D {
+                    x: region.x0,
+                    y: region.y0,
+                    z: 0,
+                })
+                .image_extent(vk::Extent3D {
+                    width: region.width(),
+                    height: region.height(),
+                    depth: 1,
+                })],
+        );
+    }
+    barrier(
+        vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+        vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+        [
+            vk::PipelineStageFlags2::COPY,
+            vk::PipelineStageFlags2::FRAGMENT_SHADER,
+        ],
+        [
+            vk::AccessFlags2::TRANSFER_WRITE,
+            vk::AccessFlags2::SHADER_SAMPLED_READ,
+        ],
+    );
 }

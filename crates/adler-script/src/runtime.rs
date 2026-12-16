@@ -382,6 +382,8 @@ impl Script {
                         .apply(scene, self.nodes[&id], &source, fit, tint)
                 }
                 Op::Preview(id, toplevel) => scene.set_preview(self.nodes[&id], toplevel),
+                Op::Ink(id, tool) => scene.set_ink(self.nodes[&id], tool),
+                Op::ShowInk(id, strokes, shown) => scene.show_ink(self.nodes[&id], &strokes, shown),
                 Op::Represent(id, toplevel) => {
                     self.represented.insert(toplevel, self.nodes[&id]);
                 }

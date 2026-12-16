@@ -17,6 +17,7 @@ pub(crate) struct Frame {
     pub(crate) glyphs: HostBuffer,
     pub(crate) images: HostBuffer,
     pub(crate) staging: HostBuffer,
+    pub(crate) canvas: HostBuffer,
 }
 
 impl Frame {
@@ -74,6 +75,11 @@ impl Frame {
                 INITIAL_STAGING_BYTES,
                 vk::BufferUsageFlags::TRANSFER_SRC,
             )?,
+            canvas: HostBuffer::new(
+                gpu,
+                INITIAL_STAGING_BYTES,
+                vk::BufferUsageFlags::TRANSFER_SRC,
+            )?,
         })
     }
 
@@ -95,6 +101,7 @@ impl Frame {
         self.glyphs.destroy(gpu);
         self.images.destroy(gpu);
         self.staging.destroy(gpu);
+        self.canvas.destroy(gpu);
         unsafe {
             gpu.device.destroy_semaphore(self.rendered, None);
             gpu.device.destroy_fence(self.fence, None);

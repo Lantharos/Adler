@@ -3,6 +3,7 @@ pub(crate) mod drop;
 pub(crate) mod give;
 pub(crate) mod keyboard;
 pub(crate) mod seat;
+pub(crate) mod tablet;
 
 use kbvm::Keysym;
 
@@ -43,8 +44,15 @@ pub struct Key {
     pub repeat: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pen {
+    pub pressure: f32,
+    pub eraser: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum InputEvent {
+    Pen(Option<Pen>),
     PointerMoved {
         surface: SurfaceId,
         x: f32,

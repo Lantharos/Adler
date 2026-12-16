@@ -1,6 +1,6 @@
 use bytemuck::{Pod, Zeroable};
 
-use crate::{Image, Region};
+use crate::{Canvas, Image, Region};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GlassScheme {
@@ -94,6 +94,7 @@ pub struct DisplayList {
     pub glyphs: Vec<GlyphQuad>,
     pub images: Vec<ImageQuad>,
     pub textures: Vec<Image>,
+    pub canvases: Vec<Canvas>,
     pub batches: Vec<Batch>,
     pub damage: Vec<Region>,
     pub glass: Vec<GlassArea>,
@@ -119,6 +120,12 @@ impl DisplayList {
             self.textures.push(image.clone());
         }
         self.extend(BatchKind::Image(image.id), self.images.len());
+        self.images.push(quad);
+    }
+
+    pub(crate) fn push_canvas(&mut self, canvas: &Canvas, quad: ImageQuad) {
+        self.canvases.push(canvas.clone());
+        self.extend(BatchKind::Image(canvas.id), self.images.len());
         self.images.push(quad);
     }
 
@@ -148,6 +155,7 @@ impl Default for DisplayList {
             glyphs: Vec::new(),
             images: Vec::new(),
             textures: Vec::new(),
+            canvases: Vec::new(),
             batches: Vec::new(),
             damage: Vec::new(),
             glass: Vec::new(),

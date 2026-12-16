@@ -1,6 +1,6 @@
 use adler_scene::{
-    Align, Color, Fit, LayerKeyboard, LayerPlacement, Level, Listen, Node, PopupPlacement, Scene,
-    Side,
+    Align, Color, Fit, InkStyle, InkTool, LayerKeyboard, LayerPlacement, Level, Listen, Node,
+    PopupPlacement, Scene, Side,
 };
 
 use crate::props::{Props, parse_color};
@@ -22,6 +22,8 @@ pub(crate) enum Op {
     Cover(u32, u32),
     Preview(u32, u32),
     Layer(u32, LayerPlacement),
+    Ink(u32, Option<InkTool>),
+    ShowInk(u32, Vec<u32>, bool),
 }
 
 #[derive(Default)]
@@ -136,6 +138,40 @@ pub(crate) fn decode<'s>(
                         keyboard,
                     },
                 )
+            }
+            16 => {
+                let kind = next().to_rust_string_lossy(scope);
+                let color = parse_color(&next().to_rust_string_lossy(scope)).unwrap_or_default();
+                let width = next().number_value(scope).unwrap_or_default() as f32;
+                let opacity = next().number_value(scope).unwrap_or(1.0) as f32;
+                let pressure = next().boolean_value(scope);
+                let beneath = next().boolean_value(scope);
+                let erase_radius = next().number_value(scope).unwrap_or_default() as f32;
+                let pen = (kind == "pen").then_some(InkStyle {
+                    color,
+                    width,
+                    pressure,
+                    opacity,
+                });
+                Op::Ink(
+                    first,
+                    (kind != "none").then_some(InkTool {
+                        pen,
+                        beneath,
+                        erase_radius,
+                    }),
+                )
+            }
+            17 => {
+                let shown = next().boolean_value(scope);
+                let list = v8::Local::<v8::Array>::try_from(next()).expect("strokes are a list");
+                let strokes = (0..list.length())
+                    .filter_map(|index| {
+                        let value = list.get_index(scope, index)?;
+                        value.uint32_value(scope)
+                    })
+                    .collect();
+                Op::ShowInk(first, strokes, shown)
             }
             unknown => panic!("Adler's script host sent op {unknown}"),
         });

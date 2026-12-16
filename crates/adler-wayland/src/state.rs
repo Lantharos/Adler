@@ -21,6 +21,7 @@ use crate::input::copy::Clipboard;
 use crate::input::drop::Drops;
 use crate::input::give::Given;
 use crate::input::keyboard::Keyboard;
+use crate::input::tablet::Tablets;
 use crate::input::{CursorShape, InputEvent};
 use crate::input_mode::InputMode;
 use crate::output::{NEWEST_OUTPUT, OLDEST_OUTPUT, Outputs};
@@ -79,6 +80,7 @@ pub(crate) struct State {
     pub(crate) pointer: Option<wl_pointer::WlPointer>,
     pub(crate) touch: Option<wl_touch::WlTouch>,
     pub(crate) touch_point: Option<i32>,
+    pub(crate) tablets: Option<Tablets>,
     pub(crate) cursor_shapes: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
     pub(crate) cursor_device: Option<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1>,
     pub(crate) cursor: CursorShape,
@@ -120,6 +122,7 @@ impl State {
             pointer: None,
             touch: None,
             touch_point: None,
+            tablets: None,
             cursor_shapes,
             cursor_device: None,
             cursor: CursorShape::Default,

@@ -43,6 +43,7 @@ impl Scene {
                     image: element.image,
                     motion: Motion::default(),
                     preview: None,
+                    ink: None,
                 },
             )
             .expect("taffy accepts new leaves");
@@ -97,6 +98,8 @@ impl Scene {
         self.text_nodes.retain(|id| !doomed.contains(id));
         self.layout_listeners.retain(|id| !doomed.contains(id));
         self.reported.retain(|id, _| !doomed.contains(id));
+        self.ink_nodes.retain(|id| !doomed.contains(id));
+        self.inking = gone(self.inking, &doomed);
         if self
             .drag
             .as_ref()
@@ -104,9 +107,8 @@ impl Scene {
         {
             self.drag = None;
         }
-        let gone = |slot: Option<NodeId>| slot.filter(|id| !doomed.contains(id));
-        self.hovered = gone(self.hovered);
-        self.pressed = gone(self.pressed);
+        self.hovered = gone(self.hovered, &doomed);
+        self.pressed = gone(self.pressed, &doomed);
         doomed.into_iter().map(Node).collect()
     }
 
@@ -162,4 +164,8 @@ impl Scene {
             self.touch_layout(node.0);
         }
     }
+}
+
+fn gone(slot: Option<NodeId>, doomed: &[NodeId]) -> Option<NodeId> {
+    slot.filter(|id| !doomed.contains(id))
 }

@@ -202,6 +202,7 @@ fn main() -> Result<(), adler::Error> {
         | Event::Dismissed(_)
         | Event::SheetColor(..)
         | Event::Pointer(_)
+        | Event::Inked(..)
         | Event::Files(..)
         | Event::KeyReleased(_)
         | Event::Scroll(_)

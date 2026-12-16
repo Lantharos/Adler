@@ -179,6 +179,8 @@ impl Renderer {
         frame.begin(&self.gpu)?;
         self.textures
             .prepare(&self.gpu, frame.cmd, self.current, &list.textures)?;
+        self.textures
+            .paint(&self.gpu, frame.cmd, &mut frame.canvas, &list.canvases)?;
         self.atlas
             .record_upload(&self.gpu, frame.cmd, &mut frame.staging, atlas)?;
 

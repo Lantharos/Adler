@@ -15,6 +15,7 @@ use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_manager_v1;
 use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_manager_v1;
 use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1;
 use wayland_protocols::wp::linux_drm_syncobj::v1::client::wp_linux_drm_syncobj_manager_v1;
+use wayland_protocols::wp::tablet::zv2::client::zwp_tablet_manager_v2::ZwpTabletManagerV2;
 use wayland_protocols::wp::viewporter::client::wp_viewporter;
 use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
 
@@ -22,6 +23,7 @@ use crate::Error;
 use crate::input::CursorShape;
 use crate::input::copy::Clipboard;
 use crate::input::drop::Drops;
+use crate::input::tablet::Tablets;
 use crate::output::{NEWEST_OUTPUT, OLDEST_OUTPUT};
 use crate::state::{PaneState, SCALE_DENOMINATOR, SessionLock, State};
 use crate::surface::glass::{GlassArea, GlassLens, GlassMaterial, GlassRole};
@@ -162,7 +164,7 @@ impl Window {
         state.shortcuts = globals.bind(&qh, 2..=2, ()).ok().map(Shortcuts::new);
         state.idle = globals.bind(&qh, 1..=2, ()).ok().map(IdleWatches::new);
         state.overlaps = globals.bind(&qh, 1..=1, ()).ok().map(OverlapWatches::new);
-        if let Ok(modes) = globals.bind::<KestrelInputModeManagerV1, _, _>(&qh, 2..=2, ()) {
+        if let Ok(modes) = globals.bind::<KestrelInputModeManagerV1, _, _>(&qh, 3..=3, ()) {
             modes.get_input_mode(&qh, ());
         }
         if role.shell() {
@@ -176,6 +178,10 @@ impl Window {
                 .ok()
                 .map(|manager| Clipboard::new(manager, &shared.seat, &qh));
         }
+        state.tablets = globals
+            .bind::<ZwpTabletManagerV2, _, _>(&qh, 1..=1, ())
+            .ok()
+            .map(|manager| Tablets::new(&manager, &shared.seat, &qh));
         state.drops = globals
             .bind::<wl_data_device_manager::WlDataDeviceManager, _, _>(&qh, 3..=3, ())
             .ok()

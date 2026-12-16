@@ -13,6 +13,7 @@ taffy.workspace = true
 bytemuck.workspace = true
 image.workspace = true
 resvg.workspace = true
+tiny-skia.workspace = true
 
 [lints]
 workspace = true

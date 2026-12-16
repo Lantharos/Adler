@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use adler_render::{NewTarget, Presentation, Renderer};
-use adler_scene::{LayerPlacement, Node, PointerEvent, Scene};
+use adler_scene::{Inked, LayerPlacement, Node, Pen, PointerEvent, Scene};
 use adler_text::{GlyphAtlas, TextSystem};
 use adler_wayland::{
     Dmabuf, Frame, GlassArea, GlassLens, GlassMaterial, GlassScheme, InputEvent, Key, LockKeys,
@@ -17,6 +17,7 @@ const RINA_TINT: f32 = 0.35;
 
 pub enum Event {
     Pointer(PointerEvent),
+    Inked(Node, Inked),
     Files(Node, Vec<String>),
     Dismissed(Node),
     SheetColor(Node, [u32; 3]),
@@ -340,6 +341,12 @@ impl App {
 
     fn input(&mut self, input: InputEvent, events: &mut Vec<Event>) {
         let pointer = match input {
+            InputEvent::Pen(pen) => {
+                return self.scene.set_pen(pen.map(|pen| Pen {
+                    pressure: pen.pressure,
+                    eraser: pen.eraser,
+                }));
+            }
             InputEvent::PointerMoved { surface, x, y } => {
                 let Some(shown) = self.surfaces.get(&surface) else {
                     return;
@@ -396,6 +403,12 @@ impl App {
             InputEvent::PointerButton { .. } => return,
         };
         events.extend(pointer.into_iter().map(Event::Pointer));
+        events.extend(
+            self.scene
+                .take_inked()
+                .into_iter()
+                .map(|(node, inked)| Event::Inked(node, inked)),
+        );
     }
 
     fn hidden(&self, id: SurfaceId) -> bool {

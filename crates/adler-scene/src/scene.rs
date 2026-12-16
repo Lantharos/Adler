@@ -7,6 +7,7 @@ use taffy::{AvailableSpace, NodeId, Size, Style, TaffyTree};
 
 use crate::damage::DamageTracker;
 use crate::element::States;
+use crate::ink::{Ink, Inked, Pen};
 use crate::interaction::Group;
 use crate::motion::{Affine, Motions, Resize};
 use crate::paint::{Painter, Placement};
@@ -31,6 +32,7 @@ pub(crate) struct NodeData {
     pub(crate) image: Option<Picture>,
     pub(crate) motion: Motion,
     pub(crate) preview: Option<u32>,
+    pub(crate) ink: Option<Box<Ink>>,
 }
 
 #[derive(Default)]
@@ -73,6 +75,10 @@ pub struct Scene {
     pub(crate) file_target: Option<NodeId>,
     pub(crate) layout_listeners: Vec<NodeId>,
     pub(crate) reported: HashMap<NodeId, [f32; 2]>,
+    pub(crate) ink_nodes: Vec<NodeId>,
+    pub(crate) inking: Option<NodeId>,
+    pub(crate) inked: Vec<(Node, Inked)>,
+    pub(crate) pen: Option<Pen>,
 }
 
 impl Scene {
@@ -89,6 +95,7 @@ impl Scene {
                     image: None,
                     motion: Motion::default(),
                     preview: None,
+                    ink: None,
                 },
             )
             .expect("a fresh tree accepts its root");
@@ -104,6 +111,10 @@ impl Scene {
             file_target: None,
             layout_listeners: Vec::new(),
             reported: HashMap::new(),
+            ink_nodes: Vec::new(),
+            inking: None,
+            inked: Vec::new(),
+            pen: None,
         }
     }
 
@@ -289,6 +300,7 @@ impl Scene {
         let mut motions = std::mem::take(&mut surface.motions);
         damage.begin();
         motions.begin();
+        self.prepare_inks(root.0, scale);
         let mut painter = Painter {
             scene: self,
             scale,
@@ -314,6 +326,7 @@ impl Scene {
         let mut list = painter.list;
         damage.finish(&mut list);
         motions.finish();
+        self.settle_inks(root.0);
         let surface = self.surface_mut(root);
         surface.damage = damage;
         surface.motions = motions;

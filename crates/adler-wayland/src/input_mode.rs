@@ -11,6 +11,7 @@ pub struct InputMode {
     pub touch: bool,
     pub tablet: bool,
     pub keyboard: bool,
+    pub pen: bool,
 }
 
 impl Dispatch<KestrelInputModeV1, ()> for State {
@@ -27,6 +28,7 @@ impl Dispatch<KestrelInputModeV1, ()> for State {
             kestrel_input_mode_v1::Event::Touch { touch } => mode.touch = touch != 0,
             kestrel_input_mode_v1::Event::TabletMode { tablet } => mode.tablet = tablet != 0,
             kestrel_input_mode_v1::Event::Keyboard { attached } => mode.keyboard = attached != 0,
+            kestrel_input_mode_v1::Event::Pen { pen } => mode.pen = pen != 0,
             _ => return,
         }
         if mode != state.input_mode {

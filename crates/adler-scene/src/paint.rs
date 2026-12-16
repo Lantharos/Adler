@@ -352,6 +352,32 @@ impl Painter<'_> {
             );
         }
 
+        if let Some(ink) = &data.ink
+            && let Some(canvas) = ink.canvas()
+        {
+            let (rect, [cos, sin]) = drawn.affine.fold(pixels(rect, scale));
+            self.list.push_canvas(
+                canvas,
+                ImageQuad {
+                    rect,
+                    uv: [0.0, 0.0, 1.0, 1.0],
+                    shape: [0.0, drawn.opacity, cos, sin],
+                    tint: UNTINTED,
+                    shadow: UNSHADOWED,
+                },
+            );
+            let changed = ink.damage;
+            if !changed.is_empty() {
+                let (left, top) = (rect[0] as i32, rect[1] as i32);
+                self.list.damage.push(Region::new(
+                    changed.x0 + left,
+                    changed.y0 + top,
+                    changed.x1 + left,
+                    changed.y1 + top,
+                ));
+            }
+        }
+
         if let Some(text_layout) = data.text.as_ref().and_then(|text| text.layout.as_ref()) {
             let content = (
                 x + layout.padding.left + layout.border.left,

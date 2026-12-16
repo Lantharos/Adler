@@ -3,6 +3,7 @@ mod damage;
 mod display;
 mod element;
 mod image;
+mod ink;
 mod interaction;
 mod layer;
 mod motion;
@@ -21,6 +22,7 @@ pub use display::{
     PreviewArea, Quad, Rounding,
 };
 pub use image::{Fit, Image};
+pub use ink::{Canvas, InkStyle, InkTool, Inked, Pen, Sample, Stroke};
 pub use layer::{LayerKeyboard, LayerPlacement, Level};
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;

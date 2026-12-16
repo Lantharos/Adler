@@ -9,8 +9,9 @@ mod script;
 mod sheets;
 
 pub use adler_scene::{
-    Align, Border, Color, Element, Fit, Image, Listen, Motion, Node, Picture, PointerEvent,
-    PopupPlacement, Scene, Side, Spring, Transform, Variants, Visual, taffy,
+    Align, Border, Color, Element, Fit, Image, InkStyle, Listen, Motion, Node, Picture,
+    PointerEvent, PopupPlacement, Sample, Scene, Side, Spring, Stroke, Transform, Variants, Visual,
+    taffy,
 };
 pub use adler_script::{
     FoundApp, InstalledApp, data_folders, find_app, find_icon, installed_apps,

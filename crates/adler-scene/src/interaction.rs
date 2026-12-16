@@ -171,7 +171,7 @@ impl Scene {
             .find_map(|&child| self.hit(motions, child, affine, (x, y), point))
             .or_else(|| {
                 let data = self.tree.get_node_context(id)?;
-                data.states.hit_testable().then_some(id)
+                (data.states.hit_testable() || self.inks_at(id)).then_some(id)
             })
     }
 }

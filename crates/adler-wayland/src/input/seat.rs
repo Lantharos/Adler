@@ -227,6 +227,13 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
 
 impl State {
     pub(crate) fn apply_cursor(&self) {
+        if let Some((device, serial)) = self
+            .tablets
+            .as_ref()
+            .and_then(|tablets| tablets.near.as_ref())
+        {
+            device.set_shape(*serial, wayland_shape(self.cursor));
+        }
         let Some(serial) = self.enter_serial else {
             return;
         };

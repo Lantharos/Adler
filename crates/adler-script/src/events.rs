@@ -1,4 +1,4 @@
-use adler_scene::{Node, PointerEvent};
+use adler_scene::{Inked, Node, PointerEvent};
 
 use crate::{Error, Script};
 
@@ -46,6 +46,25 @@ impl Script {
                 self.dispatch(node, "filehover", &[f32::from(u8::from(over))])
             }
             PointerEvent::GiveFiles(node) => self.dispatch(node, "givefiles", &[]),
+        }
+    }
+
+    pub fn inked(&mut self, node: Node, inked: &Inked) -> Result<(), Error> {
+        match inked {
+            Inked::Drawn(id, samples) => {
+                let numbers: Vec<f32> = std::iter::once(*id as f32)
+                    .chain(
+                        samples
+                            .iter()
+                            .flat_map(|sample| [sample.x, sample.y, sample.pressure]),
+                    )
+                    .collect();
+                self.dispatch(node, "inkdrawn", &numbers)
+            }
+            Inked::Erased(ids) => {
+                let numbers: Vec<f32> = ids.iter().map(|&id| id as f32).collect();
+                self.dispatch(node, "inkerased", &numbers)
+            }
         }
     }
 
@@ -166,9 +185,15 @@ impl Script {
         })
     }
 
-    pub fn input_mode(&mut self, touch: bool, tablet: bool, keyboard: bool) -> Result<(), Error> {
+    pub fn input_mode(
+        &mut self,
+        touch: bool,
+        tablet: bool,
+        keyboard: bool,
+        pen: bool,
+    ) -> Result<(), Error> {
         self.call("inputModeEvent", |scope| {
-            [touch, tablet, keyboard]
+            [touch, tablet, keyboard, pen]
                 .iter()
                 .map(|&on| v8::Boolean::new(scope, on).into())
                 .collect()

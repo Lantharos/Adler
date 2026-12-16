@@ -18,7 +18,19 @@ const enum Op {
   Preview = 13,
   Layer = 14,
   Sheet = 15,
+  Ink = 16,
+  ShowInk = 17,
 }
+
+export interface InkPen {
+  color: string;
+  width: number;
+  opacity?: number;
+  pressure?: boolean;
+  beneath?: boolean;
+}
+
+export type InkTool = InkPen | "eraser" | null;
 
 export type Edge = "top" | "right" | "bottom" | "left";
 
@@ -171,7 +183,7 @@ declare global {
     workspacePointedEvent(active: number, count: number): void;
     idleEvent(id: number, idled: boolean): void;
     overlapEvent(id: number, windows: [number, number, number, number][]): void;
-    inputModeEvent(touch: boolean, tablet: boolean, keyboard: boolean): void;
+    inputModeEvent(touch: boolean, tablet: boolean, keyboard: boolean, pen: boolean): void;
     inputSourcesEvent(sources: InputSource[], current: number, properties: ListedProperty[]): void;
     modifiersEvent(shift: boolean, ctrl: boolean, alt: boolean, logo: boolean): void;
   };
@@ -197,7 +209,8 @@ globalThis.console = { log: (...parts: unknown[]) => adler.log(parts.map(String)
 adler.dispatch = (node, event, ...args) => handlers.get(node)?.get(event)?.(...args);
 adler.files = (node, uris) => fileHandlers.get(node)?.(uris);
 adler.key = ({ root, ...key }) => {
-  (key.pressed ? keyListeners : releaseListeners).forEach((listener) => listener(key));
+  const listening = key.pressed ? keyListeners : releaseListeners;
+  for (const listener of [...listening]) if (listening.has(listener)) listener(key);
   if (key.pressed) surfaceKeyListeners.get(root)?.(key);
 };
 adler.scroll = (delta) => scrollListeners.forEach((listener) => listener(delta));
@@ -288,6 +301,14 @@ export const host = {
     const [top, right, bottom, left] = place.margin ?? [0, 0, 0, 0];
     const edges = (place.anchor ?? []).reduce((bits, edge) => bits | EDGE_BITS[edge], 0);
     push(Op.Layer, id, place.output ?? -1, place.level ?? "top", edges, place.width, place.height, place.exclusiveZone ?? 0, top, right, bottom, left, place.input ?? true, place.keyboard ?? "none");
+  },
+  ink(id: number, tool: InkTool, eraser: number) {
+    const pen = typeof tool === "object" ? tool : null;
+    const kind = pen ? "pen" : tool === "eraser" ? "eraser" : "none";
+    push(Op.Ink, id, kind, pen?.color ?? "", pen?.width ?? 0, pen?.opacity ?? 1, pen?.pressure ?? false, pen?.beneath ?? false, eraser);
+  },
+  showInk(id: number, strokes: number[], shown: boolean) {
+    push(Op.ShowInk, id, shown, strokes);
   },
   mount(id: number) {
     push(Op.Mount, id);

@@ -66,6 +66,7 @@ pub fn run_script(
                 }
                 Event::Outputs => script.outputs(&outputs(app.window()))?,
                 Event::Pointer(pointer) => script.pointer(pointer)?,
+                Event::Inked(node, inked) => script.inked(node, &inked)?,
                 Event::Files(node, uris) => script.files(node, &uris)?,
                 Event::Dismissed(node) => script.dispatch(node, "close", &[])?,
                 Event::SheetColor(node, color) => {
@@ -91,7 +92,7 @@ pub fn run_script(
                 Event::Overlap(id, windows) => script.overlap(id, &windows)?,
                 Event::InputMode => {
                     let mode = app.window().input_mode();
-                    script.input_mode(mode.touch, mode.tablet, mode.keyboard)?
+                    script.input_mode(mode.touch, mode.tablet, mode.keyboard, mode.pen)?
                 }
                 Event::InputSources => {
                     if let Some(listed) = app.window().input_sources() {

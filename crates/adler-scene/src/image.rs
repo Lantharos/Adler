@@ -6,6 +6,10 @@ use crate::Error;
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
+pub(crate) fn next_id() -> u64 {
+    NEXT_ID.fetch_add(1, Ordering::Relaxed)
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Fit {
     #[default]
@@ -35,7 +39,7 @@ impl Image {
             "pixels are RGBA"
         );
         Self {
-            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
+            id: next_id(),
             width,
             height,
             pixels: pixels.into(),

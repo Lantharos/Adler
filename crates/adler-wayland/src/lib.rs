@@ -12,7 +12,7 @@ mod toplevels;
 mod window;
 
 pub use input::give::DragIcon;
-pub use input::{CursorShape, InputEvent, Key, Modifiers, PointerButton};
+pub use input::{CursorShape, InputEvent, Key, Modifiers, Pen, PointerButton};
 pub use input_mode::InputMode;
 pub use kbvm::{Keysym, syms};
 pub use output::OutputInfo;

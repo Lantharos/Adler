@@ -66,6 +66,10 @@ impl Scene {
         let motions = &self.roots[&root.0].motions;
         let target = self.hit(motions, root.0, Affine::IDENTITY, (0.0, 0.0), (x, y));
         let mut events = self.set_hovered(target);
+        if let Some(id) = self.inking {
+            self.extend_ink(id);
+            return events;
+        }
         if let Some(id) = self.listener(Listen::Move)
             && let Some(local) = self.local(id)
         {
@@ -94,6 +98,15 @@ impl Scene {
     }
 
     pub fn pointer_button(&mut self, pressed: bool) -> Vec<PointerEvent> {
+        if pressed && let Some(id) = self.inking_under() {
+            self.inking = Some(id);
+            self.begin_ink(id);
+            return Vec::new();
+        }
+        if let Some(id) = self.inking.take() {
+            self.end_ink(id);
+            return Vec::new();
+        }
         if pressed {
             self.pressed = self.hovered;
             self.restyle(self.pressed);

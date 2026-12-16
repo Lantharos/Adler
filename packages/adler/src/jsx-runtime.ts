@@ -1,4 +1,4 @@
-import { host, type Key, type LayerPlace } from "./host.ts";
+import { host, type InkTool, type Key, type LayerPlace } from "./host.ts";
 import { resolve, tone, toned, type Color } from "./scheme.ts";
 import { createEffect, untrack } from "./signals.ts";
 import type { Style } from "./style.ts";
@@ -109,6 +109,22 @@ export interface LayerProps {
   children?: Child;
 }
 
+export interface InkSample {
+  x: number;
+  y: number;
+  pressure: number;
+}
+
+export interface InkProps {
+  class?: string;
+  classes?: Style;
+  style?: Style | (() => Style);
+  tool: InkTool | (() => InkTool);
+  eraser: number;
+  onDrawn?: (stroke: number, samples: InkSample[]) => void;
+  onErased?: (strokes: number[]) => void;
+}
+
 type Component<P> = (props: P) => Child;
 
 export declare namespace JSX {
@@ -122,13 +138,14 @@ export declare namespace JSX {
     preview: PreviewProps;
     layer: LayerProps;
     sheet: SheetProps;
+    ink: InkProps;
   }
   interface ElementChildrenAttribute {
     children: {};
   }
 }
 
-export function jsx<P>(type: "view" | "image" | "popup" | "decoration" | "cover" | "preview" | "layer" | "sheet" | Component<P>, props: P): Child {
+export function jsx<P>(type: keyof JSX.IntrinsicElements | Component<P>, props: P): Child {
   if (typeof type === "function") return untrack(() => type(props));
   if (type === "image") return image(props as ImageProps);
   if (type === "popup") return popup(props as PopupProps);
@@ -137,6 +154,7 @@ export function jsx<P>(type: "view" | "image" | "popup" | "decoration" | "cover"
   if (type === "preview") return preview(props as PreviewProps);
   if (type === "layer") return layer(props as LayerProps);
   if (type === "sheet") return sheet(props as SheetProps);
+  if (type === "ink") return ink(props as InkProps);
   return view(props as ViewProps);
 }
 
@@ -257,6 +275,27 @@ function image(props: ImageProps): AdlerNode {
   }
   if (onClick) host.on(id, "click", onClick);
   return { id };
+}
+
+function ink(props: InkProps): AdlerNode {
+  const id = host.create();
+  const { tool, eraser, onDrawn, onErased } = props;
+  applyStyle(id, props);
+  if (typeof tool === "function") createEffect(() => host.ink(id, tool(), eraser));
+  else host.ink(id, tool, eraser);
+  if (onDrawn) {
+    host.handle(id, "inkdrawn", (stroke, ...numbers) => {
+      const samples: InkSample[] = [];
+      for (let index = 0; index < numbers.length; index += 3) samples.push({ x: numbers[index]!, y: numbers[index + 1]!, pressure: numbers[index + 2]! });
+      onDrawn(stroke!, samples);
+    });
+  }
+  if (onErased) host.handle(id, "inkerased", (...strokes) => onErased(strokes));
+  return { id };
+}
+
+export function showInk(node: AdlerNode, strokes: number[], shown: boolean) {
+  host.showInk(node.id, strokes, shown);
 }
 
 function adopt(parent: number, child: Child) {
