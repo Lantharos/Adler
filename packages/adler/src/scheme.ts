@@ -15,7 +15,13 @@ export const [scheme, setScheme] = createSignal<Scheme>("dark");
 const scoped = createContext<Accessor<Scheme>>(scheme);
 
 export function withScheme<T>(chosen: Accessor<Scheme> | null, render: () => T): T {
-  return scoped.provide(chosen ?? scheme, render);
+  const scope = chosen ?? scheme;
+  const within = (made: unknown): unknown => {
+    if (typeof made === "function") return () => scoped.provide(scope, () => within(made()));
+    if (Array.isArray(made)) return made.map(within);
+    return made;
+  };
+  return scoped.provide(scope, () => within(render())) as T;
 }
 
 export function tone(color: Color): string {
