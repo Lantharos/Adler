@@ -19,7 +19,7 @@ impl Scene {
                     truncate: Some(style.truncate),
                     tracking: Some(style.tracking),
                     tabular: Some(style.tabular),
-                    emoji: Some(style.emoji),
+                    family: Some(style.family),
                     color: Some(color),
                 },
                 Some(Text {

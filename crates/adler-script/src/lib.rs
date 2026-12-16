@@ -7,7 +7,7 @@ mod props;
 mod runtime;
 mod timers;
 
-pub use apps::find_icon;
+pub use apps::{FoundApp, find_app, find_icon};
 pub use desktop::{Cursor, LayerSize, Request, Toplevel};
 pub use events::{ListedProperty, ListedSource, ScreenOutput};
 pub use runtime::{Script, ScriptKey};

@@ -3,7 +3,7 @@ use adler_scene::taffy::{Dimension, LengthPercentage, LengthPercentageAuto, Over
 use std::time::Duration;
 
 use adler_scene::{
-    Border, Color, Motion, Spring, TextAlign, Transform, Typography, Variants, Visual,
+    Border, Color, FontFamily, Motion, Spring, TextAlign, Transform, Typography, Variants, Visual,
 };
 
 pub(crate) struct Props {
@@ -164,7 +164,14 @@ impl Props {
             truncate: read.boolean("truncate").then_some(true),
             tracking: read.number("tracking"),
             tabular: read.boolean("tabular").then_some(true),
-            emoji: read.boolean("emoji").then_some(true),
+            family: read
+                .string("family")
+                .and_then(|family| match family.as_str() {
+                    "sans" => Some(FontFamily::Sans),
+                    "mono" => Some(FontFamily::Mono),
+                    "emoji" => Some(FontFamily::Emoji),
+                    _ => None,
+                }),
         };
         Self {
             layout,

@@ -1,4 +1,4 @@
-use adler_text::{TextAlign, TextStyle};
+use adler_text::{FontFamily, TextAlign, TextStyle};
 use taffy::NodeId;
 
 use crate::{Color, Node, Scene};
@@ -12,7 +12,7 @@ pub struct Typography {
     pub truncate: Option<bool>,
     pub tracking: Option<f32>,
     pub tabular: Option<bool>,
-    pub emoji: Option<bool>,
+    pub family: Option<FontFamily>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,7 +40,7 @@ impl ResolvedTypography {
                 truncate: own.truncate.unwrap_or(self.style.truncate),
                 tracking: own.tracking.unwrap_or(self.style.tracking),
                 tabular: own.tabular.unwrap_or(self.style.tabular),
-                emoji: own.emoji.unwrap_or(self.style.emoji),
+                family: own.family.unwrap_or(self.style.family),
             },
             color: own.color.unwrap_or(self.color),
         }
@@ -59,7 +59,7 @@ impl Scene {
             || data.typography.truncate != typography.truncate
             || data.typography.tracking != typography.tracking
             || data.typography.tabular != typography.tabular
-            || data.typography.emoji != typography.emoji;
+            || data.typography.family != typography.family;
         data.typography = typography;
         self.touch(node.0);
         if shaping_changed {

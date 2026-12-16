@@ -78,6 +78,19 @@ impl Apps {
     }
 }
 
+pub struct FoundApp {
+    pub name: String,
+    pub icon: Option<PathBuf>,
+}
+
+pub fn find_app(app_id: &str) -> Option<FoundApp> {
+    let info = lookup(app_id.strip_suffix(".desktop").unwrap_or(app_id))?;
+    Some(FoundApp {
+        name: info.name,
+        icon: info.icon,
+    })
+}
+
 fn lookup(app_id: &str) -> Option<AppInfo> {
     let dirs = data_dirs();
     let Some(game) = steam::game_id(app_id) else {

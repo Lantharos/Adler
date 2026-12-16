@@ -1,6 +1,6 @@
 use parley::{
-    Alignment, AlignmentOptions, FontContext, FontFamily, FontFamilyName, FontWeight,
-    GenericFamily, Layout, LayoutContext, PositionedLayoutItem, StyleProperty,
+    Alignment, AlignmentOptions, FontContext, FontFamilyName, FontWeight, GenericFamily, Layout,
+    LayoutContext, PositionedLayoutItem, StyleProperty,
 };
 
 use crate::atlas::GlyphAtlas;
@@ -16,6 +16,15 @@ pub enum TextAlign {
 }
 
 const TABULAR: &str = "\"tnum\" on";
+const PLAIN_CODE: &str = "\"calt\" off, \"liga\" off";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FontFamily {
+    #[default]
+    Sans,
+    Mono,
+    Emoji,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextStyle {
@@ -25,7 +34,7 @@ pub struct TextStyle {
     pub truncate: bool,
     pub tracking: f32,
     pub tabular: bool,
-    pub emoji: bool,
+    pub family: FontFamily,
 }
 
 impl Default for TextStyle {
@@ -37,7 +46,7 @@ impl Default for TextStyle {
             truncate: false,
             tracking: 0.0,
             tabular: false,
-            emoji: false,
+            family: FontFamily::Sans,
         }
     }
 }
@@ -69,12 +78,12 @@ impl TextSystem {
         let mut builder = self
             .layouts
             .ranged_builder(&mut self.fonts, text, 1.0, true);
-        let family = if style.emoji {
-            GenericFamily::Emoji
-        } else {
-            GenericFamily::SansSerif
+        let family = match style.family {
+            FontFamily::Sans => GenericFamily::SansSerif,
+            FontFamily::Mono => GenericFamily::Monospace,
+            FontFamily::Emoji => GenericFamily::Emoji,
         };
-        builder.push_default(StyleProperty::FontFamily(FontFamily::Single(
+        builder.push_default(StyleProperty::FontFamily(parley::FontFamily::Single(
             FontFamilyName::Generic(family),
         )));
         builder.push_default(StyleProperty::FontSize(style.size));
@@ -82,6 +91,9 @@ impl TextSystem {
         builder.push_default(StyleProperty::LetterSpacing(style.tracking * style.size));
         if style.tabular {
             builder.push_default(StyleProperty::FontFeatures(TABULAR.into()));
+        }
+        if style.family == FontFamily::Mono {
+            builder.push_default(StyleProperty::FontFeatures(PLAIN_CODE.into()));
         }
         let mut layout = builder.build(text);
         let alignment = match style.align {

@@ -98,7 +98,9 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
     "ease-smooth": { settle: "smooth" },
     truncate: { truncate: true },
     "tabular-nums": { tabular: true },
-    "font-emoji": { emoji: true },
+    "font-sans": { family: "sans" },
+    "font-mono": { family: "mono" },
+    "font-emoji": { family: "emoji" },
     "overflow-hidden": { clip: true },
   };
   if (utility in fixed) {
@@ -168,7 +170,8 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
       style.tracking = ems(value, name);
       return;
     case "border":
-      if (/^\d+$/.test(value) || value.startsWith("[") && value.endsWith("px]")) style.borderWidth = length(value, name) as number;
+      if (/^\d+$/.test(value)) style.borderWidth = Number(value);
+      else if (value.startsWith("[") && value.endsWith("px]")) style.borderWidth = arbitrary(value, name);
       else style.borderColor = color(value, theme, name);
       return;
   }
