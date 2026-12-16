@@ -125,6 +125,11 @@ impl Script {
                         };
                     let id = v8::Integer::new_from_unsigned(scope, toplevel.id).into();
                     set(scope, "id", id);
+                    let output = match toplevel.output {
+                        Some(output) => v8::Integer::new_from_unsigned(scope, output).into(),
+                        None => v8::Integer::new(scope, -1).into(),
+                    };
+                    set(scope, "output", output);
                     let icon = info.icon.as_deref().and_then(|icon| icon.to_str());
                     for (field, value) in [
                         ("identifier", toplevel.identifier),
@@ -286,6 +291,13 @@ impl Script {
                 Op::Cover(id, output) => {
                     self.detached.insert(id, Detached::Cover(output));
                 }
+                Op::Layer(id, placement) => {
+                    self.detached.insert(id, Detached::Layer(placement));
+                    let node = self.nodes[&id];
+                    if scene.holds_layer(node) {
+                        scene.place_layer(node, placement);
+                    }
+                }
                 Op::Remove(id) => {
                     let node = self.nodes[&id];
                     let removed = scene.remove(node);
@@ -297,6 +309,9 @@ impl Script {
                             self.detached.remove(&id);
                         }
                     }
+                }
+                Op::Mount(id) if self.detached.contains_key(&id) => {
+                    self.detached[&id].attach(scene, self.nodes[&id]);
                 }
                 Op::Mount(id) => scene.append(scene.root(), self.nodes[&id]),
                 Op::Listen(id, listen) => scene.listen(self.nodes[&id], listen),

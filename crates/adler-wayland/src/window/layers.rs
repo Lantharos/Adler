@@ -1,0 +1,94 @@
+use crate::state::PaneState;
+use crate::surface::layer::{OwnLayer, layer_surface, place_layer};
+use crate::surface::pane::{Pane, SurfaceId};
+use crate::surface::role::{Edges, KeyboardMode, Layer, LayerOptions, Placement};
+use crate::window::Window;
+
+impl Window {
+    pub fn open_layer(
+        &mut self,
+        output: Option<u32>,
+        layer: Layer,
+        anchor: Edges,
+        placement: Placement,
+        input: bool,
+    ) -> Option<SurfaceId> {
+        let (shell, namespace) = self.role.layer_shell()?;
+        let shell = shell.clone();
+        let namespace = namespace.to_owned();
+        let output = match output {
+            Some(name) => Some(self.state.outputs.find(name)?.object.clone()),
+            None => None,
+        };
+        let qh = self.queue.handle();
+        let id = SurfaceId(self.next_id);
+        self.next_id += 1;
+        let mut pane = Pane::new(&self.globals, id, &qh);
+        let options = LayerOptions {
+            layer,
+            namespace,
+            anchor,
+            exclusive_zone: placement.exclusive_zone,
+            keyboard: KeyboardMode::None,
+        };
+        let surface = layer_surface(
+            &shell,
+            &pane.surface,
+            output.as_ref(),
+            &options,
+            placement,
+            id,
+            &qh,
+        );
+        let layer = OwnLayer {
+            surface,
+            anchor,
+            placement,
+            input: true,
+        };
+        pane.layer = Some(layer);
+        self.take_input(&mut pane, input);
+        pane.surface.commit();
+        self.state.panes.insert(id, PaneState::new((0, 0)));
+        self.state.surface_ids.insert(pane.object(), id);
+        self.panes.insert(id, pane);
+        Some(id)
+    }
+
+    pub fn move_layer(&mut self, id: SurfaceId, placement: Placement, input: bool) {
+        let Some(mut pane) = self.panes.remove(&id) else {
+            return;
+        };
+        let moved = pane
+            .layer
+            .as_mut()
+            .filter(|layer| layer.placement != placement)
+            .map(|layer| {
+                layer.placement = placement;
+                place_layer(&layer.surface, layer.anchor, placement);
+            })
+            .is_some();
+        if self.take_input(&mut pane, input) || moved {
+            pane.commit();
+        }
+        self.panes.insert(id, pane);
+    }
+
+    fn take_input(&self, pane: &mut Pane, input: bool) -> bool {
+        let Some(layer) = pane.layer.as_mut().filter(|layer| layer.input != input) else {
+            return false;
+        };
+        layer.input = input;
+        if input {
+            pane.surface.set_input_region(None);
+        } else {
+            let nothing = self
+                .globals
+                .compositor
+                .create_region(&self.queue.handle(), ());
+            pane.surface.set_input_region(Some(&nothing));
+            nothing.destroy();
+        }
+        true
+    }
+}

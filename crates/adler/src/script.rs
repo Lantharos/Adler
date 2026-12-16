@@ -6,7 +6,7 @@ use adler_script::{
     Cursor, ListedProperty, ListedSource, Request, ScreenOutput, Script, ScriptKey, Toplevel,
 };
 use adler_wayland::{
-    CursorShape, DragIcon, Placement, ShortcutOptions, ShortcutPhase, Wake, Window,
+    CursorShape, DragIcon, Placement, ShortcutOptions, ShortcutPhase, SurfaceId, Wake, Window,
 };
 
 use crate::feed::{Feed, Update};
@@ -78,6 +78,11 @@ pub fn run_script(
                 }
                 Event::LockKeys(locks) => script.lock_keys(locks.caps_lock, locks.num_lock)?,
                 Event::Idle(id, idled) => script.idle(id, idled)?,
+                Event::Overlap(id, windows) => script.overlap(id, &windows)?,
+                Event::InputMode => {
+                    let mode = app.window().input_mode();
+                    script.input_mode(mode.touch, mode.tablet, mode.keyboard)?
+                }
                 Event::InputSources => {
                     if let Some(listed) = app.window().input_sources() {
                         let sources: Vec<ListedSource> = listed
@@ -136,6 +141,11 @@ pub fn run_script(
                 Request::UnbindShortcut(id) => window.unbind_shortcut(id),
                 Request::WatchIdle { id, milliseconds } => window.watch_idle(id, milliseconds),
                 Request::UnwatchIdle(id) => window.unwatch_idle(id),
+                Request::WatchOverlap { id, output, area } => {
+                    window.watch_overlap(id, output, area)
+                }
+                Request::UnwatchOverlap(id) => window.unwatch_overlap(id),
+                Request::Peek(on) => window.peek(on),
                 Request::RevealSession => window.reveal_session(),
                 Request::Cursor(cursor) => window.set_cursor(match cursor {
                     Cursor::Default => CursorShape::Default,
@@ -248,6 +258,7 @@ fn toplevels(listed: &[adler_wayland::Toplevel]) -> Vec<Toplevel<'_>> {
             urgent: toplevel.state.urgent,
             x11: toplevel.state.x11,
             enlarged: toplevel.state.enlarged,
+            output: toplevel.output,
             icon_name: toplevel.icon.name.as_deref(),
             icon_pixels: toplevel
                 .icon
@@ -259,14 +270,16 @@ fn toplevels(listed: &[adler_wayland::Toplevel]) -> Vec<Toplevel<'_>> {
         .collect()
 }
 
-fn place(app: &mut App, script: &Script, placed: &mut HashMap<u32, [i32; 4]>) {
-    let main = app.scene().root();
-    let represented: Vec<(Node, u32)> = script
+fn place(app: &mut App, script: &Script, placed: &mut HashMap<u32, (SurfaceId, [i32; 4])>) {
+    let represented: Vec<(SurfaceId, Node, u32)> = script
         .represented()
-        .filter(|&(node, _)| app.scene().root_of(node) == main)
+        .filter_map(|(node, id)| {
+            let root = app.scene().root_of(node);
+            Some((app.surface_of(root)?, node, id))
+        })
         .collect();
-    placed.retain(|id, _| represented.iter().any(|&(_, shown)| shown == *id));
-    for (node, id) in represented {
+    placed.retain(|id, _| represented.iter().any(|&(_, _, shown)| shown == *id));
+    for (surface, node, id) in represented {
         let Some([x, y, width, height]) = app.scene().rect(node) else {
             continue;
         };
@@ -276,8 +289,8 @@ fn place(app: &mut App, script: &Script, placed: &mut HashMap<u32, [i32; 4]>) {
             width.round() as i32,
             height.round() as i32,
         ];
-        if placed.insert(id, rect) != Some(rect) {
-            app.window().place_toplevel(id, rect);
+        if placed.insert(id, (surface, rect)) != Some((surface, rect)) {
+            app.window().place_toplevel(id, surface, rect);
         }
     }
 }

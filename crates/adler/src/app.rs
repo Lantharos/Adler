@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use adler_render::{NewTarget, Presentation, Renderer};
-use adler_scene::{Node, PointerEvent, Scene};
+use adler_scene::{LayerPlacement, Node, PointerEvent, Scene};
 use adler_text::{GlyphAtlas, TextSystem};
 use adler_wayland::{
     Dmabuf, Frame, GlassArea, GlassMaterial, InputEvent, Key, LockKeys, Modifiers, Placement,
@@ -29,7 +29,9 @@ pub enum Event {
     Shortcut(ShortcutEvent),
     LockKeys(LockKeys),
     Idle(u32, bool),
+    Overlap(u32, Vec<[i32; 4]>),
     InputSources,
+    InputMode,
     Modifiers(Modifiers),
 }
 
@@ -47,6 +49,7 @@ pub(crate) enum Kind {
     Popup,
     Decoration,
     Cover,
+    Layer,
 }
 
 pub(crate) struct Shown {
@@ -57,6 +60,7 @@ pub(crate) struct Shown {
     pub(crate) needs_redraw: bool,
     pub(crate) unanswered: bool,
     pub(crate) position: Option<PopupPosition>,
+    pub(crate) layer: Option<LayerPlacement>,
 }
 
 impl Shown {
@@ -79,6 +83,13 @@ impl Shown {
         Self::new(root, Kind::Cover, None)
     }
 
+    pub(crate) fn layer(root: Node, placement: LayerPlacement) -> Self {
+        Self {
+            layer: Some(placement),
+            ..Self::new(root, Kind::Layer, None)
+        }
+    }
+
     fn new(root: Node, kind: Kind, position: Option<PopupPosition>) -> Self {
         Self {
             root,
@@ -88,6 +99,7 @@ impl Shown {
             needs_redraw: true,
             unanswered: false,
             position,
+            layer: None,
         }
     }
 }
@@ -191,6 +203,9 @@ impl App {
         if changes.input_sources {
             events.push(Event::InputSources);
         }
+        if changes.input_mode {
+            events.push(Event::InputMode);
+        }
         events.extend(changes.shortcuts.into_iter().map(Event::Shortcut));
         events.extend(changes.lock_keys.map(Event::LockKeys));
         events.extend(
@@ -198,6 +213,12 @@ impl App {
                 .idle
                 .into_iter()
                 .map(|(id, idled)| Event::Idle(id, idled)),
+        );
+        events.extend(
+            changes
+                .overlaps
+                .into_iter()
+                .map(|(id, windows)| Event::Overlap(id, windows)),
         );
         events.extend(changes.ready.into_iter().map(Event::Ready));
         if changes.due {
@@ -213,6 +234,7 @@ impl App {
         self.sync_popups()?;
         self.sync_decorations()?;
         self.sync_covers()?;
+        self.sync_layers()?;
         let ids: Vec<SurfaceId> = self.surfaces.keys().copied().collect();
         for id in ids {
             let shown = self.surfaces.get_mut(&id).expect("listed above");

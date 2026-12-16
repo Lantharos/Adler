@@ -1,4 +1,6 @@
-use adler_scene::{Align, Color, Fit, Listen, Node, PopupPlacement, Scene, Side};
+use adler_scene::{
+    Align, Color, Fit, LayerPlacement, Level, Listen, Node, PopupPlacement, Scene, Side,
+};
 
 use crate::props::{Props, parse_color};
 
@@ -17,6 +19,7 @@ pub(crate) enum Op {
     Decoration(u32, u32),
     Cover(u32, u32),
     Preview(u32, u32),
+    Layer(u32, LayerPlacement),
 }
 
 #[derive(Default)]
@@ -99,6 +102,32 @@ pub(crate) fn decode<'s>(
             11 => Op::Decoration(first, number(scope, next())),
             12 => Op::Cover(first, number(scope, next())),
             13 => Op::Preview(first, number(scope, next())),
+            14 => {
+                let output = next().int32_value(scope).unwrap_or(-1);
+                let level = match next().to_rust_string_lossy(scope).as_str() {
+                    "background" => Level::Background,
+                    "bottom" => Level::Bottom,
+                    "overlay" => Level::Overlay,
+                    _ => Level::Top,
+                };
+                let edges = number(scope, next());
+                let size = (number(scope, next()), number(scope, next()));
+                let exclusive_zone = next().int32_value(scope).unwrap_or_default();
+                let margin = [(); 4].map(|()| next().int32_value(scope).unwrap_or_default());
+                let input = next().boolean_value(scope);
+                Op::Layer(
+                    first,
+                    LayerPlacement {
+                        output: u32::try_from(output).ok(),
+                        level,
+                        anchor: [1, 8, 2, 4].map(|bit| edges & bit != 0),
+                        size,
+                        exclusive_zone,
+                        margin,
+                        input,
+                    },
+                )
+            }
             unknown => panic!("Adler's script host sent op {unknown}"),
         });
     }
@@ -112,6 +141,7 @@ fn number(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> u32 {
 pub(crate) enum Detached {
     Decoration(u32),
     Cover(u32),
+    Layer(LayerPlacement),
 }
 
 impl Detached {
@@ -119,6 +149,7 @@ impl Detached {
         match self {
             Self::Decoration(toplevel) => scene.add_decoration(node, toplevel),
             Self::Cover(output) => scene.add_cover(node, output),
+            Self::Layer(placement) => scene.place_layer(node, placement),
         }
     }
 }

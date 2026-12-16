@@ -209,7 +209,9 @@ fn main() -> Result<(), adler::Error> {
         | Event::Shortcut(_)
         | Event::LockKeys(_)
         | Event::Idle(..)
+        | Event::Overlap(..)
         | Event::InputSources
+        | Event::InputMode
         | Event::Modifiers(_) => {}
     })
 }

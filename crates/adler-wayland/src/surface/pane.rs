@@ -16,7 +16,7 @@ use wayland_protocols::xdg::shell::client::xdg_wm_base;
 
 use crate::state::State;
 use crate::surface::glass::{Glass, GlassArea};
-use crate::surface::layer::Cover;
+use crate::surface::layer::{Cover, OwnLayer};
 use crate::surface::popup::PopupObjects;
 use crate::surface::present::{Buffers, Dmabuf};
 use crate::surface::previews::Previews;
@@ -57,6 +57,7 @@ pub(crate) struct Pane {
     pub(crate) popup: Option<PopupObjects>,
     pub(crate) decoration: Option<(KestrelDecorationV1, u32)>,
     pub(crate) cover: Option<Cover>,
+    pub(crate) layer: Option<OwnLayer>,
     pub(crate) previews: Previews,
 }
 
@@ -87,6 +88,7 @@ impl Pane {
             popup: None,
             decoration: None,
             cover: None,
+            layer: None,
             previews: Previews::default(),
         }
     }
@@ -161,6 +163,9 @@ impl Pane {
         }
         if let Some(cover) = self.cover.take() {
             cover.destroy();
+        }
+        if let Some(layer) = self.layer.take() {
+            layer.surface.destroy();
         }
         if let Some(glass) = self.glass.take() {
             glass.destroy();

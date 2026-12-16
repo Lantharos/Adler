@@ -4,6 +4,7 @@ mod display;
 mod element;
 mod image;
 mod interaction;
+mod layer;
 mod motion;
 mod paint;
 mod pointer;
@@ -19,6 +20,7 @@ pub use display::{
     Batch, BatchKind, DisplayList, GlassArea, GlyphQuad, ImageQuad, PreviewArea, Quad, Rounding,
 };
 pub use image::{Fit, Image};
+pub use layer::{LayerPlacement, Level};
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub use element::{Border, Element, Listen, Picture, Transform, Variants, Visual};

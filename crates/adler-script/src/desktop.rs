@@ -19,6 +19,7 @@ pub struct Toplevel<'a> {
     pub urgent: bool,
     pub x11: bool,
     pub enlarged: bool,
+    pub output: Option<u32>,
     pub icon_name: Option<&'a str>,
     pub icon_pixels: Option<(u32, &'a Arc<[u8]>)>,
 }
@@ -44,6 +45,13 @@ pub enum Request {
         milliseconds: u32,
     },
     UnwatchIdle(u32),
+    WatchOverlap {
+        id: u32,
+        output: u32,
+        area: [i32; 4],
+    },
+    UnwatchOverlap(u32),
+    Peek(bool),
     Launch(String, Vec<String>),
     RevealSession,
     ActivateInputSource(usize),

@@ -68,6 +68,13 @@ impl Outputs {
         self.find(self.main?)
     }
 
+    pub(crate) fn name_of(&self, object: &wl_output::WlOutput) -> Option<u32> {
+        self.list
+            .iter()
+            .find(|output| output.object == *object)
+            .map(|output| output.name)
+    }
+
     pub(crate) fn find(&self, name: u32) -> Option<&Output> {
         self.list.iter().find(|output| output.name == name)
     }

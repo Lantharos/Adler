@@ -21,7 +21,9 @@ use crate::input::drop::Drops;
 use crate::input::give::Given;
 use crate::input::keyboard::Keyboard;
 use crate::input::{CursorShape, InputEvent};
+use crate::input_mode::InputMode;
 use crate::output::{NEWEST_OUTPUT, OLDEST_OUTPUT, Outputs};
+use crate::overlap::OverlapWatches;
 use crate::shortcuts::Shortcuts;
 use crate::sources::InputSources;
 use crate::surface::dmabuf::{DmabufFormats, FeedbackBuilder};
@@ -85,6 +87,8 @@ pub(crate) struct State {
     pub(crate) toplevels: Option<Toplevels>,
     pub(crate) shortcuts: Option<Shortcuts>,
     pub(crate) idle: Option<IdleWatches>,
+    pub(crate) overlaps: Option<OverlapWatches>,
+    pub(crate) input_mode: InputMode,
     pub(crate) input_sources: Option<InputSources>,
     pub(crate) token: Option<String>,
     pub(crate) outputs: Outputs,
@@ -121,6 +125,8 @@ impl State {
             input_sources: None,
             shortcuts: None,
             idle: None,
+            overlaps: None,
+            input_mode: InputMode::default(),
             token: None,
             outputs: Outputs::default(),
             session_lock: SessionLock::Pending,

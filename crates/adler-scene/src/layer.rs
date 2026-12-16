@@ -1,0 +1,43 @@
+use crate::scene::Root;
+use crate::{Node, Scene};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Level {
+    Background,
+    Bottom,
+    #[default]
+    Top,
+    Overlay,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LayerPlacement {
+    pub output: Option<u32>,
+    pub level: Level,
+    pub anchor: [bool; 4],
+    pub size: (u32, u32),
+    pub exclusive_zone: i32,
+    pub margin: [i32; 4],
+    pub input: bool,
+}
+
+impl Scene {
+    pub fn place_layer(&mut self, node: Node, placement: LayerPlacement) {
+        self.roots
+            .entry(node.0)
+            .or_insert_with(|| Root::new(None))
+            .layer = Some(placement);
+    }
+
+    pub fn holds_layer(&self, node: Node) -> bool {
+        self.roots
+            .get(&node.0)
+            .is_some_and(|root| root.layer.is_some())
+    }
+
+    pub fn layers(&self) -> impl Iterator<Item = (Node, LayerPlacement)> + '_ {
+        self.roots
+            .iter()
+            .filter_map(|(&root, surface)| Some((Node(root), surface.layer?)))
+    }
+}

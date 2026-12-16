@@ -12,11 +12,25 @@ pub(crate) enum Cover {
     Layer(zwlr_layer_surface_v1::ZwlrLayerSurfaceV1),
 }
 
+pub(crate) struct OwnLayer {
+    pub(crate) surface: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
+    pub(crate) anchor: Edges,
+    pub(crate) placement: Placement,
+    pub(crate) input: bool,
+}
+
 impl Cover {
     pub(crate) fn destroy(self) {
         match self {
             Self::Lock(surface) => surface.destroy(),
             Self::Layer(surface) => surface.destroy(),
+        }
+    }
+
+    pub(crate) fn layer(&self) -> Option<&zwlr_layer_surface_v1::ZwlrLayerSurfaceV1> {
+        match self {
+            Self::Layer(surface) => Some(surface),
+            Self::Lock(_) => None,
         }
     }
 }

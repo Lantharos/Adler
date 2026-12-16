@@ -21,6 +21,7 @@ pub(crate) struct AppInfo {
     pub(crate) icon: Option<PathBuf>,
     pub(crate) exec: Option<String>,
     pub(crate) opens_files: bool,
+    pub(crate) categories: Vec<String>,
     pub(crate) file: Option<PathBuf>,
 }
 
@@ -94,6 +95,16 @@ fn info_of(dirs: &[PathBuf], entry: Entry) -> Option<AppInfo> {
         icon: entry.icon.and_then(|icon| icons::app_icon(dirs, &icon)),
         opens_files: entry.exec.as_deref().is_some_and(opens_files),
         exec: entry.exec,
+        categories: entry
+            .categories
+            .map(|categories| {
+                categories
+                    .split(';')
+                    .filter(|category| !category.is_empty())
+                    .map(String::from)
+                    .collect()
+            })
+            .unwrap_or_default(),
         file: entry.file,
     })
 }

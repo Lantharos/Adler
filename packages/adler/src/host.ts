@@ -16,6 +16,22 @@ const enum Op {
   Decoration = 11,
   Cover = 12,
   Preview = 13,
+  Layer = 14,
+}
+
+export type Edge = "top" | "right" | "bottom" | "left";
+
+const EDGE_BITS: Record<Edge, number> = { top: 1, bottom: 2, left: 4, right: 8 };
+
+export interface LayerPlace {
+  output?: number;
+  level?: "background" | "bottom" | "top" | "overlay";
+  anchor?: Edge[];
+  width: number;
+  height: number;
+  exclusiveZone?: number;
+  margin?: [number, number, number, number];
+  input?: boolean;
 }
 
 export interface Key {
@@ -47,6 +63,7 @@ export interface AppInfo {
   file: string;
   launchable: boolean;
   opensFiles: boolean;
+  categories: string[];
 }
 
 export interface Toplevel {
@@ -65,6 +82,7 @@ export interface Toplevel {
   urgent: boolean;
   x11: boolean;
   enlarged: boolean;
+  output: number;
 }
 
 export type ToplevelAction = "activate" | "minimize" | "maximize" | "alwaysOnTop" | "notAlwaysOnTop" | "close";
@@ -92,6 +110,9 @@ interface Native {
   shortcut(id: number, accelerator: string, unmaskable: boolean, lockScreen: boolean, repeats: boolean): void;
   idle(id: number, milliseconds: number): void;
   unwatchIdle(id: number): void;
+  overlap(id: number, output: number, x: number, y: number, width: number, height: number): void;
+  unwatchOverlap(id: number): void;
+  peek(on: boolean): void;
   unbindShortcut(id: number): void;
 }
 
@@ -110,6 +131,8 @@ declare global {
     shortcutEvent(id: number, phase: string, output?: string): void;
     lockKeys(capsLock: boolean, numLock: boolean): void;
     idleEvent(id: number, idled: boolean): void;
+    overlapEvent(id: number, windows: [number, number, number, number][]): void;
+    inputModeEvent(touch: boolean, tablet: boolean, keyboard: boolean): void;
     inputSourcesEvent(sources: InputSource[], current: number, properties: ListedProperty[]): void;
     modifiersEvent(shift: boolean, ctrl: boolean, alt: boolean, logo: boolean): void;
   };
@@ -213,6 +236,11 @@ export const host = {
   },
   preview(id: number, toplevel: number) {
     push(Op.Preview, id, toplevel);
+  },
+  layer(id: number, place: LayerPlace) {
+    const [top, right, bottom, left] = place.margin ?? [0, 0, 0, 0];
+    const edges = (place.anchor ?? []).reduce((bits, edge) => bits | EDGE_BITS[edge], 0);
+    push(Op.Layer, id, place.output ?? -1, place.level ?? "top", edges, place.width, place.height, place.exclusiveZone ?? 0, top, right, bottom, left, place.input ?? true);
   },
   mount(id: number) {
     push(Op.Mount, id);

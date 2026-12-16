@@ -42,6 +42,9 @@ pub(crate) fn install(scope: &mut v8::PinScope, context: v8::Local<v8::Context>)
         ("unbindShortcut", v8::Function::new(scope, unbind_shortcut)),
         ("idle", v8::Function::new(scope, watch_idle)),
         ("unwatchIdle", v8::Function::new(scope, unwatch_idle)),
+        ("overlap", v8::Function::new(scope, watch_overlap)),
+        ("unwatchOverlap", v8::Function::new(scope, unwatch_overlap)),
+        ("peek", v8::Function::new(scope, peek)),
     ];
     for (name, function) in natives {
         let name = v8::String::new(scope, name).expect("short");
@@ -223,6 +226,18 @@ fn app_object<'s>(
         let value = v8::Boolean::new(scope, value);
         object.set(scope, key.into(), value.into());
     }
+    let categories: Vec<v8::Local<v8::Value>> = info
+        .categories
+        .iter()
+        .map(|category| {
+            v8::String::new(scope, category)
+                .expect("names are short")
+                .into()
+        })
+        .collect();
+    let key = v8::String::new(scope, "categories").expect("short");
+    let value = v8::Array::new_with_elements(scope, &categories);
+    object.set(scope, key.into(), value.into());
     object
 }
 
@@ -374,6 +389,37 @@ fn unwatch_idle(
     if let Some(id) = arguments.get(0).uint32_value(scope) {
         request(scope, Request::UnwatchIdle(id));
     }
+}
+
+fn watch_overlap(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    let (Some(id), Some(output)) = (
+        arguments.get(0).uint32_value(scope),
+        arguments.get(1).uint32_value(scope),
+    ) else {
+        return;
+    };
+    let area =
+        [2, 3, 4, 5].map(|index| arguments.get(index).int32_value(scope).unwrap_or_default());
+    request(scope, Request::WatchOverlap { id, output, area });
+}
+
+fn unwatch_overlap(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    if let Some(id) = arguments.get(0).uint32_value(scope) {
+        request(scope, Request::UnwatchOverlap(id));
+    }
+}
+
+fn peek(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
+    let on = arguments.get(0).boolean_value(scope);
+    request(scope, Request::Peek(on));
 }
 
 fn request(scope: &mut v8::PinScope, request: Request) {

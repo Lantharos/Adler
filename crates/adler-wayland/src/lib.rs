@@ -1,7 +1,9 @@
 mod activation;
 mod idle;
 mod input;
+mod input_mode;
 mod output;
+mod overlap;
 mod shortcuts;
 mod sources;
 mod state;
@@ -11,6 +13,7 @@ mod window;
 
 pub use input::give::DragIcon;
 pub use input::{CursorShape, InputEvent, Key, Modifiers, PointerButton};
+pub use input_mode::InputMode;
 pub use kbvm::{Keysym, syms};
 pub use output::OutputInfo;
 pub use shortcuts::{LockKeys, ShortcutEvent, ShortcutOptions, ShortcutPhase};

@@ -21,7 +21,9 @@ pub struct Changes {
     pub shortcuts: Vec<ShortcutEvent>,
     pub lock_keys: Option<LockKeys>,
     pub idle: Vec<(u32, bool)>,
+    pub overlaps: Vec<(u32, Vec<[i32; 4]>)>,
     pub input_sources: bool,
+    pub input_mode: bool,
 }
 
 #[derive(Default)]
@@ -48,7 +50,9 @@ impl Changes {
             && self.shortcuts.is_empty()
             && self.lock_keys.is_none()
             && self.idle.is_empty()
+            && self.overlaps.is_empty()
             && !self.input_sources
+            && !self.input_mode
             && !self.screen
             && !self.outputs
     }

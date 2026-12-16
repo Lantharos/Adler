@@ -3,7 +3,7 @@ use std::os::unix::fs::FileExt;
 use std::sync::Arc;
 
 use wayland_client::protocol::wl_surface::WlSurface;
-use wayland_client::{Connection, Dispatch, QueueHandle, WEnum, event_created_child};
+use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum, event_created_child};
 use wayland_protocols::ext::foreign_toplevel_list::v1::client::{
     ext_foreign_toplevel_handle_v1::{self, ExtForeignToplevelHandleV1},
     ext_foreign_toplevel_list_v1::{self, ExtForeignToplevelListV1},
@@ -25,6 +25,7 @@ pub struct Toplevel {
     pub app_id: String,
     pub state: WindowState,
     pub icon: WindowIcon,
+    pub output: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -159,6 +160,16 @@ impl Toplevels {
         }
     }
 
+    pub(crate) fn peek(&self, on: bool) {
+        if let Some(controls) = self
+            .controls
+            .as_ref()
+            .filter(|controls| controls.version() >= 5)
+        {
+            controls.peek(u32::from(on));
+        }
+    }
+
     pub(crate) fn close(&self, id: u32) {
         if let Some(control) = self.control(id) {
             control.close();
@@ -273,6 +284,12 @@ impl Dispatch<KestrelToplevelControlV1, ExtForeignToplevelHandleV1> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        let output = match &event {
+            kestrel_toplevel_control_v1::Event::Output { output } => output
+                .as_ref()
+                .and_then(|output| state.outputs.name_of(output)),
+            _ => None,
+        };
         let Some(entry) = state
             .toplevels
             .as_mut()
@@ -281,6 +298,7 @@ impl Dispatch<KestrelToplevelControlV1, ExtForeignToplevelHandleV1> for State {
             return;
         };
         match event {
+            kestrel_toplevel_control_v1::Event::Output { .. } => entry.pending.output = output,
             kestrel_toplevel_control_v1::Event::State {
                 state: WEnum::Value(flags),
             } => entry.pending.state = WindowState::from(flags),
@@ -299,10 +317,16 @@ impl Dispatch<KestrelToplevelControlV1, ExtForeignToplevelHandleV1> for State {
             _ => return,
         }
         if let Some(shown) = &mut entry.shown
-            && (shown.state, &shown.icon) != (entry.pending.state, &entry.pending.icon)
+            && (shown.state, &shown.icon, shown.output)
+                != (
+                    entry.pending.state,
+                    &entry.pending.icon,
+                    entry.pending.output,
+                )
         {
             shown.state = entry.pending.state;
             shown.icon = entry.pending.icon.clone();
+            shown.output = entry.pending.output;
             state.changes.toplevels = true;
         }
     }

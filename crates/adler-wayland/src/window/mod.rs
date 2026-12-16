@@ -30,10 +30,12 @@ use crate::surface::present::Dmabuf;
 use crate::surface::previews::{PreviewArea, PreviewSources};
 use kestrel_protocols::decoration::client::kestrel_decoration_v1::KestrelDecorationV1;
 use kestrel_protocols::glass::client::kestrel_glass_manager_v1;
+use kestrel_protocols::input_mode::client::kestrel_input_mode_manager_v1::KestrelInputModeManagerV1;
 use kestrel_protocols::lock::client::kestrel_lock_manager_v1::KestrelLockManagerV1;
 use kestrel_protocols::toplevel_control::client::kestrel_toplevel_control_manager_v1::KestrelToplevelControlManagerV1;
 
 use crate::idle::IdleWatches;
+use crate::overlap::OverlapWatches;
 use crate::shortcuts::{ShortcutOptions, Shortcuts};
 use crate::sources::InputSources;
 use crate::surface::layer::Cover;
@@ -42,7 +44,9 @@ use crate::toplevels::{Toplevel, Toplevels};
 
 mod activation;
 mod changes;
+mod desktop;
 mod give;
+mod layers;
 mod lock;
 
 pub use changes::{Changes, Wake};
@@ -104,7 +108,7 @@ impl Window {
             kestrel_glass: globals
                 .bind::<kestrel_glass_manager_v1::KestrelGlassManagerV1, _, _>(&qh, 1..=1, ())
                 .ok(),
-            window_previews: globals.bind(&qh, 1..=1, ()).ok(),
+            window_previews: globals.bind(&qh, 1..=2, ()).ok(),
             wm_base: globals.bind(&qh, 3..=6, ()).ok(),
             seat: globals.bind::<wl_seat::WlSeat, _, _>(&qh, 1..=9, ())?,
         };
@@ -144,13 +148,17 @@ impl Window {
             let list: ExtForeignToplevelListV1 = globals.bind(&qh, 1..=1, ())?;
             let decorations = globals.bind(&qh, 1..=2, ()).ok();
             let controls: Option<KestrelToplevelControlManagerV1> =
-                globals.bind(&qh, 1..=4, ()).ok();
+                globals.bind(&qh, 1..=5, ()).ok();
             state.toplevels = Some(Toplevels::new(list, controls, decorations));
             let version = if options.reopen_lost { 3 } else { 2 };
             state.launches = globals.bind(&qh, version..=version, ()).ok();
         }
         state.shortcuts = globals.bind(&qh, 2..=2, ()).ok().map(Shortcuts::new);
         state.idle = globals.bind(&qh, 1..=2, ()).ok().map(IdleWatches::new);
+        state.overlaps = globals.bind(&qh, 1..=1, ()).ok().map(OverlapWatches::new);
+        if let Ok(modes) = globals.bind::<KestrelInputModeManagerV1, _, _>(&qh, 2..=2, ()) {
+            modes.get_input_mode(&qh, ());
+        }
         if role.shell() {
             state.input_sources = globals.bind(&qh, 1..=1, ()).ok().map(InputSources::new);
         }
@@ -242,7 +250,13 @@ impl Window {
         match self.decoration(parent) {
             Some((decoration, _)) => decoration.get_popup(&popup),
             None if parent == SurfaceId::MAIN => self.role.hold(&popup),
-            None => {}
+            None => {
+                let pane = &self.panes[&parent];
+                let layer = pane.layer.as_ref().map(|layer| &layer.surface);
+                if let Some(layer) = layer.or_else(|| pane.cover.as_ref()?.layer()) {
+                    layer.get_popup(&popup);
+                }
+            }
         }
         if grab {
             popup.grab(&self.globals.seat, self.state.last_serial);
@@ -426,9 +440,9 @@ impl Window {
         }
     }
 
-    pub fn place_toplevel(&self, id: u32, rect: [i32; 4]) {
-        if let Some(toplevels) = &self.state.toplevels {
-            toplevels.place(id, &self.panes[&SurfaceId::MAIN].surface, rect);
+    pub fn place_toplevel(&self, id: u32, surface: SurfaceId, rect: [i32; 4]) {
+        if let (Some(toplevels), Some(pane)) = (&self.state.toplevels, self.panes.get(&surface)) {
+            toplevels.place(id, &pane.surface, rect);
         }
     }
 

@@ -2,6 +2,7 @@ mod app;
 mod covers;
 mod decorations;
 mod feed;
+mod layers;
 mod placement;
 mod popups;
 mod script;

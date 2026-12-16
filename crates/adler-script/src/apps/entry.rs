@@ -7,6 +7,7 @@ pub(crate) struct Entry {
     pub(crate) name: Option<String>,
     pub(crate) icon: Option<String>,
     pub(crate) exec: Option<String>,
+    pub(crate) categories: Option<String>,
     pub(crate) shown: bool,
     pub(crate) file: Option<PathBuf>,
 }
@@ -24,6 +25,7 @@ impl Entry {
             name: None,
             icon: None,
             exec: None,
+            categories: None,
             shown: true,
             file: None,
         };
@@ -40,6 +42,7 @@ impl Entry {
                 "Name" => &mut entry.name,
                 "Icon" => &mut entry.icon,
                 "Exec" => &mut entry.exec,
+                "Categories" => &mut entry.categories,
                 "NoDisplay" | "Hidden" => {
                     entry.shown &= value != "true";
                     continue;

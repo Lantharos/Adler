@@ -35,7 +35,7 @@ impl App {
         Ok(())
     }
 
-    fn surface_of(&self, root: Node) -> Option<SurfaceId> {
+    pub(crate) fn surface_of(&self, root: Node) -> Option<SurfaceId> {
         self.surfaces
             .iter()
             .find(|(_, shown)| shown.root == root)

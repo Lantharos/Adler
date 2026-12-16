@@ -183,6 +183,13 @@ impl RoleObjects {
         }
     }
 
+    pub(crate) fn layer_shell(&self) -> Option<(&zwlr_layer_shell_v1::ZwlrLayerShellV1, &str)> {
+        match self {
+            Self::Layer { shell, options, .. } => Some((shell, &options.namespace)),
+            _ => None,
+        }
+    }
+
     pub(crate) fn hold(&self, popup: &xdg_popup::XdgPopup) {
         if let Self::Layer { surface, .. } = self {
             surface.get_popup(popup);

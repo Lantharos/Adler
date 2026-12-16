@@ -1,4 +1,4 @@
-import { host, type AppInfo, type Key, type Output, type Screen, type Toplevel, type ToplevelAction } from "./host.ts";
+import { host, type AppInfo, type Edge, type Key, type LayerPlace, type Output, type Screen, type Toplevel, type ToplevelAction } from "./host.ts";
 import { nodes, type Child } from "./jsx-runtime.ts";
 import { listenModifiers, type Modifiers } from "./inputs.ts";
 import { onCleanup, untrack } from "./signals.ts";
@@ -7,12 +7,14 @@ import type { Style } from "./style.ts";
 export { batch, createEffect, createMemo, createRoot, createSignal, onCleanup, untrack } from "./signals.ts";
 export { For, type ForProps } from "./keyed.ts";
 export type { Accessor, Setter } from "./signals.ts";
-export type { AdlerNode, Child, CoverProps, DecorationProps, Drag, Files, GivenFiles, ImageProps, PopupProps, ViewProps } from "./jsx-runtime.ts";
+export type { AdlerNode, Child, CoverProps, DecorationProps, Drag, Files, GivenFiles, ImageProps, LayerProps, PopupProps, ViewProps } from "./jsx-runtime.ts";
 export type { Style } from "./style.ts";
-export type { AppInfo, Key, Output, Screen, Toplevel, ToplevelAction };
+export type { AppInfo, Edge, Key, LayerPlace, Output, Screen, Toplevel, ToplevelAction };
 export { app, appRunning, apps, controlToplevel, cursor, feed, hideLayer, launch, launching, outputs, post, quit, revealSession, screen, showLayer, spawn, symbol, toplevels, type Margin } from "./desktop.ts";
 export { after, every } from "./timers.ts";
 export { idle, type IdleHandlers } from "./idle.ts";
+export { peek, windowsOver, type Area } from "./overlap.ts";
+export { inputMode, type InputMode } from "./inputMode.ts";
 export {
   activateInputProperty,
   activateInputSource,

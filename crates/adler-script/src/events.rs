@@ -135,6 +135,34 @@ impl Script {
         })
     }
 
+    pub fn input_mode(&mut self, touch: bool, tablet: bool, keyboard: bool) -> Result<(), Error> {
+        self.call("inputModeEvent", |scope| {
+            [touch, tablet, keyboard]
+                .iter()
+                .map(|&on| v8::Boolean::new(scope, on).into())
+                .collect()
+        })
+    }
+
+    pub fn overlap(&mut self, id: u32, windows: &[[i32; 4]]) -> Result<(), Error> {
+        self.call("overlapEvent", |scope| {
+            let windows: Vec<v8::Local<v8::Value>> = windows
+                .iter()
+                .map(|rect| {
+                    let numbers: Vec<v8::Local<v8::Value>> = rect
+                        .iter()
+                        .map(|&number| v8::Integer::new(scope, number).into())
+                        .collect();
+                    v8::Array::new_with_elements(scope, &numbers).into()
+                })
+                .collect();
+            vec![
+                v8::Integer::new_from_unsigned(scope, id).into(),
+                v8::Array::new_with_elements(scope, &windows).into(),
+            ]
+        })
+    }
+
     pub fn input_sources(
         &mut self,
         sources: &[ListedSource],

@@ -1,4 +1,4 @@
-import { host } from "./host.ts";
+import { host, type LayerPlace } from "./host.ts";
 import { resolve, tone, toned, type Color } from "./scheme.ts";
 import { createEffect, untrack } from "./signals.ts";
 import type { Style } from "./style.ts";
@@ -89,6 +89,14 @@ export interface CoverProps {
   children?: Child;
 }
 
+export interface LayerProps {
+  class?: string;
+  classes?: Style;
+  style?: Style | (() => Style);
+  place: LayerPlace | (() => LayerPlace);
+  children?: Child;
+}
+
 type Component<P> = (props: P) => Child;
 
 export declare namespace JSX {
@@ -100,19 +108,21 @@ export declare namespace JSX {
     decoration: DecorationProps;
     cover: CoverProps;
     preview: PreviewProps;
+    layer: LayerProps;
   }
   interface ElementChildrenAttribute {
     children: {};
   }
 }
 
-export function jsx<P>(type: "view" | "image" | "popup" | "decoration" | "cover" | "preview" | Component<P>, props: P): Child {
+export function jsx<P>(type: "view" | "image" | "popup" | "decoration" | "cover" | "preview" | "layer" | Component<P>, props: P): Child {
   if (typeof type === "function") return untrack(() => type(props));
   if (type === "image") return image(props as ImageProps);
   if (type === "popup") return popup(props as PopupProps);
   if (type === "decoration") return decoration(props as DecorationProps);
   if (type === "cover") return cover(props as CoverProps);
   if (type === "preview") return preview(props as PreviewProps);
+  if (type === "layer") return layer(props as LayerProps);
   return view(props as ViewProps);
 }
 
@@ -183,6 +193,18 @@ function cover(props: CoverProps): AdlerNode {
   const id = host.create();
   const { output, children } = props;
   host.cover(id, output);
+  applyStyle(id, props);
+  adopt(id, children);
+  return { id };
+}
+
+function layer(props: LayerProps): AdlerNode {
+  const id = host.create();
+  const { place, children } = props;
+  if (typeof place === "function") {
+    host.layer(id, untrack(place));
+    createEffect(() => host.layer(id, place()));
+  } else host.layer(id, place);
   applyStyle(id, props);
   adopt(id, children);
   return { id };
