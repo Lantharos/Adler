@@ -91,6 +91,15 @@ export interface Toplevel {
   fullscreen: boolean;
   game: boolean;
   notResponding: boolean;
+  place: Place | null;
+}
+
+export interface Place {
+  output: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export type ToplevelAction = "activate" | "minimize" | "maximize" | "alwaysOnTop" | "notAlwaysOnTop" | "close" | "wait" | "forceQuit";
@@ -110,8 +119,11 @@ interface Native {
   layer(width: number | null, height?: number, exclusiveZone?: number, top?: number, right?: number, bottom?: number, left?: number): void;
   launch(appId: string, uris: string[]): void;
   giveFiles(uris: string[], icon?: string): void;
+  copyFile(path: string, mime: string): void;
+  forgetImage(source: string): void;
   revealSession(): void;
   cursor(shape: string): void;
+  measureToplevels(): void;
   activateInputSource(index: number): void;
   activateInputProperty(key: string, checked: boolean): void;
   timer(milliseconds: number): number;

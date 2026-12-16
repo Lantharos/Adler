@@ -152,7 +152,17 @@ pub fn run_script(
                     Cursor::Default => CursorShape::Default,
                     Cursor::Crosshair => CursorShape::Crosshair,
                     Cursor::Hidden => CursorShape::Hidden,
+                    Cursor::Move => CursorShape::Move,
+                    Cursor::NorthResize => CursorShape::NorthResize,
+                    Cursor::SouthResize => CursorShape::SouthResize,
+                    Cursor::EastResize => CursorShape::EastResize,
+                    Cursor::WestResize => CursorShape::WestResize,
+                    Cursor::NorthEastResize => CursorShape::NorthEastResize,
+                    Cursor::NorthWestResize => CursorShape::NorthWestResize,
+                    Cursor::SouthEastResize => CursorShape::SouthEastResize,
+                    Cursor::SouthWestResize => CursorShape::SouthWestResize,
                 }),
+                Request::MeasureToplevels => window.measure_toplevels(),
                 Request::ActivateInputSource(index) => window.activate_input_source(index),
                 Request::ActivateInputProperty(key, checked) => {
                     window.activate_input_property(&key, checked)
@@ -160,6 +170,12 @@ pub fn run_script(
                 Request::Launch(app_id, uris) => {
                     let token = window.activation_token(Some(&app_id));
                     script.launch(&app_id, &uris, token.as_deref());
+                }
+                Request::ForgetImage(source) => script.forget_image(&source),
+                Request::CopyFile(path, mime) => {
+                    if let Ok(bytes) = std::fs::read(&path) {
+                        window.copy(&mime, bytes);
+                    }
                 }
                 Request::GiveFiles(uris, icon) => {
                     let icon = icon.and_then(|source| script.image(&source));
@@ -279,6 +295,7 @@ fn toplevels(listed: &[adler_wayland::Toplevel]) -> Vec<Toplevel<'_>> {
                 .iter()
                 .max_by_key(|image| image.size)
                 .map(|image| (image.size, &image.pixels)),
+            place: toplevel.place.map(|place| (place.output, place.rect)),
         })
         .collect()
 }

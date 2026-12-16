@@ -25,6 +25,7 @@ pub struct Toplevel<'a> {
     pub not_responding: bool,
     pub icon_name: Option<&'a str>,
     pub icon_pixels: Option<(u32, &'a Arc<[u8]>)>,
+    pub place: Option<(u32, [i32; 4])>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,8 +64,11 @@ pub enum Request {
     ActivateInputProperty(String, bool),
     Layer(Option<LayerSize>),
     GiveFiles(Vec<String>, Option<String>),
+    CopyFile(String, String),
+    ForgetImage(String),
     Cursor(Cursor),
     RelistToplevels,
+    MeasureToplevels,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,6 +76,15 @@ pub enum Cursor {
     Default,
     Crosshair,
     Hidden,
+    Move,
+    NorthResize,
+    SouthResize,
+    EastResize,
+    WestResize,
+    NorthEastResize,
+    NorthWestResize,
+    SouthEastResize,
+    SouthWestResize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,6 +141,10 @@ impl Images {
             }
             kept
         });
+    }
+
+    pub(crate) fn forget(&mut self, source: &str) {
+        self.loaded.remove(source);
     }
 
     pub(crate) fn load(&mut self, source: &str) -> Option<Image> {

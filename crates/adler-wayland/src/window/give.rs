@@ -21,4 +21,11 @@ impl Window {
         let given = giving.start(uris, icon, &self.queue.handle());
         self.state.given = Some(given);
     }
+
+    pub fn copy(&mut self, mime: &str, bytes: Vec<u8>) {
+        let queue = self.queue.handle();
+        if let Some(clipboard) = self.state.clipboard.as_mut() {
+            clipboard.copy(mime, bytes, &queue);
+        }
+    }
 }

@@ -162,6 +162,24 @@ impl Script {
                         let value = v8::Boolean::new(scope, value).into();
                         set(scope, field, value);
                     }
+                    let place = match toplevel.place {
+                        Some((output, rect)) => {
+                            let place = v8::Object::new(scope);
+                            let output = v8::Integer::new_from_unsigned(scope, output).into();
+                            let key = v8::String::new(scope, "output").expect("short");
+                            place.set(scope, key.into(), output);
+                            for (field, value) in
+                                ["x", "y", "width", "height"].into_iter().zip(rect)
+                            {
+                                let value = v8::Integer::new(scope, value).into();
+                                let key = v8::String::new(scope, field).expect("short");
+                                place.set(scope, key.into(), value);
+                            }
+                            place.into()
+                        }
+                        None => v8::null(scope).into(),
+                    };
+                    set(scope, "place", place);
                     object.into()
                 })
                 .collect();
@@ -229,6 +247,10 @@ impl Script {
 
     pub fn image(&mut self, source: &str) -> Option<Image> {
         self.images.load(source)
+    }
+
+    pub fn forget_image(&mut self, source: &str) {
+        self.images.forget(source);
     }
 
     pub fn take_requests(&mut self) -> Vec<Request> {

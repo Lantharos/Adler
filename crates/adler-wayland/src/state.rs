@@ -17,6 +17,7 @@ use wayland_protocols::wp::cursor_shape::v1::client::{
 
 use crate::Changes;
 use crate::idle::IdleWatches;
+use crate::input::copy::Clipboard;
 use crate::input::drop::Drops;
 use crate::input::give::Given;
 use crate::input::keyboard::Keyboard;
@@ -96,6 +97,7 @@ pub(crate) struct State {
     pub(crate) session_lock: SessionLock,
     pub(crate) drops: Option<Drops>,
     pub(crate) given: Option<Given>,
+    pub(crate) clipboard: Option<Clipboard>,
     pub(crate) launching: Vec<(String, String)>,
     pub(crate) launches: Option<KestrelActivationV1>,
     pub(crate) lost: Vec<String>,
@@ -134,6 +136,7 @@ impl State {
             session_lock: SessionLock::Pending,
             drops: None,
             given: None,
+            clipboard: None,
             launching: Vec::new(),
             launches: None,
             lost: Vec::new(),

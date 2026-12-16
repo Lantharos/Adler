@@ -1,3 +1,4 @@
+pub(crate) mod copy;
 pub(crate) mod drop;
 pub(crate) mod give;
 pub(crate) mod keyboard;
@@ -86,4 +87,13 @@ pub enum CursorShape {
     RowResize,
     Crosshair,
     Hidden,
+    Move,
+    NorthResize,
+    SouthResize,
+    EastResize,
+    WestResize,
+    NorthEastResize,
+    NorthWestResize,
+    SouthEastResize,
+    SouthWestResize,
 }

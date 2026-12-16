@@ -243,6 +243,15 @@ fn wayland_shape(cursor: CursorShape) -> wp_cursor_shape_device_v1::Shape {
         CursorShape::RowResize => Shape::RowResize,
         CursorShape::Crosshair => Shape::Crosshair,
         CursorShape::Hidden => Shape::Default,
+        CursorShape::Move => Shape::Move,
+        CursorShape::NorthResize => Shape::NResize,
+        CursorShape::SouthResize => Shape::SResize,
+        CursorShape::EastResize => Shape::EResize,
+        CursorShape::WestResize => Shape::WResize,
+        CursorShape::NorthEastResize => Shape::NeResize,
+        CursorShape::NorthWestResize => Shape::NwResize,
+        CursorShape::SouthEastResize => Shape::SeResize,
+        CursorShape::SouthWestResize => Shape::SwResize,
     }
 }
 

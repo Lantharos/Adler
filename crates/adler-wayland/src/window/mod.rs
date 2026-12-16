@@ -20,6 +20,7 @@ use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActiva
 
 use crate::Error;
 use crate::input::CursorShape;
+use crate::input::copy::Clipboard;
 use crate::input::drop::Drops;
 use crate::output::{NEWEST_OUTPUT, OLDEST_OUTPUT};
 use crate::state::{PaneState, SCALE_DENOMINATOR, SessionLock, State};
@@ -152,7 +153,7 @@ impl Window {
             let decorations = globals.bind(&qh, 1..=2, ()).ok();
             let sheets = globals.bind(&qh, 1..=1, ()).ok();
             let controls: Option<KestrelToplevelControlManagerV1> =
-                globals.bind(&qh, 1..=7, ()).ok();
+                globals.bind(&qh, 1..=8, ()).ok();
             state.toplevels = Some(Toplevels::new(list, controls, decorations, sheets));
             let version = if options.reopen_lost { 3 } else { 2 };
             state.launches = globals.bind(&qh, version..=version, ()).ok();
@@ -168,6 +169,10 @@ impl Window {
             if let Ok(power) = globals.bind::<KestrelDisplayPowerManagerV1, _, _>(&qh, 1..=1, ()) {
                 power.get_power(&qh, ());
             }
+            state.clipboard = globals
+                .bind(&qh, 1..=1, ())
+                .ok()
+                .map(|manager| Clipboard::new(manager, &shared.seat, &qh));
         }
         state.drops = globals
             .bind::<wl_data_device_manager::WlDataDeviceManager, _, _>(&qh, 3..=3, ())
@@ -422,6 +427,12 @@ impl Window {
             .as_ref()
             .map(Toplevels::list)
             .unwrap_or_default()
+    }
+
+    pub fn measure_toplevels(&self) {
+        if let Some(toplevels) = &self.state.toplevels {
+            toplevels.measure();
+        }
     }
 
     pub fn activate_toplevel(&self, id: u32) {

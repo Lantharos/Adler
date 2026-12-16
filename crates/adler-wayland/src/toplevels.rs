@@ -18,6 +18,8 @@ use kestrel_protocols::toplevel_control::client::{
 
 use crate::state::State;
 
+const GEOMETRY_SINCE: u32 = 8;
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Toplevel {
     pub id: u32,
@@ -27,6 +29,13 @@ pub struct Toplevel {
     pub state: WindowState,
     pub icon: WindowIcon,
     pub output: Option<u32>,
+    pub place: Option<Place>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub output: u32,
+    pub rect: [i32; 4],
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -144,6 +153,18 @@ impl Toplevels {
             .iter()
             .find(|entry| entry.pending.id == id)
             .and_then(|entry| entry.control.as_ref())
+    }
+
+    pub(crate) fn measure(&self) {
+        for control in self
+            .entries
+            .iter()
+            .filter_map(|entry| entry.control.as_ref())
+        {
+            if control.version() >= GEOMETRY_SINCE {
+                control.get_geometry();
+            }
+        }
     }
 
     pub(crate) fn activate(&self, id: u32) {
@@ -306,6 +327,35 @@ impl Dispatch<KestrelToplevelControlV1, ExtForeignToplevelHandleV1> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        if let kestrel_toplevel_control_v1::Event::Geometry {
+            output,
+            x,
+            y,
+            width,
+            height,
+        } = event
+        {
+            let place = output
+                .and_then(|output| state.outputs.name_of(&output))
+                .map(|output| Place {
+                    output,
+                    rect: [x, y, width, height],
+                });
+            if let Some(entry) = state
+                .toplevels
+                .as_mut()
+                .and_then(|toplevels| toplevels.entry(handle))
+            {
+                entry.pending.place = place;
+                if let Some(shown) = &mut entry.shown
+                    && shown.place != place
+                {
+                    shown.place = place;
+                    state.changes.toplevels = true;
+                }
+            }
+            return;
+        }
         let output = match &event {
             kestrel_toplevel_control_v1::Event::Output { output } => output
                 .as_ref()

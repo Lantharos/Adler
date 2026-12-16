@@ -86,10 +86,22 @@ export function quit(): void {
   adler.quit();
 }
 
-export type Cursor = "default" | "crosshair" | "hidden";
+export type Cursor = "default" | "crosshair" | "hidden" | "move" | "n-resize" | "s-resize" | "e-resize" | "w-resize" | "ne-resize" | "nw-resize" | "se-resize" | "sw-resize";
 
 export function cursor(shape: Cursor): void {
   adler.cursor(shape);
+}
+
+export function copyFile(path: string, mime: string): void {
+  adler.copyFile(path, mime);
+}
+
+export function forgetImage(source: string): void {
+  adler.forgetImage(source);
+}
+
+export function measureToplevels(): void {
+  adler.measureToplevels();
 }
 
 export function revealSession(): void {

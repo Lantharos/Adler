@@ -40,8 +40,14 @@ pub(crate) fn install(
         ("layer", v8::Function::new(scope, layer)),
         ("launch", v8::Function::new(scope, launch)),
         ("giveFiles", v8::Function::new(scope, give_files)),
+        ("copyFile", v8::Function::new(scope, copy_file)),
+        ("forgetImage", v8::Function::new(scope, forget_image)),
         ("revealSession", v8::Function::new(scope, reveal_session)),
         ("cursor", v8::Function::new(scope, cursor)),
+        (
+            "measureToplevels",
+            v8::Function::new(scope, measure_toplevels),
+        ),
         (
             "activateInputSource",
             v8::Function::new(scope, activate_input_source),
@@ -311,6 +317,25 @@ fn give_files(
     request(scope, Request::GiveFiles(uris, icon));
 }
 
+fn copy_file(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    let path = arguments.get(0).to_rust_string_lossy(scope);
+    let mime = arguments.get(1).to_rust_string_lossy(scope);
+    request(scope, Request::CopyFile(path, mime));
+}
+
+fn forget_image(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    let source = arguments.get(0).to_rust_string_lossy(scope);
+    request(scope, Request::ForgetImage(source));
+}
+
 fn reveal_session(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
     request(scope, Request::RevealSession);
 }
@@ -319,9 +344,26 @@ fn cursor(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _:
     let cursor = match arguments.get(0).to_rust_string_lossy(scope).as_str() {
         "crosshair" => Cursor::Crosshair,
         "hidden" => Cursor::Hidden,
+        "move" => Cursor::Move,
+        "n-resize" => Cursor::NorthResize,
+        "s-resize" => Cursor::SouthResize,
+        "e-resize" => Cursor::EastResize,
+        "w-resize" => Cursor::WestResize,
+        "ne-resize" => Cursor::NorthEastResize,
+        "nw-resize" => Cursor::NorthWestResize,
+        "se-resize" => Cursor::SouthEastResize,
+        "sw-resize" => Cursor::SouthWestResize,
         _ => Cursor::Default,
     };
     request(scope, Request::Cursor(cursor));
+}
+
+fn measure_toplevels(
+    scope: &mut v8::PinScope,
+    _: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    request(scope, Request::MeasureToplevels);
 }
 
 fn activate_input_source(
