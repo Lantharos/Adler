@@ -4,9 +4,9 @@ use adler_render::{NewTarget, Presentation, Renderer};
 use adler_scene::{LayerPlacement, Node, PointerEvent, Scene};
 use adler_text::{GlyphAtlas, TextSystem};
 use adler_wayland::{
-    Dmabuf, Frame, GlassArea, GlassMaterial, InputEvent, Key, LockKeys, Modifiers, Placement,
-    PointerButton, PopupPosition, PreviewArea, Role, ShortcutEvent, SurfaceId, Wake, Window,
-    WindowOptions,
+    Dmabuf, Frame, GlassArea, GlassMaterial, GlassScheme, InputEvent, Key, LockKeys, Modifiers,
+    Placement, PointerButton, PopupPosition, PreviewArea, Role, ShortcutEvent, SurfaceId, Wake,
+    Window, WindowOptions,
 };
 
 use crate::Error;
@@ -376,6 +376,11 @@ impl App {
             .map(|area| GlassArea {
                 rect: area.rect,
                 radius: area.radius,
+                shade: area.shade,
+                scheme: area.scheme.map(|scheme| match scheme {
+                    adler_scene::GlassScheme::Light => GlassScheme::Light,
+                    adler_scene::GlassScheme::Dark => GlassScheme::Dark,
+                }),
             })
             .collect();
         self.window.set_glass(id, &glass);

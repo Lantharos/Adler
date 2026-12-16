@@ -3,9 +3,17 @@ use bytemuck::{Pod, Zeroable};
 use crate::{Image, Region};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlassScheme {
+    Light,
+    Dark,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GlassArea {
     pub rect: [i32; 4],
     pub radius: i32,
+    pub shade: Option<f32>,
+    pub scheme: Option<GlassScheme>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,6 +48,7 @@ pub struct ImageQuad {
     pub uv: [f32; 4],
     pub shape: [f32; 4],
     pub tint: [f32; 4],
+    pub shadow: [f32; 4],
 }
 
 #[repr(C)]

@@ -1,4 +1,4 @@
-import { createSignal } from "./signals.ts";
+import { createContext, createSignal, type Accessor } from "./signals.ts";
 import type { Style, Surface } from "./style.ts";
 
 export type Scheme = "light" | "dark";
@@ -12,8 +12,14 @@ export type Color = string | Toned;
 
 export const [scheme, setScheme] = createSignal<Scheme>("dark");
 
+const scoped = createContext<Accessor<Scheme>>(scheme);
+
+export function withScheme<T>(chosen: Accessor<Scheme> | null, render: () => T): T {
+  return scoped.provide(chosen ?? scheme, render);
+}
+
 export function tone(color: Color): string {
-  return typeof color === "string" ? color : color[scheme()];
+  return typeof color === "string" ? color : color[scoped.use()()];
 }
 
 const SURFACE_COLORS = ["background", "borderColor", "tint"] as const;
@@ -23,8 +29,10 @@ function surfaceToned(surface: Surface | undefined): boolean {
   return !!surface && SURFACE_COLORS.some((key) => typeof surface[key] === "object");
 }
 
+const SHADOWS = ["textShadow", "iconShadow"] as const;
+
 export function toned(style: Style): boolean {
-  return typeof style.color === "object" || surfaceToned(style) || VARIANTS.some((variant) => surfaceToned(style[variant]));
+  return typeof style.color === "object" || SHADOWS.some((key) => typeof style[key]?.color === "object") || surfaceToned(style) || VARIANTS.some((variant) => surfaceToned(style[variant]));
 }
 
 function resolveSurface<T extends Surface>(surface: T): T {
@@ -36,6 +44,10 @@ function resolveSurface<T extends Surface>(surface: T): T {
 export function resolve(style: Style): Style {
   const resolved = resolveSurface(style);
   if (style.color !== undefined) resolved.color = tone(style.color);
+  for (const key of SHADOWS) {
+    const shadow = style[key];
+    if (shadow) resolved[key] = { ...shadow, color: tone(shadow.color) };
+  }
   for (const variant of VARIANTS) {
     const surface = style[variant];
     if (surface) resolved[variant] = resolveSurface(surface);

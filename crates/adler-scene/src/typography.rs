@@ -3,6 +3,15 @@ use taffy::NodeId;
 
 use crate::{Color, Node, Scene};
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shadow {
+    pub x: f32,
+    pub y: f32,
+    pub blur: f32,
+    pub spread: f32,
+    pub color: Color,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Typography {
     pub size: Option<f32>,
@@ -13,12 +22,16 @@ pub struct Typography {
     pub tracking: Option<f32>,
     pub tabular: Option<bool>,
     pub family: Option<FontFamily>,
+    pub text_shadow: Option<Shadow>,
+    pub icon_shadow: Option<Shadow>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ResolvedTypography {
     pub(crate) style: TextStyle,
     pub(crate) color: Color,
+    pub(crate) text_shadow: Option<Shadow>,
+    pub(crate) icon_shadow: Option<Shadow>,
 }
 
 impl Default for ResolvedTypography {
@@ -26,6 +39,8 @@ impl Default for ResolvedTypography {
         Self {
             style: TextStyle::default(),
             color: Color::hex(0x000000),
+            text_shadow: None,
+            icon_shadow: None,
         }
     }
 }
@@ -43,6 +58,8 @@ impl ResolvedTypography {
                 family: own.family.unwrap_or(self.style.family),
             },
             color: own.color.unwrap_or(self.color),
+            text_shadow: own.text_shadow.or(self.text_shadow),
+            icon_shadow: own.icon_shadow.or(self.icon_shadow),
         }
     }
 }

@@ -1,5 +1,6 @@
 use adler_scene::{
-    Align, Color, Fit, LayerPlacement, Level, Listen, Node, PopupPlacement, Scene, Side,
+    Align, Color, Fit, LayerKeyboard, LayerPlacement, Level, Listen, Node, PopupPlacement, Scene,
+    Side,
 };
 
 use crate::props::{Props, parse_color};
@@ -115,6 +116,11 @@ pub(crate) fn decode<'s>(
                 let exclusive_zone = next().int32_value(scope).unwrap_or_default();
                 let margin = [(); 4].map(|()| next().int32_value(scope).unwrap_or_default());
                 let input = next().boolean_value(scope);
+                let keyboard = match next().to_rust_string_lossy(scope).as_str() {
+                    "exclusive" => LayerKeyboard::Exclusive,
+                    "onDemand" => LayerKeyboard::OnDemand,
+                    _ => LayerKeyboard::None,
+                };
                 Op::Layer(
                     first,
                     LayerPlacement {
@@ -125,6 +131,7 @@ pub(crate) fn decode<'s>(
                         exclusive_zone,
                         margin,
                         input,
+                        keyboard,
                     },
                 )
             }

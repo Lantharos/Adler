@@ -8,7 +8,7 @@ export { batch, createEffect, createMemo, createRoot, createSignal, onCleanup, u
 export { For, type ForProps } from "./keyed.ts";
 export type { Accessor, Setter } from "./signals.ts";
 export type { AdlerNode, Child, CoverProps, DecorationProps, Drag, Files, GivenFiles, ImageProps, LayerProps, PopupProps, ViewProps } from "./jsx-runtime.ts";
-export type { Style } from "./style.ts";
+export type { Shadow, Style } from "./style.ts";
 export type { AppInfo, Edge, Key, LayerPlace, Output, Screen, Toplevel, ToplevelAction };
 export { app, appRunning, apps, controlToplevel, cursor, feed, hideLayer, launch, launching, outputs, post, quit, revealSession, screen, setAppLanguage, showLayer, spawn, symbol, toplevels, type Margin } from "./desktop.ts";
 export { after, every } from "./timers.ts";
@@ -25,7 +25,7 @@ export {
   type Modifiers,
 } from "./inputs.ts";
 export { lockKeys, shortcut, type LockKeys, type ShortcutHandlers, type ShortcutOptions } from "./shortcuts.ts";
-export { scheme, setScheme, tone } from "./scheme.ts";
+export { scheme, setScheme, tone, withScheme } from "./scheme.ts";
 export type { Color, Scheme, Toned } from "./scheme.ts";
 
 export function tw(classes: string): Style {

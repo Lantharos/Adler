@@ -3,7 +3,8 @@ use adler_scene::taffy::{Dimension, LengthPercentage, LengthPercentageAuto, Over
 use std::time::Duration;
 
 use adler_scene::{
-    Border, Color, FontFamily, Motion, Spring, TextAlign, Transform, Typography, Variants, Visual,
+    Border, Color, FontFamily, GlassScheme, MorphEdge, Motion, Shadow, Spring, TextAlign,
+    Transform, Typography, Variants, Visual,
 };
 
 pub(crate) struct Props {
@@ -120,6 +121,12 @@ impl Props {
             },
             radius: read.number("radius").unwrap_or(0.0),
             glass: read.boolean("glass"),
+            glass_shade: read.number("glassShade"),
+            glass_scheme: match read.string("glassScheme").as_deref() {
+                Some("light") => Some(GlassScheme::Light),
+                Some("dark") => Some(GlassScheme::Dark),
+                _ => None,
+            },
             tint: read.color("tint"),
             ..Visual::default()
         };
@@ -151,6 +158,11 @@ impl Props {
                 ..spring
             },
             layout_id: read.string("layoutId"),
+            morph: match read.string("morph").as_deref() {
+                Some("top") => Some(MorphEdge::Top),
+                Some("bottom") => Some(MorphEdge::Bottom),
+                _ => None,
+            },
         };
         let typography = Typography {
             size: read.number("fontSize"),
@@ -172,6 +184,8 @@ impl Props {
                     "emoji" => Some(FontFamily::Emoji),
                     _ => None,
                 }),
+            text_shadow: read.shadow("textShadow"),
+            icon_shadow: read.shadow("iconShadow"),
         };
         Self {
             layout,
@@ -259,6 +273,21 @@ impl<'s> Reader<'_, 's, '_> {
             }
         }
         Some(sides)
+    }
+
+    fn shadow(&mut self, key: &str) -> Option<Shadow> {
+        let object = self.get(key)?.to_object(self.scope)?;
+        let mut nested = Reader {
+            scope: self.scope,
+            object,
+        };
+        Some(Shadow {
+            x: nested.number("x").unwrap_or(0.0),
+            y: nested.number("y").unwrap_or(0.0),
+            blur: nested.number("blur").unwrap_or(0.0).max(0.0),
+            spread: nested.number("spread").unwrap_or(0.0).max(0.0),
+            color: nested.color("color")?,
+        })
     }
 
     fn surface(&mut self, key: &str, base: Visual) -> Option<Visual> {

@@ -17,6 +17,7 @@ pub(crate) struct OwnLayer {
     pub(crate) anchor: Edges,
     pub(crate) placement: Placement,
     pub(crate) input: bool,
+    pub(crate) keyboard: KeyboardMode,
 }
 
 impl Cover {
@@ -59,12 +60,19 @@ pub(crate) fn layer_surface(
     anchor.set(zwlr_layer_surface_v1::Anchor::Right, options.anchor.right);
     layer_surface.set_anchor(anchor);
     place_layer(&layer_surface, options.anchor, placement);
-    layer_surface.set_keyboard_interactivity(match options.keyboard {
+    take_keyboard(&layer_surface, options.keyboard);
+    layer_surface
+}
+
+pub(crate) fn take_keyboard(
+    layer_surface: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
+    keyboard: KeyboardMode,
+) {
+    layer_surface.set_keyboard_interactivity(match keyboard {
         KeyboardMode::None => zwlr_layer_surface_v1::KeyboardInteractivity::None,
         KeyboardMode::OnDemand => zwlr_layer_surface_v1::KeyboardInteractivity::OnDemand,
         KeyboardMode::Exclusive => zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive,
     });
-    layer_surface
 }
 
 pub(crate) fn place_layer(

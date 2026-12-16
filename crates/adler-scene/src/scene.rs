@@ -275,8 +275,15 @@ impl Scene {
     }
 
     pub fn paint(&mut self, root: Node, scale: f32, atlas: &mut GlyphAtlas) -> DisplayList {
+        let laid_out = self
+            .tree
+            .layout(root.0)
+            .expect("scene was laid out before painting")
+            .size
+            .height;
         let surface = self.surface_mut(root);
         let frame = surface.frame.as_ref().map(|frame| (root.0, frame.shown));
+        let height = frame.map_or(laid_out, |(_, size)| size[1]);
         let mut damage = std::mem::take(&mut surface.damage);
         let mut motions = std::mem::take(&mut surface.motions);
         damage.begin();
@@ -289,6 +296,7 @@ impl Scene {
             motions: &mut motions,
             pointer: self.pointer(),
             frame,
+            height,
             list: DisplayList::default(),
         };
         painter.node(

@@ -3,11 +3,11 @@ use taffy::NodeId;
 
 use crate::damage::DamageTracker;
 use crate::interaction::{Group, Pointer};
-use crate::motion::{Affine, Motions, Pose, Tint, bounds};
+use crate::motion::{Affine, MorphEdge, Motions, Pose, Tint, bounds};
 use crate::typography::ResolvedTypography;
 use crate::{
     Color, DisplayList, Fit, GlassArea, GlyphQuad, Image, ImageQuad, Picture, PreviewArea, Quad,
-    Region, Rounding, Scene, Visual,
+    Region, Rounding, Scene, Shadow, Visual,
 };
 
 const DEEPEST_PRESS: f32 = 0.96;
@@ -21,6 +21,7 @@ pub(crate) struct Painter<'a> {
     pub(crate) motions: &'a mut Motions,
     pub(crate) pointer: Pointer,
     pub(crate) frame: Option<(NodeId, [f32; 2])>,
+    pub(crate) height: f32,
     pub(crate) list: DisplayList,
 }
 
@@ -45,6 +46,20 @@ impl Drawn {
 }
 
 const UNTINTED: [f32; 4] = [-1.0; 4];
+const UNSHADOWED: [f32; 4] = [0.0; 4];
+
+fn reach(shadow: &Shadow) -> f32 {
+    shadow.blur + shadow.spread
+}
+
+fn grown([x, y, width, height]: [f32; 4], by: f32, shift: (f32, f32)) -> [f32; 4] {
+    [
+        x + shift.0 - by,
+        y + shift.1 - by,
+        width + 2.0 * by,
+        height + 2.0 * by,
+    ]
+}
 
 impl Painter<'_> {
     fn image(
@@ -53,6 +68,7 @@ impl Painter<'_> {
         tint: Option<Color>,
         [x, y, width, height]: [f32; 4],
         radius: f32,
+        shadow: Option<Shadow>,
         drawn: &Drawn,
     ) {
         let scale = self.scale;
@@ -89,19 +105,43 @@ impl Painter<'_> {
                 )
             }
         };
+        let magnify = scale * drawn.affine.scale();
+        if let Some(shadow) = shadow {
+            let by = reach(&shadow);
+            let per = [uv[2] / rect[2].max(1.0), uv[3] / rect[3].max(1.0)];
+            let (spread, [cos, sin]) = drawn
+                .affine
+                .fold(pixels(grown(rect, by, (shadow.x, shadow.y)), scale));
+            self.list.push_image(
+                image,
+                ImageQuad {
+                    rect: spread,
+                    uv: [
+                        uv[0] - by * per[0],
+                        uv[1] - by * per[1],
+                        uv[2] + 2.0 * by * per[0],
+                        uv[3] + 2.0 * by * per[1],
+                    ],
+                    shape: [0.0, drawn.opacity, cos, sin],
+                    tint: shadow.color.premultiplied(),
+                    shadow: [
+                        shadow.blur * magnify,
+                        shadow.spread * magnify,
+                        by * magnify,
+                        0.0,
+                    ],
+                },
+            );
+        }
         let (rect, [cos, sin]) = drawn.affine.fold(pixels(rect, scale));
         self.list.push_image(
             image,
             ImageQuad {
                 rect,
                 uv,
-                shape: [
-                    radius * scale * drawn.affine.scale(),
-                    drawn.opacity,
-                    cos,
-                    sin,
-                ],
+                shape: [radius * magnify, drawn.opacity, cos, sin],
                 tint,
+                shadow: UNSHADOWED,
             },
         );
     }
@@ -134,7 +174,7 @@ impl Painter<'_> {
         };
         let pose = self.motions.node(id, target, phase, start, &data.motion);
         match &data.motion.layout_id {
-            Some(key) => {
+            Some(key) if data.motion.morph.is_none() => {
                 let slide = self.motions.place(key, (rect[0], rect[1]));
                 Pose::new(
                     pose.x() + slide.x(),
@@ -144,8 +184,31 @@ impl Painter<'_> {
                     pose.opacity() * slide.opacity(),
                 )
             }
-            None => pose,
+            _ => pose,
         }
+    }
+
+    fn morphed(&mut self, id: NodeId, drawn: [f32; 4], radius: f32) -> Option<([f32; 4], f32)> {
+        let motion = &self
+            .scene
+            .tree
+            .get_node_context(id)
+            .expect("every node carries its data")
+            .motion;
+        let (Some(edge), Some(key)) = (motion.morph, motion.layout_id.as_deref()) else {
+            return None;
+        };
+        let base = match edge {
+            MorphEdge::Top => 0.0,
+            MorphEdge::Bottom => self.height,
+        };
+        let [x, y, width, height, radius] = self.motions.morph(
+            key,
+            id,
+            [drawn[0], drawn[1] - base, drawn[2], drawn[3], radius],
+            motion.settle,
+        );
+        Some(([x, y + base, width, height], radius))
     }
 
     pub(crate) fn node(&mut self, id: NodeId, placement: Placement) {
@@ -184,8 +247,12 @@ impl Painter<'_> {
         };
 
         let mark = DamageTracker::mark(&self.list);
+        let (folded_rect, folded_turn) = affine.fold(rect);
+        let morph = self.morphed(id, folded_rect, visual.radius * affine.scale());
         if visual.glass {
-            let (folded, turn) = affine.fold(rect);
+            let (folded, turn) = morph.map_or((folded_rect, folded_turn), |(shape, _)| {
+                (shape, folded_turn)
+            });
             let [gx, gy, gw, gh] = bounds(folded, turn);
             self.list.glass.push(GlassArea {
                 rect: [
@@ -194,7 +261,11 @@ impl Painter<'_> {
                     gw.round() as i32,
                     gh.round() as i32,
                 ],
-                radius: (visual.radius * affine.scale()).round() as i32,
+                radius: morph
+                    .map_or(visual.radius * affine.scale(), |(_, radius)| radius)
+                    .round() as i32,
+                shade: visual.glass_shade,
+                scheme: visual.glass_scheme,
             });
             if !scene.glass_tint {
                 visual.background = Color::default();
@@ -214,8 +285,16 @@ impl Painter<'_> {
             visual.border.color = self.motions.fade(id, Tint::Border, visual.border.color);
         }
         if visual.is_visible() {
-            let (rect, [cos, sin]) = drawn.affine.fold(pixels(rect, scale));
-            let magnify = scale * drawn.affine.scale();
+            let ((rect, [cos, sin]), magnify) = match morph {
+                Some((shape, radius)) => {
+                    visual.radius = radius;
+                    ((pixels(shape, scale), folded_turn), scale)
+                }
+                None => (
+                    drawn.affine.fold(pixels(rect, scale)),
+                    scale * drawn.affine.scale(),
+                ),
+            };
             self.list.push_quad(Quad {
                 rect,
                 color: drawn.fade(visual.background),
@@ -237,7 +316,14 @@ impl Painter<'_> {
                     tint
                 }
             });
-            self.image(picture, tint, rect, visual.radius, &drawn);
+            self.image(
+                picture,
+                tint,
+                rect,
+                visual.radius,
+                typography.icon_shadow,
+                &drawn,
+            );
         }
 
         if let Some(text_layout) = data.text.as_ref().and_then(|text| text.layout.as_ref()) {
@@ -245,8 +331,34 @@ impl Painter<'_> {
                 x + layout.padding.left + layout.border.left,
                 y + layout.padding.top + layout.border.top,
             );
-            let color = drawn.fade(typography.color);
             let list = &mut self.list;
+            if let Some(shadow) = typography.text_shadow {
+                let color = drawn.fade(shadow.color);
+                let by = (reach(&shadow) * scale).ceil();
+                let shift = (shadow.x * scale, shadow.y * scale);
+                let blur = [shadow.blur * scale, shadow.spread * scale];
+                text_layout.glyphs(content, scale, self.atlas, |placed| {
+                    if let Rasterized::Mask(glyph) = placed.glyph {
+                        let size = [glyph.width as f32, glyph.height as f32];
+                        let (rect, [cos, sin]) = drawn.affine.fold(grown(
+                            [placed.x, placed.y, size[0], size[1]],
+                            by,
+                            shift,
+                        ));
+                        list.push_glyph(GlyphQuad {
+                            rect,
+                            uv: grown(
+                                [glyph.u as f32, glyph.v as f32, size[0], size[1]],
+                                by,
+                                (0.0, 0.0),
+                            ),
+                            color,
+                            turn: [cos, sin, blur[0], blur[1]],
+                        });
+                    }
+                });
+            }
+            let color = drawn.fade(typography.color);
             text_layout.glyphs(content, scale, self.atlas, |placed| match placed.glyph {
                 Rasterized::Mask(glyph) => {
                     let size = [glyph.width as f32, glyph.height as f32];
@@ -275,6 +387,7 @@ impl Painter<'_> {
                             uv: [0.0, 0.0, 1.0, 1.0],
                             shape: [0.0, drawn.opacity, cos, sin],
                             tint: UNTINTED,
+                            shadow: UNSHADOWED,
                         },
                     );
                 }

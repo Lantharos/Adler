@@ -16,9 +16,17 @@ pub enum GlassMaterial {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlassScheme {
+    Light,
+    Dark,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GlassArea {
     pub rect: [i32; 4],
     pub radius: i32,
+    pub shade: Option<f32>,
+    pub scheme: Option<GlassScheme>,
 }
 
 pub(crate) struct Glass {
@@ -56,15 +64,23 @@ impl Glass {
             return;
         }
         self.areas = areas.to_vec();
+        let (outlines, panes): (Vec<GlassArea>, Vec<GlassArea>) =
+            areas.iter().partition(|area| area.shade.is_some());
         if let Some(glass) = &self.glass {
-            glass.set_corners(corners(areas));
+            glass.set_corners(corners(&panes));
+            glass.set_outlines(shaded(&outlines));
+            glass.set_scheme(match areas.iter().find_map(|area| area.scheme) {
+                Some(GlassScheme::Light) => kestrel_glass_v1::Scheme::Light,
+                Some(GlassScheme::Dark) => kestrel_glass_v1::Scheme::Dark,
+                None => kestrel_glass_v1::Scheme::User,
+            });
         }
-        if areas.is_empty() {
+        if panes.is_empty() {
             self.effect.set_blur_region(None);
             return;
         }
         let region = compositor.create_region(qh, ());
-        for area in areas {
+        for area in &panes {
             let [x, y, width, height] = area.rect;
             region.add(x, y, width, height);
         }
@@ -82,6 +98,19 @@ fn corners(areas: &[GlassArea]) -> Vec<u8> {
             let shape = kestrel_glass_v1::CornerShape::Squircle as i32;
             [x, y, width, height, area.radius, shape]
         })
+        .flat_map(i32::to_ne_bytes)
+        .collect()
+}
+
+fn shaded(outlines: &[GlassArea]) -> Vec<u8> {
+    outlines
+        .iter()
+        .filter_map(|area| {
+            let [x, y, width, height] = area.rect;
+            let shade = area.shade?;
+            Some([x, y, width, height, (shade * 1000.0).round() as i32])
+        })
+        .flatten()
         .flat_map(i32::to_ne_bytes)
         .collect()
 }

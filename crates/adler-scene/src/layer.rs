@@ -10,6 +10,14 @@ pub enum Level {
     Overlay,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LayerKeyboard {
+    #[default]
+    None,
+    OnDemand,
+    Exclusive,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LayerPlacement {
     pub output: Option<u32>,
@@ -19,6 +27,7 @@ pub struct LayerPlacement {
     pub exclusive_zone: i32,
     pub margin: [i32; 4],
     pub input: bool,
+    pub keyboard: LayerKeyboard,
 }
 
 impl Scene {

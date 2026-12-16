@@ -51,6 +51,7 @@ impl Apps {
         self.known.entry(app_id.to_owned()).or_insert_with(|| {
             lookup(app_id).unwrap_or_else(|| AppInfo {
                 name: app_id.rsplit('.').next().unwrap_or(app_id).to_owned(),
+                icon: icons::unknown_app(),
                 ..AppInfo::default()
             })
         })

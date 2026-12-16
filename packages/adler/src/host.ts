@@ -32,6 +32,7 @@ export interface LayerPlace {
   exclusiveZone?: number;
   margin?: [number, number, number, number];
   input?: boolean;
+  keyboard?: "none" | "onDemand" | "exclusive";
 }
 
 export interface Key {
@@ -244,7 +245,7 @@ export const host = {
   layer(id: number, place: LayerPlace) {
     const [top, right, bottom, left] = place.margin ?? [0, 0, 0, 0];
     const edges = (place.anchor ?? []).reduce((bits, edge) => bits | EDGE_BITS[edge], 0);
-    push(Op.Layer, id, place.output ?? -1, place.level ?? "top", edges, place.width, place.height, place.exclusiveZone ?? 0, top, right, bottom, left, place.input ?? true);
+    push(Op.Layer, id, place.output ?? -1, place.level ?? "top", edges, place.width, place.height, place.exclusiveZone ?? 0, top, right, bottom, left, place.input ?? true, place.keyboard ?? "none");
   },
   mount(id: number) {
     push(Op.Mount, id);

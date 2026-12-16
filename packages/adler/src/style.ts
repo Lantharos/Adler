@@ -17,6 +17,14 @@ export interface Surface {
 
 export type Inset = number | null;
 
+export interface Shadow {
+  x?: number;
+  y?: number;
+  blur?: number;
+  spread?: number;
+  color: Color;
+}
+
 export interface Style extends Surface {
   display?: "flex" | "grid" | "none";
   position?: "relative" | "absolute";
@@ -39,6 +47,8 @@ export interface Style extends Surface {
   borderWidth?: number;
   radius?: number;
   glass?: boolean;
+  glassShade?: number;
+  glassScheme?: "light" | "dark";
   color?: Color;
   fontSize?: number;
   fontWeight?: number;
@@ -47,12 +57,15 @@ export interface Style extends Surface {
   tracking?: number;
   tabular?: boolean;
   family?: "sans" | "mono" | "emoji";
+  textShadow?: Shadow;
+  iconShadow?: Shadow;
   clip?: boolean;
   origin?: [number, number];
   delay?: number;
   settle?: "snappy" | "release" | "thrown" | "arrive" | "follow" | "smooth";
   settleDuration?: number;
   layoutId?: string;
+  morph?: "top" | "bottom";
   group?: boolean;
   hover?: Surface;
   pressed?: Surface;

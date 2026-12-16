@@ -35,6 +35,13 @@ pub(crate) fn app_icon(dirs: &[PathBuf], icon: &str) -> Option<PathBuf> {
     themed.chain(pixmaps).find(|candidate| candidate.exists())
 }
 
+pub(crate) fn unknown_app() -> Option<PathBuf> {
+    data_dirs()
+        .iter()
+        .map(|dir| dir.join("icons/Adwaita/scalable/mimetypes/application-x-executable.svg"))
+        .find(|candidate| candidate.exists())
+}
+
 pub(crate) fn symbol(name: &str) -> Option<PathBuf> {
     let file = format!("{name}-symbolic.svg");
     data_dirs()

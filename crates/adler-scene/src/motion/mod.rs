@@ -1,6 +1,7 @@
 mod affine;
 mod animated;
 mod fade;
+mod morph;
 mod pose;
 mod resize;
 mod spring;
@@ -17,6 +18,8 @@ pub(crate) use affine::{Affine, bounds};
 use animated::Animated;
 pub(crate) use animated::Phase;
 use fade::Fade;
+use morph::Morph;
+pub use morph::MorphEdge;
 pub(crate) use pose::Pose;
 pub(crate) use resize::Resize;
 pub use spring::Spring;
@@ -27,6 +30,7 @@ pub struct Motion {
     pub delay: Duration,
     pub settle: Spring,
     pub layout_id: Option<String>,
+    pub morph: Option<MorphEdge>,
 }
 
 impl Default for Motion {
@@ -36,6 +40,7 @@ impl Default for Motion {
             delay: Duration::ZERO,
             settle: Spring::SNAPPY,
             layout_id: None,
+            morph: None,
         }
     }
 }
@@ -56,6 +61,7 @@ pub(crate) struct Motions {
     nodes: HashMap<NodeId, Animated>,
     fades: HashMap<(NodeId, Tint), Fade>,
     places: HashMap<String, Place>,
+    morphs: HashMap<String, Morph>,
     generation: u64,
     now: Instant,
 }
@@ -66,6 +72,7 @@ impl Default for Motions {
             nodes: HashMap::new(),
             fades: HashMap::new(),
             places: HashMap::new(),
+            morphs: HashMap::new(),
             generation: 0,
             now: Instant::now(),
         }
@@ -141,6 +148,22 @@ impl Motions {
         place.slide.advance(now)
     }
 
+    pub(crate) fn morph(
+        &mut self,
+        key: &str,
+        holder: NodeId,
+        target: [f32; 5],
+        spring: Spring,
+    ) -> [f32; 5] {
+        let (generation, now) = (self.generation, self.now);
+        let morph = self
+            .morphs
+            .entry(key.to_owned())
+            .or_insert_with(|| Morph::at(holder, target));
+        morph.seen = generation;
+        morph.advance(holder, target, spring, now)
+    }
+
     pub(crate) fn finish(&mut self) {
         let generation = self.generation;
         self.nodes
@@ -148,12 +171,14 @@ impl Motions {
         self.fades.retain(|_, fade| fade.seen == generation);
         self.places
             .retain(|_, place| place.slide.seen == generation);
+        self.morphs.retain(|_, morph| morph.seen == generation);
     }
 
     pub(crate) fn moving(&self) -> bool {
         self.nodes.values().any(Animated::moving)
             || self.fades.values().any(|fade| fade.moving(self.now))
             || self.places.values().any(|place| place.slide.moving())
+            || self.morphs.values().any(Morph::moving)
     }
 
     pub(crate) fn shown(&self, id: NodeId, layout_id: Option<&str>) -> Pose {

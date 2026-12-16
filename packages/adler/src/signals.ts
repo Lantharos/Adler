@@ -1,7 +1,10 @@
 type Subscribers = Set<Computation>;
 
+type Context = ReadonlyMap<symbol, unknown>;
+
 interface Computation {
   run: () => void;
+  context: Context;
   sources: Subscribers[];
   cleanups: (() => void)[];
   children: Computation[];
@@ -9,6 +12,7 @@ interface Computation {
 }
 
 let observer: Computation | null = null;
+let context: Context = new Map();
 let tracking = false;
 let batching = 0;
 const queued = new Set<Computation>();
@@ -42,15 +46,19 @@ export function createEffect(effect: () => void): void {
       dispose(computation);
       const parent = observer;
       const parentTracking = tracking;
+      const parentContext = context;
       observer = computation;
       tracking = true;
+      context = computation.context;
       try {
         effect();
       } finally {
         observer = parent;
         tracking = parentTracking;
+        context = parentContext;
       }
     },
+    context,
     sources: [],
     cleanups: [],
     children: [],
@@ -61,7 +69,7 @@ export function createEffect(effect: () => void): void {
 }
 
 export function createRoot<T>(work: (dispose: () => void) => T): T {
-  const root: Computation = { run: () => {}, sources: [], cleanups: [], children: [], destroyed: false };
+  const root: Computation = { run: () => {}, context, sources: [], cleanups: [], children: [], destroyed: false };
   const parent = observer;
   const parentTracking = tracking;
   observer = root;
@@ -97,6 +105,27 @@ export function untrack<T>(read: () => T): T {
   } finally {
     tracking = parentTracking;
   }
+}
+
+export interface Provided<T> {
+  use(): T;
+  provide<R>(value: T, work: () => R): R;
+}
+
+export function createContext<T>(fallback: T): Provided<T> {
+  const key = Symbol();
+  return {
+    use: () => (context.has(key) ? (context.get(key) as T) : fallback),
+    provide(value, work) {
+      const parent = context;
+      context = new Map(parent).set(key, value);
+      try {
+        return work();
+      } finally {
+        context = parent;
+      }
+    },
+  };
 }
 
 export function onCleanup(cleanup: () => void): void {

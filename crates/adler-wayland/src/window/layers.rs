@@ -1,5 +1,5 @@
 use crate::state::PaneState;
-use crate::surface::layer::{OwnLayer, layer_surface, place_layer};
+use crate::surface::layer::{OwnLayer, layer_surface, place_layer, take_keyboard};
 use crate::surface::pane::{Pane, SurfaceId};
 use crate::surface::role::{Edges, KeyboardMode, Layer, LayerOptions, Placement};
 use crate::window::Window;
@@ -12,6 +12,7 @@ impl Window {
         anchor: Edges,
         placement: Placement,
         input: bool,
+        keyboard: KeyboardMode,
     ) -> Option<SurfaceId> {
         let (shell, namespace) = self.role.layer_shell()?;
         let shell = shell.clone();
@@ -29,7 +30,7 @@ impl Window {
             namespace,
             anchor,
             exclusive_zone: placement.exclusive_zone,
-            keyboard: KeyboardMode::None,
+            keyboard,
         };
         let surface = layer_surface(
             &shell,
@@ -45,6 +46,7 @@ impl Window {
             anchor,
             placement,
             input: true,
+            keyboard,
         };
         pane.layer = Some(layer);
         self.take_input(&mut pane, input);
@@ -55,7 +57,13 @@ impl Window {
         Some(id)
     }
 
-    pub fn move_layer(&mut self, id: SurfaceId, placement: Placement, input: bool) {
+    pub fn move_layer(
+        &mut self,
+        id: SurfaceId,
+        placement: Placement,
+        input: bool,
+        keyboard: KeyboardMode,
+    ) {
         let Some(mut pane) = self.panes.remove(&id) else {
             return;
         };
@@ -68,7 +76,16 @@ impl Window {
                 place_layer(&layer.surface, layer.anchor, placement);
             })
             .is_some();
-        if self.take_input(&mut pane, input) || moved {
+        let typed = pane
+            .layer
+            .as_mut()
+            .filter(|layer| layer.keyboard != keyboard)
+            .map(|layer| {
+                layer.keyboard = keyboard;
+                take_keyboard(&layer.surface, keyboard);
+            })
+            .is_some();
+        if self.take_input(&mut pane, input) || moved || typed {
             pane.commit();
         }
         self.panes.insert(id, pane);

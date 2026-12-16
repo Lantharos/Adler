@@ -1,5 +1,5 @@
-use adler_scene::{LayerPlacement, Level, Node};
-use adler_wayland::{Edges, Layer, Placement, SurfaceId};
+use adler_scene::{LayerKeyboard, LayerPlacement, Level, Node};
+use adler_wayland::{Edges, KeyboardMode, Layer, Placement, SurfaceId};
 
 use crate::Error;
 use crate::app::{App, Kind, Shown};
@@ -27,8 +27,12 @@ impl App {
         for (root, placement) in wanted {
             match self.surfaces.iter().find(|(_, shown)| shown.root == root) {
                 Some((&id, _)) => {
-                    self.window
-                        .move_layer(id, wayland_placement(placement), placement.input);
+                    self.window.move_layer(
+                        id,
+                        wayland_placement(placement),
+                        placement.input,
+                        keyboard(placement.keyboard),
+                    );
                     self.surfaces.get_mut(&id).expect("found above").layer = Some(placement);
                 }
                 None => {
@@ -50,6 +54,7 @@ impl App {
                         anchor,
                         wayland_placement(placement),
                         placement.input,
+                        keyboard(placement.keyboard),
                     ) {
                         self.renderer.add_surface(id.0, (0, 0));
                         self.surfaces.insert(id, Shown::layer(root, placement));
@@ -70,5 +75,13 @@ fn wayland_placement(placement: LayerPlacement) -> Placement {
         size: placement.size,
         exclusive_zone: placement.exclusive_zone,
         margin: placement.margin,
+    }
+}
+
+fn keyboard(keyboard: LayerKeyboard) -> KeyboardMode {
+    match keyboard {
+        LayerKeyboard::None => KeyboardMode::None,
+        LayerKeyboard::OnDemand => KeyboardMode::OnDemand,
+        LayerKeyboard::Exclusive => KeyboardMode::Exclusive,
     }
 }

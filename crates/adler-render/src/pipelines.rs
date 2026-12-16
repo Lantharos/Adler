@@ -62,7 +62,7 @@ impl Pipelines {
         };
         let quad = pipeline(gpu, layout, format, QUAD_SPIRV, size_of::<Quad>(), 4)?;
         let glyph = pipeline(gpu, layout, format, GLYPH_SPIRV, size_of::<GlyphQuad>(), 4)?;
-        let image = pipeline(gpu, layout, format, IMAGE_SPIRV, size_of::<ImageQuad>(), 4)?;
+        let image = pipeline(gpu, layout, format, IMAGE_SPIRV, size_of::<ImageQuad>(), 5)?;
         Ok(Self {
             set_layout,
             layout,

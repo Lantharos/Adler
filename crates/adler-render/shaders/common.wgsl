@@ -43,3 +43,33 @@ fn clip_coverage(pixel: vec2<f32>) -> f32 {
     let local = vec2<f32>(turn.x * offset.x + turn.y * offset.y, turn.x * offset.y - turn.y * offset.x);
     return clamp(0.5 - squircle_distance(local, half_size, radius), 0.0, 1.0);
 }
+
+const MOST_SHADOW_TAPS: i32 = 4;
+
+struct ShadowTaps {
+    count: i32,
+    step: f32,
+    norm: f32,
+}
+
+fn shadow_sigma(blur: vec2<f32>) -> f32 {
+    return max(blur.x * 0.5, 0.5);
+}
+
+fn shadow_taps(blur: vec2<f32>) -> ShadowTaps {
+    let reach = blur.x + blur.y;
+    let count = min(i32(ceil(reach)), MOST_SHADOW_TAPS);
+    let step = reach / f32(max(count, 1));
+    let sigma = shadow_sigma(blur);
+    var line = 0.0;
+    for (var tap = -count; tap <= count; tap++) {
+        let distance = f32(tap) * step / sigma;
+        line += exp(-0.5 * distance * distance);
+    }
+    return ShadowTaps(count, step, line * line);
+}
+
+fn shadow_weight(offset: vec2<f32>, blur: vec2<f32>) -> f32 {
+    let beyond = max(length(offset) - blur.y, 0.0) / shadow_sigma(blur);
+    return exp(-0.5 * beyond * beyond);
+}

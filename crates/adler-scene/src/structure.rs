@@ -21,6 +21,7 @@ impl Scene {
                     tabular: Some(style.tabular),
                     family: Some(style.family),
                     color: Some(color),
+                    ..Typography::default()
                 },
                 Some(Text {
                     content,
