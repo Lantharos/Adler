@@ -43,6 +43,7 @@ export interface LayerPlace {
   width: number;
   height: number;
   exclusiveZone?: number;
+  overLock?: boolean;
   margin?: [number, number, number, number];
   input?: boolean;
   keyboard?: "none" | "onDemand" | "exclusive";
@@ -157,7 +158,11 @@ interface Native {
   unwatchIdle(id: number): void;
   overlap(id: number, output: number, x: number, y: number, width: number, height: number): void;
   unwatchOverlap(id: number): void;
-  peek(on: boolean): void;
+  peek(mode: number): void;
+  swipe(id: number, fingers: number, vertical: boolean): void;
+  releaseSwipe(id: number): void;
+  slideWorkspaces(position: number): void;
+  settleWorkspaces(index: number, velocity: number): void;
   workspace(index: number): void;
   stepWorkspace(steps: number): void;
   unbindShortcut(id: number): void;
@@ -180,6 +185,8 @@ declare global {
     lockKeys(capsLock: boolean, numLock: boolean): void;
     displaysEvent(on: boolean): void;
     workspacesEvent(count: number, active: number): void;
+    swipeEvent(id: number, phase: "begin" | "update" | "end" | "cancel", progress: number, velocity: number): void;
+    motionEvent(motion: "full" | "reduced" | "off"): void;
     workspacePointedEvent(active: number, count: number): void;
     idleEvent(id: number, idled: boolean): void;
     overlapEvent(id: number, windows: [number, number, number, number][]): void;
@@ -193,7 +200,7 @@ let ops: unknown[] = [];
 let scheduled = false;
 let nextId = 1;
 type Handler = (...args: number[]) => void;
-export type Listener = "click" | "drag" | "scroll" | "menu" | "move" | "hover" | "files" | "givefiles" | "layout";
+export type Listener = "click" | "middleclick" | "drag" | "scroll" | "menu" | "move" | "hover" | "files" | "givefiles" | "layout";
 
 const handlers = new Map<number, Map<string, Handler>>();
 const fileHandlers = new Map<number, (uris: string[]) => void>();
@@ -300,7 +307,7 @@ export const host = {
   layer(id: number, place: LayerPlace) {
     const [top, right, bottom, left] = place.margin ?? [0, 0, 0, 0];
     const edges = (place.anchor ?? []).reduce((bits, edge) => bits | EDGE_BITS[edge], 0);
-    push(Op.Layer, id, place.output ?? -1, place.level ?? "top", edges, place.width, place.height, place.exclusiveZone ?? 0, top, right, bottom, left, place.input ?? true, place.keyboard ?? "none");
+    push(Op.Layer, id, place.output ?? -1, place.level ?? "top", edges, place.width, place.height, place.exclusiveZone ?? 0, top, right, bottom, left, place.input ?? true, place.keyboard ?? "none", place.overLock ?? false);
   },
   ink(id: number, tool: InkTool, eraser: number) {
     const pen = typeof tool === "object" ? tool : null;

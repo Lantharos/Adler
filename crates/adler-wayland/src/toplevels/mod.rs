@@ -20,6 +20,7 @@ use crate::state::State;
 
 mod workspaces;
 
+pub use kestrel_protocols::toplevel_control::client::kestrel_toplevel_control_manager_v1::Peek;
 pub(crate) use workspaces::Workspaces;
 
 const GEOMETRY_SINCE: u32 = 8;
@@ -200,13 +201,13 @@ impl Toplevels {
         }
     }
 
-    pub(crate) fn peek(&self, on: bool) {
+    pub(crate) fn peek(&self, mode: Peek) {
         if let Some(controls) = self
             .controls
             .as_ref()
             .filter(|controls| controls.version() >= 5)
         {
-            controls.peek(u32::from(on));
+            controls.peek(mode);
         }
     }
 

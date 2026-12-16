@@ -30,6 +30,7 @@ export interface ViewProps {
   classes?: Style;
   style?: Style | (() => Style);
   onClick?: () => void;
+  onMiddleClick?: () => void;
   onDrag?: Drag;
   onScroll?: (delta: number) => void;
   onMenu?: (x: number, y: number) => void;
@@ -178,9 +179,10 @@ function withClasses(classes: Style, style: Style | (() => Style)): Style | (() 
 
 function view(props: ViewProps): AdlerNode {
   const id = host.create();
-  const { onClick, onDrag, onScroll, onMenu, onMove, onHover, onFiles, givesFiles, onLayout, represents, children } = props;
+  const { onClick, onMiddleClick, onDrag, onScroll, onMenu, onMove, onHover, onFiles, givesFiles, onLayout, represents, children } = props;
   applyStyle(id, props);
   if (onClick) host.on(id, "click", onClick);
+  if (onMiddleClick) host.on(id, "middleclick", onMiddleClick);
   if (onDrag) listenToDrag(id, onDrag);
   if (onScroll) host.on(id, "scroll", onScroll);
   if (onMenu) host.on(id, "menu", onMenu);

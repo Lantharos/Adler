@@ -28,6 +28,7 @@ pub struct LayerPlacement {
     pub margin: [i32; 4],
     pub input: bool,
     pub keyboard: LayerKeyboard,
+    pub over_lock: bool,
 }
 
 impl Scene {

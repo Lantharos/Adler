@@ -28,6 +28,7 @@ pub struct LensArea {
 pub struct PreviewArea {
     pub toplevel: u32,
     pub rect: [i32; 4],
+    pub clip: Option<[i32; 4]>,
     pub opacity: f32,
 }
 

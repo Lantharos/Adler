@@ -56,6 +56,9 @@ impl App {
                         placement.input,
                         keyboard(placement.keyboard),
                     ) {
+                        if placement.over_lock {
+                            self.window.show_over_lock(id);
+                        }
                         self.renderer.add_surface(id.0, (0, 0));
                         self.surfaces.insert(id, Shown::layer(root, placement));
                     }
@@ -67,7 +70,10 @@ impl App {
 }
 
 fn same_surface(open: LayerPlacement, wanted: LayerPlacement) -> bool {
-    open.output == wanted.output && open.level == wanted.level && open.anchor == wanted.anchor
+    open.output == wanted.output
+        && open.level == wanted.level
+        && open.anchor == wanted.anchor
+        && open.over_lock == wanted.over_lock
 }
 
 fn wayland_placement(placement: LayerPlacement) -> Placement {

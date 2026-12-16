@@ -32,7 +32,7 @@ pub struct Toplevel<'a> {
     pub pid: Option<u32>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Request {
     Activate(u32),
     Minimize(u32),
@@ -46,6 +46,14 @@ pub enum Request {
     MoveToDisplay(u32, u32),
     ActivateWorkspace(u32),
     StepWorkspace(i32),
+    SlideWorkspaces(f32),
+    SettleWorkspaces(u32, f32),
+    HoldSwipe {
+        id: u32,
+        fingers: u32,
+        vertical: bool,
+    },
+    ReleaseSwipe(u32),
     Post(String, String),
     BindShortcut {
         id: u32,
@@ -66,7 +74,7 @@ pub enum Request {
         area: [i32; 4],
     },
     UnwatchOverlap(u32),
-    Peek(bool),
+    Peek(u32),
     Launch(String, Vec<String>),
     RevealSession,
     FocusLayer(u32),

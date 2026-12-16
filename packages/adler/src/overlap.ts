@@ -32,6 +32,6 @@ export function windowsOver(output: () => number, area: () => Area | null): Acce
   return windows;
 }
 
-export function peek(on: boolean): void {
-  adler.peek(on);
+export function peek(on: boolean | "hide"): void {
+  adler.peek(on === "hide" ? 2 : Number(on));
 }

@@ -5,8 +5,8 @@ use adler_scene::{Inked, LayerPlacement, Node, Pen, PointerEvent, Scene};
 use adler_text::{GlyphAtlas, TextSystem};
 use adler_wayland::{
     Dmabuf, Frame, GlassArea, GlassLens, GlassMaterial, GlassScheme, InputEvent, Key, LockKeys,
-    Modifiers, Placement, PointerButton, PopupPosition, PreviewArea, Role, ShortcutEvent,
-    SurfaceId, Wake, Window, WindowOptions,
+    Modifiers, Motion, Placement, PointerButton, PopupPosition, PreviewArea, Role, ShortcutEvent,
+    SurfaceId, SwipeEvent, Wake, Window, WindowOptions,
 };
 
 use crate::Error;
@@ -39,6 +39,8 @@ pub enum Event {
     Modifiers(Modifiers),
     Workspaces(u32, u32),
     WorkspacePointed(u32, u32),
+    Swipe(SwipeEvent),
+    Motion(Motion),
 }
 
 pub struct AppOptions {
@@ -253,6 +255,15 @@ impl App {
                 .pointed
                 .map(|(active, count)| Event::WorkspacePointed(active, count)),
         );
+        events.extend(changes.swipes.into_iter().map(Event::Swipe));
+        if changes.motion {
+            let motion = self.window.motion();
+            self.scene.set_still(motion == Motion::Off);
+            for shown in self.surfaces.values_mut() {
+                shown.needs_redraw = true;
+            }
+            events.push(Event::Motion(motion));
+        }
         events.extend(changes.lock_keys.map(Event::LockKeys));
         events.extend(
             changes
@@ -371,6 +382,10 @@ impl App {
                 .or_else(|| self.scene.pointer_menu())
                 .into_iter()
                 .collect(),
+            InputEvent::PointerButton {
+                button: PointerButton::Middle,
+                pressed: true,
+            } => self.scene.pointer_middle().into_iter().collect(),
             InputEvent::WindowMenu { surface, x, y } => {
                 self.window_menu(surface, x, y).into_iter().collect()
             }
@@ -459,6 +474,7 @@ impl App {
             .map(|area| PreviewArea {
                 toplevel: area.toplevel,
                 rect: area.rect,
+                clip: area.clip,
                 opacity: area.opacity,
             })
             .collect();

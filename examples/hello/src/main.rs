@@ -217,6 +217,8 @@ fn main() -> Result<(), adler::Error> {
         | Event::Displays(_)
         | Event::Modifiers(_)
         | Event::Workspaces(..)
+        | Event::Motion(_)
+        | Event::Swipe(_)
         | Event::WorkspacePointed(..) => {}
     })
 }

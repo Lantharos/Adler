@@ -3,7 +3,7 @@ use kestrel_protocols::window_preview::client::{
     kestrel_window_preview_v1::KestrelWindowPreviewV1,
 };
 use wayland_client::protocol::wl_surface::WlSurface;
-use wayland_client::{QueueHandle, delegate_noop};
+use wayland_client::{Proxy, QueueHandle, delegate_noop};
 
 use crate::state::State;
 use crate::toplevels::Toplevels;
@@ -12,6 +12,7 @@ use crate::toplevels::Toplevels;
 pub struct PreviewArea {
     pub toplevel: u32,
     pub rect: [i32; 4],
+    pub clip: Option<[i32; 4]>,
     pub opacity: f32,
 }
 
@@ -25,7 +26,16 @@ impl Shown {
         let [x, y, width, height] = area.rect;
         object.set_area(x, y, width, height);
         object.set_opacity(f64::from(area.opacity));
-        Self { object, area }
+        let shown = Self { object, area };
+        shown.clip();
+        shown
+    }
+
+    fn clip(&self) {
+        if self.object.version() >= 3 {
+            let [x, y, width, height] = self.area.clip.unwrap_or_default();
+            self.object.set_clip(x, y, width, height);
+        }
     }
 
     fn update(&mut self, area: PreviewArea) {
@@ -36,7 +46,11 @@ impl Shown {
         if area.opacity != self.area.opacity {
             self.object.set_opacity(f64::from(area.opacity));
         }
+        let clipped = area.clip != self.area.clip;
         self.area = area;
+        if clipped {
+            self.clip();
+        }
     }
 }
 

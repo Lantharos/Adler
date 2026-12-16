@@ -6,7 +6,8 @@ use adler_script::{
     Cursor, ListedProperty, ListedSource, Request, ScreenOutput, Script, ScriptKey, Toplevel,
 };
 use adler_wayland::{
-    CursorShape, DragIcon, Placement, ShortcutOptions, ShortcutPhase, SurfaceId, Wake, Window,
+    CursorShape, DragIcon, Motion, Peek, Placement, ShortcutOptions, ShortcutPhase, SurfaceId,
+    SwipePhase, Wake, Window,
 };
 
 use crate::feed::{Feed, Update};
@@ -88,6 +89,20 @@ pub fn run_script(
                 Event::WorkspacePointed(active, count) => {
                     script.workspace_pointed(active, count)?
                 }
+                Event::Swipe(swipe) => {
+                    let (name, progress, velocity) = match swipe.phase {
+                        SwipePhase::Begin => ("begin", 0.0, 0.0),
+                        SwipePhase::Update(progress) => ("update", progress, 0.0),
+                        SwipePhase::End { progress, velocity } => ("end", progress, velocity),
+                        SwipePhase::Cancel => ("cancel", 0.0, 0.0),
+                    };
+                    script.swipe(swipe.id, name, progress, velocity)?
+                }
+                Event::Motion(motion) => script.motion(match motion {
+                    Motion::Full => "full",
+                    Motion::Reduced => "reduced",
+                    Motion::Off => "off",
+                })?,
                 Event::Idle(id, idled) => script.idle(id, idled)?,
                 Event::Overlap(id, windows) => script.overlap(id, &windows)?,
                 Event::InputMode => {
@@ -162,7 +177,7 @@ pub fn run_script(
                     window.watch_overlap(id, output, area)
                 }
                 Request::UnwatchOverlap(id) => window.unwatch_overlap(id),
-                Request::Peek(on) => window.peek(on),
+                Request::Peek(mode) => window.peek(Peek::try_from(mode).unwrap_or(Peek::Off)),
                 Request::RevealSession => window.reveal_session(),
                 Request::FocusLayer(_) => {}
                 Request::Cursor(cursor) => window.set_cursor(match cursor {
@@ -219,6 +234,16 @@ pub fn run_script(
                 }
                 Request::ActivateWorkspace(index) => window.activate_workspace(index),
                 Request::StepWorkspace(steps) => window.step_workspace(steps),
+                Request::SlideWorkspaces(position) => window.slide_workspaces(position),
+                Request::SettleWorkspaces(index, velocity) => {
+                    window.settle_workspaces(index, velocity)
+                }
+                Request::HoldSwipe {
+                    id,
+                    fingers,
+                    vertical,
+                } => window.hold_swipe(id, fingers, vertical),
+                Request::ReleaseSwipe(id) => window.release_swipe(id),
                 Request::Layer(size) => app.set_layer(size.map(|size| Placement {
                     size: (size.width, size.height),
                     exclusive_zone: size.exclusive_zone,

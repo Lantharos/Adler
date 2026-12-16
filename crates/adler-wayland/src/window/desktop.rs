@@ -1,4 +1,5 @@
 use crate::input_mode::InputMode;
+use crate::toplevels::Peek;
 use crate::window::Window;
 
 impl Window {
@@ -6,9 +7,9 @@ impl Window {
         self.state.input_mode
     }
 
-    pub fn peek(&self, on: bool) {
+    pub fn peek(&self, mode: Peek) {
         if let Some(toplevels) = &self.state.toplevels {
-            toplevels.peek(on);
+            toplevels.peek(mode);
         }
     }
 

@@ -105,6 +105,7 @@ pub enum Listen {
     Layout,
     GiveFiles,
     Move,
+    MiddleClick,
 }
 
 impl Listen {

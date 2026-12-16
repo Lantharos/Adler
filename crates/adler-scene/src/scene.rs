@@ -79,6 +79,7 @@ pub struct Scene {
     pub(crate) inking: Option<NodeId>,
     pub(crate) inked: Vec<(Node, Inked)>,
     pub(crate) pen: Option<Pen>,
+    still: bool,
 }
 
 impl Scene {
@@ -115,11 +116,16 @@ impl Scene {
             inking: None,
             inked: Vec::new(),
             pen: None,
+            still: false,
         }
     }
 
     pub fn root(&self) -> Node {
         Node(self.root)
+    }
+
+    pub fn set_still(&mut self, still: bool) {
+        self.still = still;
     }
 
     pub fn set_glass_tint(&mut self, root: Node, tint: f32) {
@@ -173,7 +179,11 @@ impl Scene {
 
     pub fn frame_size(&mut self, root: Node) -> (f32, f32) {
         let (width, height) = self.content_size(root);
+        let still = self.still;
         let surface = self.surface_mut(root);
+        if still {
+            surface.frame = None;
+        }
         let frame = surface
             .frame
             .get_or_insert_with(|| Resize::at([width, height]));
@@ -299,7 +309,7 @@ impl Scene {
         let mut damage = std::mem::take(&mut surface.damage);
         let mut motions = std::mem::take(&mut surface.motions);
         damage.begin();
-        motions.begin();
+        motions.begin(self.still);
         self.prepare_inks(root.0, scale);
         let mut painter = Painter {
             scene: self,

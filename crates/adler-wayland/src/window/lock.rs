@@ -45,6 +45,16 @@ impl Window {
         }
     }
 
+    pub fn show_over_lock(&self, id: SurfaceId) {
+        use wayland_client::Proxy;
+        if let Some(manager) = &self.reveal
+            && manager.version() >= 3
+            && let Some(pane) = self.panes.get(&id)
+        {
+            manager.show_over_lock(&pane.surface);
+        }
+    }
+
     pub fn reveal_session(&self) {
         if let Some(reveal) = &self.reveal {
             reveal.reveal();
