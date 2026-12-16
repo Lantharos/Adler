@@ -5,6 +5,7 @@ const [list, setList] = createSignal<Toplevel[]>([]);
 const [starting, setStarting] = createSignal<string[]>([]);
 const [screenSize, setScreenSize] = createSignal<Screen>({ width: 0, height: 0 });
 const [outputList, setOutputs] = createSignal<Output[]>([]);
+const [displaysAwake, setDisplaysAwake] = createSignal(true);
 const [appLanguage, setAppLanguageSignal] = createSignal("");
 const feeds = new Map<string, [Accessor<unknown>, Setter<unknown>]>();
 
@@ -12,6 +13,7 @@ adler.toplevels = setList;
 adler.launching = setStarting;
 adler.screen = (width, height) => setScreenSize({ width, height });
 adler.outputs = setOutputs;
+adler.displaysEvent = setDisplaysAwake;
 adler.emit = (topic, value) => channel(topic)[1](value);
 
 function channel(topic: string): [Accessor<unknown>, Setter<unknown>] {
@@ -24,6 +26,7 @@ export const toplevels = list;
 export const launching = starting;
 export const screen = screenSize;
 export const outputs = outputList;
+export const displaysOn = displaysAwake;
 
 export function feed<T>(topic: string): Accessor<T | undefined> {
   return channel(topic)[0] as Accessor<T | undefined>;

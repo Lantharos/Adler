@@ -33,6 +33,7 @@ pub enum Event {
     Overlap(u32, Vec<[i32; 4]>),
     InputSources,
     InputMode,
+    Displays(bool),
     Modifiers(Modifiers),
 }
 
@@ -214,6 +215,9 @@ impl App {
             events.push(Event::InputMode);
         }
         events.extend(changes.shortcuts.into_iter().map(Event::Shortcut));
+        if changes.displays {
+            events.push(Event::Displays(self.window.displays_on()));
+        }
         events.extend(changes.lock_keys.map(Event::LockKeys));
         events.extend(
             changes

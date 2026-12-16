@@ -1,3 +1,8 @@
+mod color;
+mod power;
+
+use kestrel_protocols::color::client::kestrel_color_manager_v1::KestrelColorManagerV1;
+use kestrel_protocols::color::client::kestrel_color_output_v1::KestrelColorOutputV1;
 use wayland_client::protocol::{wl_output, wl_surface};
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum};
 
@@ -14,6 +19,7 @@ pub struct OutputInfo {
     pub description: String,
     pub size: (u32, u32),
     pub main: bool,
+    pub color_mode: &'static str,
 }
 
 pub(crate) struct Output {
@@ -24,17 +30,24 @@ pub(crate) struct Output {
     mode: (i32, i32),
     scale: i32,
     shown: Option<(u32, u32)>,
+    color: Option<KestrelColorOutputV1>,
+    color_mode: &'static str,
 }
 
 #[derive(Default)]
 pub(crate) struct Outputs {
     list: Vec<Output>,
     main: Option<u32>,
+    pub(crate) colors: Option<KestrelColorManagerV1>,
 }
 
 impl Outputs {
-    pub(crate) fn add(&mut self, name: u32, object: wl_output::WlOutput) {
+    pub(crate) fn add(&mut self, name: u32, object: wl_output::WlOutput, qh: &QueueHandle<State>) {
         self.main.get_or_insert(name);
+        let color = self
+            .colors
+            .as_ref()
+            .map(|colors| colors.get_output(&object, qh, name));
         self.list.push(Output {
             name,
             object,
@@ -43,6 +56,8 @@ impl Outputs {
             mode: (0, 0),
             scale: 1,
             shown: None,
+            color,
+            color_mode: color::DEFAULT,
         });
     }
 
@@ -51,6 +66,9 @@ impl Outputs {
             return false;
         };
         let output = self.list.remove(index);
+        if let Some(color) = output.color {
+            color.destroy();
+        }
         if output.object.version() >= 3 {
             output.object.release();
         }
@@ -93,6 +111,7 @@ impl Outputs {
                     description: output.description.clone(),
                     size: output.shown?,
                     main: Some(output.name) == self.main,
+                    color_mode: output.color_mode,
                 })
             })
             .collect()

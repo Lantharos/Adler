@@ -24,6 +24,7 @@ pub struct ScreenOutput {
     pub description: String,
     pub size: (u32, u32),
     pub main: bool,
+    pub color_mode: &'static str,
 }
 
 impl Script {
@@ -91,6 +92,12 @@ impl Script {
                                 .expect("short")
                                 .into(),
                         ),
+                        (
+                            "colorMode",
+                            v8::String::new(scope, output.color_mode)
+                                .expect("short")
+                                .into(),
+                        ),
                     ];
                     for (name, value) in fields {
                         let name = v8::String::new(scope, name).expect("short");
@@ -123,6 +130,12 @@ impl Script {
                 v8::Boolean::new(scope, caps_lock).into(),
                 v8::Boolean::new(scope, num_lock).into(),
             ]
+        })
+    }
+
+    pub fn displays(&mut self, on: bool) -> Result<(), Error> {
+        self.call("displaysEvent", |scope| {
+            vec![v8::Boolean::new(scope, on).into()]
         })
     }
 

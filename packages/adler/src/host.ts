@@ -55,6 +55,7 @@ export interface Output extends Screen {
   main: boolean;
   name: string;
   description: string;
+  colorMode: string;
 }
 
 export interface AppInfo {
@@ -135,6 +136,7 @@ declare global {
     fire(timers: number[]): void;
     shortcutEvent(id: number, phase: string, output?: string): void;
     lockKeys(capsLock: boolean, numLock: boolean): void;
+    displaysEvent(on: boolean): void;
     idleEvent(id: number, idled: boolean): void;
     overlapEvent(id: number, windows: [number, number, number, number][]): void;
     inputModeEvent(touch: boolean, tablet: boolean, keyboard: boolean): void;

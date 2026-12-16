@@ -212,6 +212,7 @@ fn main() -> Result<(), adler::Error> {
         | Event::Overlap(..)
         | Event::InputSources
         | Event::InputMode
+        | Event::Displays(_)
         | Event::Modifiers(_) => {}
     })
 }

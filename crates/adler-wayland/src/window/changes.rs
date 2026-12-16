@@ -24,6 +24,7 @@ pub struct Changes {
     pub overlaps: Vec<(u32, Vec<[i32; 4]>)>,
     pub input_sources: bool,
     pub input_mode: bool,
+    pub displays: bool,
 }
 
 #[derive(Default)]
@@ -53,6 +54,7 @@ impl Changes {
             && self.overlaps.is_empty()
             && !self.input_sources
             && !self.input_mode
+            && !self.displays
             && !self.screen
             && !self.outputs
     }

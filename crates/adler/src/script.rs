@@ -77,6 +77,7 @@ pub fn run_script(
                     script.shortcut(event.id, phase_name(event.phase), event.output.as_deref())?
                 }
                 Event::LockKeys(locks) => script.lock_keys(locks.caps_lock, locks.num_lock)?,
+                Event::Displays(on) => script.displays(on)?,
                 Event::Idle(id, idled) => script.idle(id, idled)?,
                 Event::Overlap(id, windows) => script.overlap(id, &windows)?,
                 Event::InputMode => {
@@ -312,6 +313,7 @@ fn outputs(window: &Window) -> Vec<ScreenOutput> {
             description: output.description,
             size: output.size,
             main: output.main,
+            color_mode: output.color_mode,
         })
         .collect()
 }

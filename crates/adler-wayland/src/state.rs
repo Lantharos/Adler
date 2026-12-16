@@ -92,6 +92,7 @@ pub(crate) struct State {
     pub(crate) input_sources: Option<InputSources>,
     pub(crate) token: Option<String>,
     pub(crate) outputs: Outputs,
+    pub(crate) displays_on: bool,
     pub(crate) session_lock: SessionLock,
     pub(crate) drops: Option<Drops>,
     pub(crate) given: Option<Given>,
@@ -129,6 +130,7 @@ impl State {
             input_mode: InputMode::default(),
             token: None,
             outputs: Outputs::default(),
+            displays_on: true,
             session_lock: SessionLock::Pending,
             drops: None,
             given: None,
@@ -155,7 +157,7 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
                 version,
             } if interface == "wl_output" && version >= OLDEST_OUTPUT => {
                 let output = registry.bind(name, version.min(NEWEST_OUTPUT), qh, name);
-                state.outputs.add(name, output);
+                state.outputs.add(name, output, qh);
             }
             wl_registry::Event::GlobalRemove { name } => {
                 state.changes.outputs |= state.outputs.remove(name);

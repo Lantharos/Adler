@@ -29,6 +29,7 @@ use crate::surface::popup::{PopupObjects, PopupPosition, positioner};
 use crate::surface::present::Dmabuf;
 use crate::surface::previews::{PreviewArea, PreviewSources};
 use kestrel_protocols::decoration::client::kestrel_decoration_v1::KestrelDecorationV1;
+use kestrel_protocols::display_power::client::kestrel_display_power_manager_v1::KestrelDisplayPowerManagerV1;
 use kestrel_protocols::glass::client::kestrel_glass_manager_v1;
 use kestrel_protocols::input_mode::client::kestrel_input_mode_manager_v1::KestrelInputModeManagerV1;
 use kestrel_protocols::lock::client::kestrel_lock_manager_v1::KestrelLockManagerV1;
@@ -116,6 +117,7 @@ impl Window {
         let main = Pane::new(&shared, SurfaceId::MAIN, options.role.glass(), &qh);
         shared.dmabuf.get_surface_feedback(&main.surface, &qh, ());
         let mut state = State::new(cursor_shapes);
+        state.outputs.colors = globals.bind(&qh, 1..=1, ()).ok();
         for global in globals.contents().clone_list() {
             if global.interface == "wl_output" && global.version >= OLDEST_OUTPUT {
                 let output = globals.registry().bind(
@@ -124,7 +126,7 @@ impl Window {
                     &qh,
                     global.name,
                 );
-                state.outputs.add(global.name, output);
+                state.outputs.add(global.name, output, &qh);
             }
         }
         let output = &state.outputs.main().ok_or("there is no output")?.object;
@@ -161,6 +163,9 @@ impl Window {
         }
         if role.shell() {
             state.input_sources = globals.bind(&qh, 1..=1, ()).ok().map(InputSources::new);
+            if let Ok(power) = globals.bind::<KestrelDisplayPowerManagerV1, _, _>(&qh, 1..=1, ()) {
+                power.get_power(&qh, ());
+            }
         }
         state.drops = globals
             .bind::<wl_data_device_manager::WlDataDeviceManager, _, _>(&qh, 3..=3, ())
@@ -471,6 +476,10 @@ impl Window {
         if let Some(shortcuts) = &mut self.state.shortcuts {
             shortcuts.unbind(id);
         }
+    }
+
+    pub fn displays_on(&self) -> bool {
+        self.state.displays_on
     }
 
     pub fn screen_size(&self) -> Option<(u32, u32)> {
