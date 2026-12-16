@@ -49,6 +49,7 @@ pub(crate) fn install(
         ("post", v8::Function::new(scope, post)),
         ("layer", v8::Function::new(scope, layer)),
         ("launch", v8::Function::new(scope, launch)),
+        ("open", v8::Function::new(scope, open)),
         ("giveFiles", v8::Function::new(scope, give_files)),
         ("copyFile", v8::Function::new(scope, copy_file)),
         ("forgetImage", v8::Function::new(scope, forget_image)),
@@ -191,7 +192,7 @@ fn quit(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, _: v8::Retur
 }
 
 fn spawn(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    adler_apps::spawn(&strings(scope, arguments.get(0)));
+    adler_apps::spawn(&strings(scope, arguments.get(0)), None);
 }
 
 fn strings(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Vec<String> {
@@ -253,19 +254,38 @@ fn app_object<'s>(
         let value = v8::String::new(scope, value).expect("names are short");
         object.set(scope, key.into(), value.into());
     }
-    if let Some(generic_name) = &info.generic_name {
-        let key = v8::String::new(scope, "genericName").expect("short");
-        let value = v8::String::new(scope, generic_name).expect("names are short");
+    for (field, value) in [
+        ("genericName", info.generic_name.as_deref()),
+        ("description", info.comment.as_deref()),
+    ] {
+        let key = v8::String::new(scope, field).expect("short");
+        let value = v8::String::new(scope, value.unwrap_or_default()).expect("names are short");
         object.set(scope, key.into(), value.into());
     }
-    let keywords: Vec<v8::Local<v8::Value>> = info
-        .keywords
+    for (field, items) in [
+        ("keywords", &info.keywords),
+        ("categories", &info.categories),
+    ] {
+        let key = v8::String::new(scope, field).expect("short");
+        let value = string_array(scope, items.iter().map(String::as_str));
+        object.set(scope, key.into(), value.into());
+    }
+    let actions: Vec<v8::Local<v8::Value>> = info
+        .actions
         .iter()
-        .map(|word| v8::String::new(scope, word).expect("short").into())
+        .map(|action| {
+            let listed = v8::Object::new(scope);
+            for (field, value) in [("id", &action.id), ("name", &action.name)] {
+                let key = v8::String::new(scope, field).expect("short");
+                let value = v8::String::new(scope, value).expect("names are short");
+                listed.set(scope, key.into(), value.into());
+            }
+            listed.into()
+        })
         .collect();
-    let key = v8::String::new(scope, "keywords").expect("short");
-    let value = v8::Array::new_with_elements(scope, &keywords);
-    object.set(scope, key.into(), value.into());
+    let key = v8::String::new(scope, "actions").expect("short");
+    let actions = v8::Array::new_with_elements(scope, &actions);
+    object.set(scope, key.into(), actions.into());
     for (field, value) in [
         ("launchable", info.exec.is_some()),
         ("opensFiles", info.opens_files),
@@ -274,25 +294,43 @@ fn app_object<'s>(
         let value = v8::Boolean::new(scope, value);
         object.set(scope, key.into(), value.into());
     }
-    let categories: Vec<v8::Local<v8::Value>> = info
-        .categories
-        .iter()
-        .map(|category| {
-            v8::String::new(scope, category)
+    object
+}
+
+fn string_array<'s, 'a>(
+    scope: &mut v8::PinScope<'s, '_>,
+    items: impl Iterator<Item = &'a str>,
+) -> v8::Local<'s, v8::Array> {
+    let values: Vec<v8::Local<v8::Value>> = items
+        .map(|item| {
+            v8::String::new(scope, item)
                 .expect("names are short")
                 .into()
         })
         .collect();
-    let key = v8::String::new(scope, "categories").expect("short");
-    let value = v8::Array::new_with_elements(scope, &categories);
-    object.set(scope, key.into(), value.into());
-    object
+    v8::Array::new_with_elements(scope, &values)
 }
 
 fn launch(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
     let app_id = arguments.get(0).to_rust_string_lossy(scope);
     let uris = strings(scope, arguments.get(1));
-    request(scope, Request::Launch(app_id, uris));
+    let action = arguments
+        .get(2)
+        .is_string()
+        .then(|| arguments.get(2).to_rust_string_lossy(scope));
+    request(
+        scope,
+        Request::Launch {
+            app_id,
+            action,
+            uris,
+        },
+    );
+}
+
+fn open(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
+    let uri = arguments.get(0).to_rust_string_lossy(scope);
+    request(scope, Request::Open(uri));
 }
 
 fn file_uri(path: &Path) -> String {

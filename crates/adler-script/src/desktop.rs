@@ -75,7 +75,12 @@ pub enum Request {
     },
     UnwatchOverlap(u32),
     Peek(u32),
-    Launch(String, Vec<String>),
+    Launch {
+        app_id: String,
+        action: Option<String>,
+        uris: Vec<String>,
+    },
+    Open(String),
     RevealSession,
     FocusLayer(u32),
     ActivateInputSource(usize),

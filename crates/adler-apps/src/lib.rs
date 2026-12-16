@@ -14,7 +14,7 @@ use std::process::{Command, Stdio};
 use std::sync::RwLock;
 use std::thread;
 
-use entry::{Entry, commands, data_dirs, entries, find_entry, opens_files};
+use entry::{Action, Entry, commands, data_dirs, entries, find_entry, opens_files};
 
 static LAUNCH_ENVIRONMENT: RwLock<Vec<(String, String)>> = RwLock::new(Vec::new());
 
@@ -24,6 +24,8 @@ pub fn set_launch_environment(variables: Vec<(String, String)>) {
 
 #[derive(Clone, Debug, Default)]
 pub struct AppInfo {
+    pub comment: Option<String>,
+    pub actions: Vec<Action>,
     pub name: String,
     pub generic_name: Option<String>,
     pub keywords: Vec<String>,
@@ -84,8 +86,23 @@ impl Apps {
         listed
     }
 
-    pub fn launch(&mut self, app_id: &str, uris: &[String], token: Option<&str>) {
-        if let Some(exec) = self.info(app_id).exec.clone() {
+    pub fn launch(
+        &mut self,
+        app_id: &str,
+        action: Option<&str>,
+        uris: &[String],
+        token: Option<&str>,
+    ) {
+        let info = self.info(app_id);
+        let exec = match action {
+            Some(action) => info
+                .actions
+                .iter()
+                .find(|listed| listed.id == action)
+                .map(|listed| listed.exec.clone()),
+            None => info.exec.clone(),
+        };
+        if let Some(exec) = exec {
             for command in commands(&exec, uris) {
                 start(&command, token);
             }
@@ -142,7 +159,9 @@ fn info_of(dirs: &[PathBuf], entry: Entry) -> Option<AppInfo> {
     Some(AppInfo {
         name: entry.name?,
         generic_name: entry.generic_name,
+        comment: entry.comment,
         keywords: entry.keywords,
+        actions: entry.actions,
         icon: entry.icon.and_then(|icon| icons::app_icon(dirs, &icon)),
         opens_files: entry.exec.as_deref().is_some_and(opens_files),
         exec: entry.exec,
@@ -160,8 +179,8 @@ fn info_of(dirs: &[PathBuf], entry: Entry) -> Option<AppInfo> {
     })
 }
 
-pub fn spawn(command: &[String]) {
-    start(command, None);
+pub fn spawn(command: &[String], token: Option<&str>) {
+    start(command, token);
 }
 
 fn start(command: &[String], token: Option<&str>) {

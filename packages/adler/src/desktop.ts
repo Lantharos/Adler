@@ -133,6 +133,10 @@ export function focusLayer(layer: AdlerNode): void {
   adler.focusLayer(layer.id);
 }
 
-export function launch(appId: string, uris: string[] = []): void {
-  adler.launch(appId, uris);
+export function launch(appId: string, uris: string[] = [], action?: string): void {
+  adler.launch(appId, uris, action);
+}
+
+export function open(uri: string): void {
+  adler.open(uri);
 }

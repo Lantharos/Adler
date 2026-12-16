@@ -72,11 +72,18 @@ export interface Output extends Screen {
   colorMode: string;
 }
 
+export interface AppAction {
+  id: string;
+  name: string;
+}
+
 export interface AppInfo {
   id: string;
   name: string;
-  genericName?: string;
+  genericName: string;
+  description: string;
   keywords: string[];
+  actions: AppAction[];
   icon: string;
   file: string;
   launchable: boolean;
@@ -141,7 +148,8 @@ interface Native {
   spawn(command: string[]): void;
   post(topic: string, json: string): void;
   layer(width: number | null, height?: number, exclusiveZone?: number, top?: number, right?: number, bottom?: number, left?: number): void;
-  launch(appId: string, uris: string[]): void;
+  launch(appId: string, uris: string[], action?: string): void;
+  open(uri: string): void;
   giveFiles(uris: string[], icon?: string): void;
   copyFile(path: string, mime: string): void;
   forgetImage(source: string): void;

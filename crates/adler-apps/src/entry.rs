@@ -52,9 +52,12 @@ impl Localized {
     }
 }
 
+#[derive(Default)]
 pub(crate) struct Entry {
     pub(crate) name: Option<String>,
     pub(crate) generic_name: Option<String>,
+    pub(crate) comment: Option<String>,
+    pub(crate) actions: Vec<Action>,
     pub(crate) keywords: Vec<String>,
     pub(crate) icon: Option<String>,
     pub(crate) exec: Option<String>,
@@ -62,6 +65,13 @@ pub(crate) struct Entry {
     pub(crate) shown: bool,
     pub(crate) installed: bool,
     pub(crate) file: Option<PathBuf>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Action {
+    pub id: String,
+    pub name: String,
+    pub exec: String,
 }
 
 impl Entry {
@@ -81,31 +91,51 @@ impl Entry {
         let mut name = Localized::default();
         let mut generic_name = Localized::default();
         let mut keywords = Localized::default();
+        let mut comment = Localized::default();
         let mut entry = Self {
-            name: None,
-            generic_name: None,
-            keywords: Vec::new(),
-            icon: None,
-            exec: None,
-            categories: None,
             shown: true,
             installed: true,
-            file: None,
+            ..Self::default()
         };
-        let mut in_main = false;
+        let mut group = Group::Other;
+        let mut listed = Vec::new();
+        let mut actions: HashMap<String, (Localized, Option<String>)> = HashMap::new();
         for line in text.lines() {
-            if line.starts_with('[') {
-                in_main = line == "[Desktop Entry]";
+            if let Some(name) = line
+                .strip_prefix('[')
+                .and_then(|line| line.strip_suffix(']'))
+            {
+                group = match name.strip_prefix("Desktop Action ") {
+                    _ if name == "Desktop Entry" => Group::Main,
+                    Some(action) => Group::Action(action.to_owned()),
+                    None => Group::Other,
+                };
                 continue;
             }
-            let Some((key, value)) = line.split_once('=').filter(|_| in_main) else {
+            let Some((key, value)) = line.split_once('=') else {
                 continue;
             };
             let (base, suffix) = match key.split_once('[') {
                 Some((base, rest)) => (base, rest.strip_suffix(']')),
                 None => (key, None),
             };
+            match &group {
+                Group::Other => continue,
+                Group::Action(id) => {
+                    let (name, exec) = actions.entry(id.clone()).or_default();
+                    if base == "Name"
+                        && let Some(rank) = rank_of(suffix)
+                    {
+                        name.offer(rank, value);
+                    } else if key == "Exec" {
+                        *exec = Some(value.to_owned());
+                    }
+                    continue;
+                }
+                Group::Main => {}
+            }
             let localized = match base {
+                "Comment" => Some(&mut comment),
                 "Name" => Some(&mut name),
                 "GenericName" => Some(&mut generic_name),
                 "Keywords" => Some(&mut keywords),
@@ -118,6 +148,10 @@ impl Entry {
                 continue;
             }
             let field = match key {
+                "Actions" => {
+                    listed = list(value);
+                    continue;
+                }
                 "Icon" => &mut entry.icon,
                 "Exec" => &mut entry.exec,
                 "Categories" => &mut entry.categories,
@@ -141,18 +175,35 @@ impl Entry {
         }
         entry.name = name.value;
         entry.generic_name = generic_name.value;
-        entry.keywords = keywords
-            .value
-            .map(|words| {
-                words
-                    .split(';')
-                    .filter(|word| !word.is_empty())
-                    .map(str::to_owned)
-                    .collect()
+        entry.comment = comment.value;
+        entry.keywords = keywords.value.as_deref().map(list).unwrap_or_default();
+        entry.actions = listed
+            .into_iter()
+            .filter_map(|id| {
+                let (name, exec) = actions.remove(&id)?;
+                Some(Action {
+                    id,
+                    name: name.value?,
+                    exec: exec?,
+                })
             })
-            .unwrap_or_default();
+            .collect();
         entry
     }
+}
+
+enum Group {
+    Main,
+    Action(String),
+    Other,
+}
+
+fn list(value: &str) -> Vec<String> {
+    value
+        .split(';')
+        .filter(|item| !item.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 pub(crate) fn data_home() -> Option<PathBuf> {

@@ -57,7 +57,7 @@ pub fn run_script(
                     relist(&app, &mut script)?;
                     for app_id in app.window_mut().take_lost() {
                         let token = app.window_mut().activation_token(Some(&app_id));
-                        script.launch(&app_id, &[], token.as_deref());
+                        script.launch(&app_id, None, &[], token.as_deref());
                     }
                 }
                 Event::Screen => {
@@ -199,9 +199,17 @@ pub fn run_script(
                 Request::ActivateInputProperty(key, checked) => {
                     window.activate_input_property(&key, checked)
                 }
-                Request::Launch(app_id, uris) => {
+                Request::Launch {
+                    app_id,
+                    action,
+                    uris,
+                } => {
                     let token = window.activation_token(Some(&app_id));
-                    script.launch(&app_id, &uris, token.as_deref());
+                    script.launch(&app_id, action.as_deref(), &uris, token.as_deref());
+                }
+                Request::Open(uri) => {
+                    let token = window.activation_token(None);
+                    script.open(&uri, token.as_deref());
                 }
                 Request::ForgetImage(source) => script.forget_image(&source),
                 Request::CopyFile(path, mime) => {
