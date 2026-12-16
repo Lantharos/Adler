@@ -1,6 +1,7 @@
 mod apps;
 mod desktop;
 mod events;
+mod icu;
 mod natives;
 mod ops;
 mod props;

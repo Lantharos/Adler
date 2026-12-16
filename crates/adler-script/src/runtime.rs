@@ -9,6 +9,7 @@ use std::time::Instant;
 use crate::Error;
 use crate::apps::Apps;
 use crate::desktop::{Images, Request, Requests, Toplevel};
+use crate::icu;
 use crate::natives;
 use crate::ops::{Detached, Op, Pending};
 use crate::timers::Timers;
@@ -38,6 +39,7 @@ impl Script {
     pub fn new(source: &str, feeds: &[(&str, &str)]) -> Result<Self, Error> {
         static PLATFORM: Once = Once::new();
         PLATFORM.call_once(|| {
+            icu::use_system_data();
             v8::V8::initialize_platform(v8::new_default_platform(0, false).make_shared());
             v8::V8::initialize();
         });

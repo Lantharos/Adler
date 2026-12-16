@@ -43,6 +43,7 @@ name = "adler-script"
 version = "0.1.0"
 dependencies = [
  "adler-scene",
+ "libc",
  "v8",
 ]
 
