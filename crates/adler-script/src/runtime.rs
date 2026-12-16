@@ -197,7 +197,7 @@ impl Script {
                     };
                     set(scope, "place", place);
                     let workspace = match toplevel.workspace {
-                        Some(index) => v8::Integer::new(scope, index).into(),
+                        Some(index) => v8::Integer::new_from_unsigned(scope, index).into(),
                         None => v8::null(scope).into(),
                     };
                     set(scope, "workspace", workspace);

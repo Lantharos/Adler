@@ -35,7 +35,7 @@ pub struct Toplevel {
     pub output: Option<u32>,
     pub place: Option<Place>,
     pub pid: Option<u32>,
-    pub workspace: Option<i32>,
+    pub workspace: Option<u32>,
     pub displays: u32,
 }
 
@@ -385,7 +385,7 @@ impl Dispatch<KestrelToplevelControlV1, ExtForeignToplevelHandleV1> for State {
                 return;
             }
             kestrel_toplevel_control_v1::Event::Workspace { index } => {
-                entry.pending.workspace = Some(index)
+                entry.pending.workspace = u32::try_from(index).ok()
             }
             kestrel_toplevel_control_v1::Event::Displays {
                 directions: WEnum::Value(directions),

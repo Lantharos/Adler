@@ -56,20 +56,34 @@ impl Previews {
         sources: PreviewSources<'_>,
         qh: &QueueHandle<State>,
     ) {
-        self.0.retain(|shown| {
-            let kept = areas
+        let wanted = |toplevel: u32| {
+            areas
                 .iter()
-                .any(|area| area.toplevel == shown.area.toplevel);
+                .filter(|area| area.toplevel == toplevel)
+                .count()
+        };
+        let mut seen: Vec<u32> = Vec::new();
+        self.0.retain(|shown| {
+            let toplevel = shown.area.toplevel;
+            let kept = seen.iter().filter(|&&known| known == toplevel).count() < wanted(toplevel);
+            seen.push(toplevel);
             if !kept {
                 shown.object.destroy();
             }
             kept
         });
+        let mut placed: Vec<u32> = Vec::new();
         for &area in areas {
+            let earlier = placed
+                .iter()
+                .filter(|&&known| known == area.toplevel)
+                .count();
+            placed.push(area.toplevel);
             if let Some(shown) = self
                 .0
                 .iter_mut()
-                .find(|shown| shown.area.toplevel == area.toplevel)
+                .filter(|shown| shown.area.toplevel == area.toplevel)
+                .nth(earlier)
             {
                 shown.update(area);
             } else if let Some(handle) = sources.toplevels.handle(area.toplevel) {

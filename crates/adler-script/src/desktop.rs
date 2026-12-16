@@ -24,7 +24,7 @@ pub struct Toplevel<'a> {
     pub game: bool,
     pub not_responding: bool,
     pub sticky: bool,
-    pub workspace: Option<i32>,
+    pub workspace: Option<u32>,
     pub displays: u32,
     pub icon_name: Option<&'a str>,
     pub icon_pixels: Option<(u32, &'a Arc<[u8]>)>,
