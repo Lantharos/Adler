@@ -109,19 +109,14 @@ pub fn find_app(app_id: &str) -> Option<FoundApp> {
 pub struct InstalledApp {
     pub id: String,
     pub icon_name: Option<String>,
-    pub icon: Option<PathBuf>,
 }
 
 pub fn installed_apps() -> Vec<InstalledApp> {
     let dirs = data_dirs();
     entries(&dirs)
         .into_iter()
-        .filter(|(_, entry)| entry.shown && entry.exec.is_some())
+        .filter(|(_, entry)| entry.installed && entry.exec.is_some())
         .map(|(id, entry)| InstalledApp {
-            icon: entry
-                .icon
-                .as_deref()
-                .and_then(|icon| icons::app_icon(&dirs, icon)),
             icon_name: entry.icon,
             id,
         })

@@ -60,6 +60,7 @@ pub(crate) struct Entry {
     pub(crate) exec: Option<String>,
     pub(crate) categories: Option<String>,
     pub(crate) shown: bool,
+    pub(crate) installed: bool,
     pub(crate) file: Option<PathBuf>,
 }
 
@@ -88,6 +89,7 @@ impl Entry {
             exec: None,
             categories: None,
             shown: true,
+            installed: true,
             file: None,
         };
         let mut in_main = false;
@@ -119,12 +121,18 @@ impl Entry {
                 "Icon" => &mut entry.icon,
                 "Exec" => &mut entry.exec,
                 "Categories" => &mut entry.categories,
-                "NoDisplay" | "Hidden" => {
+                "NoDisplay" => {
                     entry.shown &= value != "true";
+                    continue;
+                }
+                "Hidden" => {
+                    entry.shown &= value != "true";
+                    entry.installed &= value != "true";
                     continue;
                 }
                 "Type" => {
                     entry.shown &= value == "Application";
+                    entry.installed &= value == "Application";
                     continue;
                 }
                 _ => continue,
