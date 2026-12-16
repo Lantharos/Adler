@@ -214,6 +214,8 @@ fn main() -> Result<(), adler::Error> {
         | Event::InputSources
         | Event::InputMode
         | Event::Displays(_)
-        | Event::Modifiers(_) => {}
+        | Event::Modifiers(_)
+        | Event::Workspaces(..)
+        | Event::WorkspacePointed(..) => {}
     })
 }

@@ -26,6 +26,8 @@ pub struct Changes {
     pub input_sources: bool,
     pub input_mode: bool,
     pub displays: bool,
+    pub workspaces: bool,
+    pub pointed: Option<(u32, u32)>,
 }
 
 #[derive(Default)]
@@ -57,6 +59,8 @@ impl Changes {
             && !self.input_sources
             && !self.input_mode
             && !self.displays
+            && !self.workspaces
+            && self.pointed.is_none()
             && !self.screen
             && !self.outputs
     }

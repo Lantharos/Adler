@@ -66,6 +66,8 @@ pub(crate) fn install(
         ("overlap", v8::Function::new(scope, watch_overlap)),
         ("unwatchOverlap", v8::Function::new(scope, unwatch_overlap)),
         ("peek", v8::Function::new(scope, peek)),
+        ("workspace", v8::Function::new(scope, activate_workspace)),
+        ("stepWorkspace", v8::Function::new(scope, step_workspace)),
     ];
     for (name, function) in natives {
         let name = v8::String::new(scope, name).expect("short");
@@ -518,4 +520,24 @@ fn request(scope: &mut v8::PinScope, request: Request) {
         .expect("set at startup")
         .0
         .push(request);
+}
+
+fn activate_workspace(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    if let Some(index) = arguments.get(0).uint32_value(scope) {
+        request(scope, Request::ActivateWorkspace(index));
+    }
+}
+
+fn step_workspace(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    if let Some(steps) = arguments.get(0).int32_value(scope) {
+        request(scope, Request::StepWorkspace(steps));
+    }
 }

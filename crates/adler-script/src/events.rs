@@ -139,6 +139,24 @@ impl Script {
         })
     }
 
+    pub fn workspaces(&mut self, count: u32, active: u32) -> Result<(), Error> {
+        self.call("workspacesEvent", |scope| {
+            vec![
+                v8::Integer::new_from_unsigned(scope, count).into(),
+                v8::Integer::new_from_unsigned(scope, active).into(),
+            ]
+        })
+    }
+
+    pub fn workspace_pointed(&mut self, active: u32, count: u32) -> Result<(), Error> {
+        self.call("workspacePointedEvent", |scope| {
+            vec![
+                v8::Integer::new_from_unsigned(scope, active).into(),
+                v8::Integer::new_from_unsigned(scope, count).into(),
+            ]
+        })
+    }
+
     pub fn idle(&mut self, id: u32, idled: bool) -> Result<(), Error> {
         self.call("idleEvent", |scope| {
             vec![

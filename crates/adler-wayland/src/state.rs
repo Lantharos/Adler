@@ -30,7 +30,7 @@ use crate::sources::InputSources;
 use crate::surface::dmabuf::{DmabufFormats, FeedbackBuilder};
 use crate::surface::glass::GlassMaterial;
 use crate::surface::pane::SurfaceId;
-use crate::toplevels::Toplevels;
+use crate::toplevels::{Toplevels, Workspaces};
 use kestrel_protocols::activation::client::kestrel_activation_v1::KestrelActivationV1;
 
 pub(crate) const SCALE_DENOMINATOR: u32 = 120;
@@ -87,6 +87,7 @@ pub(crate) struct State {
     pub(crate) formats: Option<DmabufFormats>,
     pub(crate) glass_materials: HashMap<SurfaceId, GlassMaterial>,
     pub(crate) toplevels: Option<Toplevels>,
+    pub(crate) workspaces: Option<Workspaces>,
     pub(crate) shortcuts: Option<Shortcuts>,
     pub(crate) idle: Option<IdleWatches>,
     pub(crate) overlaps: Option<OverlapWatches>,
@@ -127,6 +128,7 @@ impl State {
             formats: None,
             glass_materials: HashMap::new(),
             toplevels: None,
+            workspaces: None,
             input_sources: None,
             shortcuts: None,
             idle: None,

@@ -23,6 +23,9 @@ pub struct Toplevel<'a> {
     pub fullscreen: bool,
     pub game: bool,
     pub not_responding: bool,
+    pub sticky: bool,
+    pub workspace: Option<i32>,
+    pub displays: u32,
     pub icon_name: Option<&'a str>,
     pub icon_pixels: Option<(u32, &'a Arc<[u8]>)>,
     pub place: Option<(u32, [i32; 4])>,
@@ -38,6 +41,11 @@ pub enum Request {
     Close(u32),
     Wait(u32),
     ForceQuit(u32),
+    MoveToWorkspace(u32, u32),
+    SetSticky(u32, bool),
+    MoveToDisplay(u32, u32),
+    ActivateWorkspace(u32),
+    StepWorkspace(i32),
     Post(String, String),
     BindShortcut {
         id: u32,
@@ -186,7 +194,21 @@ fn open(source: &str) -> Result<Image, adler_scene::Error> {
     }
 }
 
+pub(crate) const DIRECTIONS: [(&str, u32); 4] = [("up", 1), ("down", 2), ("left", 4), ("right", 8)];
+
 pub(crate) fn decode_request(action: &str, id: u32) -> Option<Request> {
+    if let Some(index) = action.strip_prefix("workspace:") {
+        return index
+            .parse()
+            .ok()
+            .map(|index| Request::MoveToWorkspace(id, index));
+    }
+    if let Some(name) = action.strip_prefix("display:") {
+        return DIRECTIONS
+            .iter()
+            .find(|(known, _)| *known == name)
+            .map(|&(_, direction)| Request::MoveToDisplay(id, direction));
+    }
     match action {
         "activate" => Some(Request::Activate(id)),
         "minimize" => Some(Request::Minimize(id)),
@@ -196,6 +218,8 @@ pub(crate) fn decode_request(action: &str, id: u32) -> Option<Request> {
         "close" => Some(Request::Close(id)),
         "wait" => Some(Request::Wait(id)),
         "forceQuit" => Some(Request::ForceQuit(id)),
+        "sticky" => Some(Request::SetSticky(id, true)),
+        "notSticky" => Some(Request::SetSticky(id, false)),
         _ => None,
     }
 }

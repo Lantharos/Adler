@@ -1,0 +1,78 @@
+use kestrel_protocols::toplevel_control::client::kestrel_toplevel_control_v1::Direction;
+use kestrel_protocols::workspaces::client::kestrel_workspace_manager_v1::{
+    self, KestrelWorkspaceManagerV1,
+};
+use wayland_client::{Connection, Dispatch, QueueHandle};
+
+use crate::state::State;
+use crate::toplevels::Toplevels;
+
+pub(crate) struct Workspaces {
+    manager: KestrelWorkspaceManagerV1,
+    pub(crate) count: u32,
+    pub(crate) active: u32,
+}
+
+impl Workspaces {
+    pub(crate) fn new(manager: KestrelWorkspaceManagerV1) -> Self {
+        Self {
+            manager,
+            count: 1,
+            active: 0,
+        }
+    }
+
+    pub(crate) fn activate(&self, index: u32) {
+        self.manager.activate(index);
+    }
+
+    pub(crate) fn step(&self, steps: i32) {
+        self.manager.step(steps);
+    }
+}
+
+impl Toplevels {
+    pub(crate) fn move_to_workspace(&self, id: u32, index: u32) {
+        if let Some(control) = self.control(id) {
+            control.move_to_workspace(index);
+        }
+    }
+
+    pub(crate) fn set_sticky(&self, id: u32, on: bool) {
+        if let Some(control) = self.control(id) {
+            control.set_sticky(u32::from(on));
+        }
+    }
+
+    pub(crate) fn move_to_display(&self, id: u32, direction: u32) {
+        if let Some(control) = self.control(id) {
+            control.move_to_display(Direction::from_bits_truncate(direction));
+        }
+    }
+}
+
+impl Dispatch<KestrelWorkspaceManagerV1, ()> for State {
+    fn event(
+        state: &mut Self,
+        _: &KestrelWorkspaceManagerV1,
+        event: kestrel_workspace_manager_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let Some(workspaces) = &mut state.workspaces else {
+            return;
+        };
+        match event {
+            kestrel_workspace_manager_v1::Event::Workspaces { count, active } => {
+                workspaces.count = count;
+                workspaces.active = active;
+                state.changes.workspaces = true;
+            }
+            kestrel_workspace_manager_v1::Event::Pointed { active, count } => {
+                state.changes.pointed = Some((active, count));
+            }
+            _ => {}
+        }
+    }
+}

@@ -36,6 +36,8 @@ pub enum Event {
     InputMode,
     Displays(bool),
     Modifiers(Modifiers),
+    Workspaces(u32, u32),
+    WorkspacePointed(u32, u32),
 }
 
 pub struct AppOptions {
@@ -240,6 +242,16 @@ impl App {
         if changes.displays {
             events.push(Event::Displays(self.window.displays_on()));
         }
+        if changes.workspaces
+            && let Some((count, active)) = self.window.workspaces()
+        {
+            events.push(Event::Workspaces(count, active));
+        }
+        events.extend(
+            changes
+                .pointed
+                .map(|(active, count)| Event::WorkspacePointed(active, count)),
+        );
         events.extend(changes.lock_keys.map(Event::LockKeys));
         events.extend(
             changes

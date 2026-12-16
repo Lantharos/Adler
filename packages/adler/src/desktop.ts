@@ -1,4 +1,4 @@
-import type { AppInfo, Output, Screen, Toplevel, ToplevelAction } from "./host.ts";
+import type { AppInfo, Output, Screen, Toplevel, ToplevelAction, Workspaces } from "./host.ts";
 import type { AdlerNode } from "./jsx-runtime.ts";
 import { createSignal, type Accessor, type Setter } from "./signals.ts";
 
@@ -8,6 +8,8 @@ const [screenSize, setScreenSize] = createSignal<Screen>({ width: 0, height: 0 }
 const [outputList, setOutputs] = createSignal<Output[]>([]);
 const [displaysAwake, setDisplaysAwake] = createSignal(true);
 const [appLanguage, setAppLanguageSignal] = createSignal("");
+const [workspaceList, setWorkspaces] = createSignal<Workspaces>({ count: 1, active: 0 });
+const pointedListeners = new Set<(workspaces: Workspaces) => void>();
 const feeds = new Map<string, [Accessor<unknown>, Setter<unknown>]>();
 
 adler.toplevels = setList;
@@ -15,6 +17,10 @@ adler.launching = setStarting;
 adler.screen = (width, height) => setScreenSize({ width, height });
 adler.outputs = setOutputs;
 adler.displaysEvent = setDisplaysAwake;
+adler.workspacesEvent = (count, active) => setWorkspaces({ count, active });
+adler.workspacePointedEvent = (active, count) => {
+  for (const listener of pointedListeners) listener({ count, active });
+};
 adler.emit = (topic, value) => channel(topic)[1](value);
 
 function channel(topic: string): [Accessor<unknown>, Setter<unknown>] {
@@ -28,6 +34,20 @@ export const launching = starting;
 export const screen = screenSize;
 export const outputs = outputList;
 export const displaysOn = displaysAwake;
+export const workspaces = workspaceList;
+
+export function activateWorkspace(index: number): void {
+  adler.workspace(index);
+}
+
+export function stepWorkspace(steps: number): void {
+  adler.stepWorkspace(steps);
+}
+
+export function onWorkspacePointed(listener: (workspaces: Workspaces) => void): () => void {
+  pointedListeners.add(listener);
+  return () => pointedListeners.delete(listener);
+}
 
 export function feed<T>(topic: string): Accessor<T | undefined> {
   return channel(topic)[0] as Accessor<T | undefined>;

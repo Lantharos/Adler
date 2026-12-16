@@ -7,7 +7,7 @@ use adler_scene::{Element, Image, Node, PopupPlacement, Scene};
 use std::time::Instant;
 
 use crate::Error;
-use crate::desktop::{Images, Request, Requests, Toplevel};
+use crate::desktop::{DIRECTIONS, Images, Request, Requests, Toplevel};
 use crate::icu;
 use crate::natives;
 use crate::ops::{Detached, Op, Pending};
@@ -173,6 +173,7 @@ impl Script {
                         ("fullscreen", toplevel.fullscreen),
                         ("game", toplevel.game),
                         ("notResponding", toplevel.not_responding),
+                        ("sticky", toplevel.sticky),
                     ] {
                         let value = v8::Boolean::new(scope, value).into();
                         set(scope, field, value);
@@ -195,6 +196,18 @@ impl Script {
                         None => v8::null(scope).into(),
                     };
                     set(scope, "place", place);
+                    let workspace = match toplevel.workspace {
+                        Some(index) => v8::Integer::new(scope, index).into(),
+                        None => v8::null(scope).into(),
+                    };
+                    set(scope, "workspace", workspace);
+                    let displays: Vec<v8::Local<v8::Value>> = DIRECTIONS
+                        .iter()
+                        .filter(|&&(_, bit)| toplevel.displays & bit != 0)
+                        .map(|&(name, _)| v8::String::new(scope, name).expect("short").into())
+                        .collect();
+                    let displays = v8::Array::new_with_elements(scope, &displays).into();
+                    set(scope, "displays", displays);
                     object.into()
                 })
                 .collect();

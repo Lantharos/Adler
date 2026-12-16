@@ -18,6 +18,10 @@ use kestrel_protocols::toplevel_control::client::{
 
 use crate::state::State;
 
+mod workspaces;
+
+pub(crate) use workspaces::Workspaces;
+
 const GEOMETRY_SINCE: u32 = 8;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -31,6 +35,8 @@ pub struct Toplevel {
     pub output: Option<u32>,
     pub place: Option<Place>,
     pub pid: Option<u32>,
+    pub workspace: Option<i32>,
+    pub displays: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +86,7 @@ pub struct WindowState {
     pub fullscreen: bool,
     pub game: bool,
     pub not_responding: bool,
+    pub sticky: bool,
 }
 
 impl From<kestrel_toplevel_control_v1::State> for WindowState {
@@ -97,6 +104,7 @@ impl From<kestrel_toplevel_control_v1::State> for WindowState {
             fullscreen: flags.contains(Flag::Fullscreen),
             game: flags.contains(Flag::Game),
             not_responding: flags.contains(Flag::NotResponding),
+            sticky: flags.contains(Flag::Sticky),
         }
     }
 }
@@ -149,7 +157,7 @@ impl Toplevels {
             .map(|entry| &entry.handle)
     }
 
-    fn control(&self, id: u32) -> Option<&KestrelToplevelControlV1> {
+    pub(crate) fn control(&self, id: u32) -> Option<&KestrelToplevelControlV1> {
         self.entries
             .iter()
             .find(|entry| entry.pending.id == id)
@@ -376,6 +384,12 @@ impl Dispatch<KestrelToplevelControlV1, ExtForeignToplevelHandleV1> for State {
                 entry.pending.pid = Some(pid);
                 return;
             }
+            kestrel_toplevel_control_v1::Event::Workspace { index } => {
+                entry.pending.workspace = Some(index)
+            }
+            kestrel_toplevel_control_v1::Event::Displays {
+                directions: WEnum::Value(directions),
+            } => entry.pending.displays = directions.bits(),
             kestrel_toplevel_control_v1::Event::State {
                 state: WEnum::Value(flags),
             } => entry.pending.state = WindowState::from(flags),
@@ -394,16 +408,25 @@ impl Dispatch<KestrelToplevelControlV1, ExtForeignToplevelHandleV1> for State {
             _ => return,
         }
         if let Some(shown) = &mut entry.shown
-            && (shown.state, &shown.icon, shown.output)
-                != (
-                    entry.pending.state,
-                    &entry.pending.icon,
-                    entry.pending.output,
-                )
+            && (
+                shown.state,
+                &shown.icon,
+                shown.output,
+                shown.workspace,
+                shown.displays,
+            ) != (
+                entry.pending.state,
+                &entry.pending.icon,
+                entry.pending.output,
+                entry.pending.workspace,
+                entry.pending.displays,
+            )
         {
             shown.state = entry.pending.state;
             shown.icon = entry.pending.icon.clone();
             shown.output = entry.pending.output;
+            shown.workspace = entry.pending.workspace;
+            shown.displays = entry.pending.displays;
             state.changes.toplevels = true;
         }
     }

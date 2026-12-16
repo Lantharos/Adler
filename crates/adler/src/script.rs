@@ -83,6 +83,10 @@ pub fn run_script(
                 }
                 Event::LockKeys(locks) => script.lock_keys(locks.caps_lock, locks.num_lock)?,
                 Event::Displays(on) => script.displays(on)?,
+                Event::Workspaces(count, active) => script.workspaces(count, active)?,
+                Event::WorkspacePointed(active, count) => {
+                    script.workspace_pointed(active, count)?
+                }
                 Event::Idle(id, idled) => script.idle(id, idled)?,
                 Event::Overlap(id, windows) => script.overlap(id, &windows)?,
                 Event::InputMode => {
@@ -207,6 +211,13 @@ pub fn run_script(
                 Request::Close(id) => window.close_toplevel(id),
                 Request::Wait(id) => window.wait_for_toplevel(id),
                 Request::ForceQuit(id) => window.force_quit_toplevel(id),
+                Request::MoveToWorkspace(id, index) => window.move_toplevel_to_workspace(id, index),
+                Request::SetSticky(id, on) => window.set_sticky(id, on),
+                Request::MoveToDisplay(id, direction) => {
+                    window.move_toplevel_to_display(id, direction)
+                }
+                Request::ActivateWorkspace(index) => window.activate_workspace(index),
+                Request::StepWorkspace(steps) => window.step_workspace(steps),
                 Request::Layer(size) => app.set_layer(size.map(|size| Placement {
                     size: (size.width, size.height),
                     exclusive_zone: size.exclusive_zone,
@@ -300,6 +311,9 @@ fn toplevels(listed: &[adler_wayland::Toplevel]) -> Vec<Toplevel<'_>> {
             fullscreen: toplevel.state.fullscreen,
             game: toplevel.state.game,
             not_responding: toplevel.state.not_responding,
+            sticky: toplevel.state.sticky,
+            workspace: toplevel.workspace,
+            displays: toplevel.displays,
             icon_name: toplevel.icon.name.as_deref(),
             icon_pixels: toplevel
                 .icon

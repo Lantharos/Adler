@@ -42,7 +42,7 @@ use crate::shortcuts::{ShortcutOptions, Shortcuts};
 use crate::sources::InputSources;
 use crate::surface::layer::Cover;
 use crate::surface::role::{Placement, Role, RoleObjects};
-use crate::toplevels::{Toplevel, Toplevels};
+use crate::toplevels::{Toplevel, Toplevels, Workspaces};
 
 mod activation;
 mod changes;
@@ -51,6 +51,7 @@ mod give;
 mod layers;
 mod lock;
 mod sheets;
+mod workspaces;
 
 pub use changes::{Changes, Wake};
 
@@ -153,7 +154,7 @@ impl Window {
             let decorations = globals.bind(&qh, 1..=2, ()).ok();
             let sheets = globals.bind(&qh, 1..=1, ()).ok();
             let controls: Option<KestrelToplevelControlManagerV1> =
-                globals.bind(&qh, 1..=8, ()).ok();
+                globals.bind(&qh, 1..=9, ()).ok();
             state.toplevels = Some(Toplevels::new(list, controls, decorations, sheets));
             let version = if options.reopen_lost { 3 } else { 2 };
             state.launches = globals.bind(&qh, version..=version, ()).ok();
@@ -169,6 +170,7 @@ impl Window {
             if let Ok(power) = globals.bind::<KestrelDisplayPowerManagerV1, _, _>(&qh, 1..=1, ()) {
                 power.get_power(&qh, ());
             }
+            state.workspaces = globals.bind(&qh, 1..=1, ()).ok().map(Workspaces::new);
             state.clipboard = globals
                 .bind(&qh, 1..=1, ())
                 .ok()

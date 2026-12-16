@@ -91,8 +91,18 @@ export interface Toplevel {
   fullscreen: boolean;
   game: boolean;
   notResponding: boolean;
+  sticky: boolean;
+  workspace: number | null;
+  displays: Direction[];
   place: Place | null;
   pid: number | null;
+}
+
+export type Direction = "up" | "down" | "left" | "right";
+
+export interface Workspaces {
+  count: number;
+  active: number;
 }
 
 export interface Place {
@@ -103,7 +113,7 @@ export interface Place {
   height: number;
 }
 
-export type ToplevelAction = "activate" | "minimize" | "maximize" | "alwaysOnTop" | "notAlwaysOnTop" | "close" | "wait" | "forceQuit";
+export type ToplevelAction = "activate" | "minimize" | "maximize" | "alwaysOnTop" | "notAlwaysOnTop" | "close" | "wait" | "forceQuit" | "sticky" | "notSticky" | `workspace:${number}` | `display:${Direction}`;
 
 interface Native {
   flush(ops: unknown[]): void;
@@ -136,6 +146,8 @@ interface Native {
   overlap(id: number, output: number, x: number, y: number, width: number, height: number): void;
   unwatchOverlap(id: number): void;
   peek(on: boolean): void;
+  workspace(index: number): void;
+  stepWorkspace(steps: number): void;
   unbindShortcut(id: number): void;
 }
 
@@ -155,6 +167,8 @@ declare global {
     shortcutEvent(id: number, phase: string, output?: string): void;
     lockKeys(capsLock: boolean, numLock: boolean): void;
     displaysEvent(on: boolean): void;
+    workspacesEvent(count: number, active: number): void;
+    workspacePointedEvent(active: number, count: number): void;
     idleEvent(id: number, idled: boolean): void;
     overlapEvent(id: number, windows: [number, number, number, number][]): void;
     inputModeEvent(touch: boolean, tablet: boolean, keyboard: boolean): void;
