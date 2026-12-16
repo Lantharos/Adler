@@ -26,6 +26,7 @@ pub struct Toplevel<'a> {
     pub icon_name: Option<&'a str>,
     pub icon_pixels: Option<(u32, &'a Arc<[u8]>)>,
     pub place: Option<(u32, [i32; 4])>,
+    pub pid: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

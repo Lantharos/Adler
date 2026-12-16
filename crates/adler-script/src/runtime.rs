@@ -142,6 +142,11 @@ impl Script {
                         None => v8::Integer::new(scope, -1).into(),
                     };
                     set(scope, "output", output);
+                    let pid = match toplevel.pid {
+                        Some(pid) => v8::Integer::new_from_unsigned(scope, pid).into(),
+                        None => v8::null(scope).into(),
+                    };
+                    set(scope, "pid", pid);
                     let icon = info.icon.as_deref().and_then(|icon| icon.to_str());
                     for (field, value) in [
                         ("identifier", toplevel.identifier),

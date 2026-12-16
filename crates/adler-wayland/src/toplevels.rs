@@ -30,6 +30,7 @@ pub struct Toplevel {
     pub icon: WindowIcon,
     pub output: Option<u32>,
     pub place: Option<Place>,
+    pub pid: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -371,6 +372,10 @@ impl Dispatch<KestrelToplevelControlV1, ExtForeignToplevelHandleV1> for State {
         };
         match event {
             kestrel_toplevel_control_v1::Event::Output { .. } => entry.pending.output = output,
+            kestrel_toplevel_control_v1::Event::Process { pid } => {
+                entry.pending.pid = Some(pid);
+                return;
+            }
             kestrel_toplevel_control_v1::Event::State {
                 state: WEnum::Value(flags),
             } => entry.pending.state = WindowState::from(flags),

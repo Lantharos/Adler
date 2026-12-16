@@ -308,6 +308,7 @@ fn toplevels(listed: &[adler_wayland::Toplevel]) -> Vec<Toplevel<'_>> {
                 .max_by_key(|image| image.size)
                 .map(|image| (image.size, &image.pixels)),
             place: toplevel.place.map(|place| (place.output, place.rect)),
+            pid: toplevel.pid,
         })
         .collect()
 }

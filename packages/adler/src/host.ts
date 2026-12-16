@@ -92,6 +92,7 @@ export interface Toplevel {
   game: boolean;
   notResponding: boolean;
   place: Place | null;
+  pid: number | null;
 }
 
 export interface Place {
