@@ -17,6 +17,14 @@ pub struct GlassArea {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LensArea {
+    pub rect: [i32; 4],
+    pub radius: i32,
+    pub clip: [i32; 4],
+    pub strength: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PreviewArea {
     pub toplevel: u32,
     pub rect: [i32; 4],
@@ -89,6 +97,7 @@ pub struct DisplayList {
     pub batches: Vec<Batch>,
     pub damage: Vec<Region>,
     pub glass: Vec<GlassArea>,
+    pub lenses: Vec<LensArea>,
     pub previews: Vec<PreviewArea>,
     pub(crate) clip: Region,
     pub(crate) rounding: Rounding,
@@ -142,6 +151,7 @@ impl Default for DisplayList {
             batches: Vec::new(),
             damage: Vec::new(),
             glass: Vec::new(),
+            lenses: Vec::new(),
             previews: Vec::new(),
             clip: Region::EVERYWHERE,
             rounding: Rounding::NONE,

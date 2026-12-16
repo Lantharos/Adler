@@ -127,6 +127,7 @@ impl Props {
                 Some("dark") => Some(GlassScheme::Dark),
                 _ => None,
             },
+            lens: read.boolean("lens"),
             tint: read.color("tint"),
             ..Visual::default()
         };

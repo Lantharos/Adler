@@ -39,10 +39,19 @@ pub struct GlassArea {
     pub scheme: Option<GlassScheme>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GlassLens {
+    pub rect: [i32; 4],
+    pub radius: i32,
+    pub clip: [i32; 4],
+    pub strength: f32,
+}
+
 pub(crate) struct Glass {
     effect: ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1,
     glass: Option<kestrel_glass_v1::KestrelGlassV1>,
     areas: Vec<GlassArea>,
+    lenses: Vec<GlassLens>,
 }
 
 impl Glass {
@@ -54,6 +63,7 @@ impl Glass {
             effect,
             glass,
             areas: Vec::new(),
+            lenses: Vec::new(),
         }
     }
 
@@ -67,9 +77,16 @@ impl Glass {
     pub(crate) fn set_region(
         &mut self,
         areas: &[GlassArea],
+        lenses: &[GlassLens],
         compositor: &wl_compositor::WlCompositor,
         qh: &QueueHandle<State>,
     ) {
+        if self.lenses != lenses {
+            self.lenses = lenses.to_vec();
+            if let Some(glass) = &self.glass {
+                glass.set_lenses(lensed(lenses));
+            }
+        }
         if self.areas == areas {
             return;
         }
@@ -107,6 +124,32 @@ fn corners(areas: &[GlassArea]) -> Vec<u8> {
             let [x, y, width, height] = area.rect;
             let shape = kestrel_glass_v1::CornerShape::Squircle as i32;
             [x, y, width, height, area.radius, shape]
+        })
+        .flat_map(i32::to_ne_bytes)
+        .collect()
+}
+
+fn lensed(lenses: &[GlassLens]) -> Vec<u8> {
+    lenses
+        .iter()
+        .flat_map(|lens| {
+            let [x, y, width, height] = lens.rect;
+            let [clip_x, clip_y, clip_width, clip_height] = lens.clip;
+            let shape = kestrel_glass_v1::CornerShape::Squircle as i32;
+            let strength = (lens.strength * 1000.0).round() as i32;
+            [
+                x,
+                y,
+                width,
+                height,
+                lens.radius,
+                shape,
+                clip_x,
+                clip_y,
+                clip_width,
+                clip_height,
+                strength,
+            ]
         })
         .flat_map(i32::to_ne_bytes)
         .collect()

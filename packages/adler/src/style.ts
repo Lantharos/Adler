@@ -49,6 +49,7 @@ export interface Style extends Surface {
   glass?: boolean;
   glassShade?: number;
   glassScheme?: "light" | "dark";
+  lens?: boolean;
   color?: Color;
   fontSize?: number;
   fontWeight?: number;

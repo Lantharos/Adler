@@ -88,6 +88,7 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
     "shrink-0": { shrink: 0 },
     border: { borderWidth: 1 },
     glass: { glass: true },
+    lens: { lens: true },
     group: { group: true },
     absolute: { position: "absolute" },
     relative: { position: "relative" },

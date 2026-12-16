@@ -6,8 +6,8 @@ use crate::interaction::{Group, Pointer};
 use crate::motion::{Affine, MorphEdge, Motions, Pose, Tint, bounds};
 use crate::typography::ResolvedTypography;
 use crate::{
-    Color, DisplayList, Fit, GlassArea, GlyphQuad, Image, ImageQuad, Picture, PreviewArea, Quad,
-    Region, Rounding, Scene, Shadow, Visual,
+    Color, DisplayList, Fit, GlassArea, GlyphQuad, Image, ImageQuad, LensArea, Picture,
+    PreviewArea, Quad, Region, Rounding, Scene, Shadow, Visual,
 };
 
 const DEEPEST_PRESS: f32 = 0.96;
@@ -272,6 +272,13 @@ impl Painter<'_> {
                 .background
                 .with_alpha(visual.background.a * self.glass_tint);
         }
+        if visual.lens {
+            let (folded, turn) = morph.map_or((folded_rect, folded_turn), |(shape, _)| {
+                (shape, folded_turn)
+            });
+            let radius = morph.map_or(visual.radius * affine.scale(), |(_, radius)| radius);
+            self.lens(bounds(folded, turn), radius, drawn.opacity);
+        }
         if let Some(toplevel) = data.preview {
             let (folded, turn) = affine.fold(rect);
             let [px, py, pw, ph] = bounds(folded, turn);
@@ -424,6 +431,36 @@ impl Painter<'_> {
         }
         self.list.clip = outer;
         self.list.rounding = outer_rounding;
+    }
+}
+
+impl Painter<'_> {
+    fn lens(&mut self, [x, y, width, height]: [f32; 4], radius: f32, strength: f32) {
+        let rect = Region::covering([x, y, width, height]);
+        let clip = self.list.clip;
+        let shown = rect.intersect(Region::new(
+            (clip.x0 as f32 / self.scale).floor() as i32,
+            (clip.y0 as f32 / self.scale).floor() as i32,
+            (clip.x1 as f32 / self.scale).ceil() as i32,
+            (clip.y1 as f32 / self.scale).ceil() as i32,
+        ));
+        if shown.is_empty() || strength <= 0.0 {
+            return;
+        }
+        let area = |region: Region| {
+            [
+                region.x0,
+                region.y0,
+                region.x1 - region.x0,
+                region.y1 - region.y0,
+            ]
+        };
+        self.list.lenses.push(LensArea {
+            rect: area(rect),
+            radius: radius.round() as i32,
+            clip: area(shown),
+            strength,
+        });
     }
 }
 

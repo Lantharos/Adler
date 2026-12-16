@@ -4,9 +4,9 @@ use adler_render::{NewTarget, Presentation, Renderer};
 use adler_scene::{LayerPlacement, Node, PointerEvent, Scene};
 use adler_text::{GlyphAtlas, TextSystem};
 use adler_wayland::{
-    Dmabuf, Frame, GlassArea, GlassMaterial, GlassScheme, InputEvent, Key, LockKeys, Modifiers,
-    Placement, PointerButton, PopupPosition, PreviewArea, Role, ShortcutEvent, SurfaceId, Wake,
-    Window, WindowOptions,
+    Dmabuf, Frame, GlassArea, GlassLens, GlassMaterial, GlassScheme, InputEvent, Key, LockKeys,
+    Modifiers, Placement, PointerButton, PopupPosition, PreviewArea, Role, ShortcutEvent,
+    SurfaceId, Wake, Window, WindowOptions,
 };
 
 use crate::Error;
@@ -390,7 +390,17 @@ impl App {
                 }),
             })
             .collect();
-        self.window.set_glass(id, &glass);
+        let lenses: Vec<GlassLens> = list
+            .lenses
+            .iter()
+            .map(|lens| GlassLens {
+                rect: lens.rect,
+                radius: lens.radius,
+                clip: lens.clip,
+                strength: lens.strength,
+            })
+            .collect();
+        self.window.set_glass(id, &glass, &lenses);
         let previews: Vec<PreviewArea> = list
             .previews
             .iter()
