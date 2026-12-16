@@ -282,9 +282,11 @@ impl Painter<'_> {
         if let Some(toplevel) = data.preview {
             let (folded, turn) = affine.fold(rect);
             let [px, py, pw, ph] = bounds(folded, turn);
+            let clip = self.list.clip;
             self.list.previews.push(PreviewArea {
                 toplevel,
                 rect: [px, py, pw, ph].map(|value| value.round() as i32),
+                clip: (clip != Region::EVERYWHERE).then(|| self.logical(clip)),
                 opacity: drawn.opacity,
             });
         }
@@ -479,26 +481,22 @@ impl Painter<'_> {
 }
 
 impl Painter<'_> {
-    fn lens(&mut self, [x, y, width, height]: [f32; 4], radius: f32, strength: f32) {
-        let rect = Region::covering([x, y, width, height]);
-        let clip = self.list.clip;
-        let shown = rect.intersect(Region::new(
+    fn logical(&self, clip: Region) -> [i32; 4] {
+        area(Region::new(
             (clip.x0 as f32 / self.scale).floor() as i32,
             (clip.y0 as f32 / self.scale).floor() as i32,
             (clip.x1 as f32 / self.scale).ceil() as i32,
             (clip.y1 as f32 / self.scale).ceil() as i32,
-        ));
+        ))
+    }
+
+    fn lens(&mut self, [x, y, width, height]: [f32; 4], radius: f32, strength: f32) {
+        let rect = Region::covering([x, y, width, height]);
+        let [cx, cy, cw, ch] = self.logical(self.list.clip);
+        let shown = rect.intersect(Region::new(cx, cy, cx + cw, cy + ch));
         if shown.is_empty() || strength <= 0.0 {
             return;
         }
-        let area = |region: Region| {
-            [
-                region.x0,
-                region.y0,
-                region.x1 - region.x0,
-                region.y1 - region.y0,
-            ]
-        };
         self.list.lenses.push(LensArea {
             rect: area(rect),
             radius: radius.round() as i32,
@@ -506,6 +504,15 @@ impl Painter<'_> {
             strength,
         });
     }
+}
+
+fn area(region: Region) -> [i32; 4] {
+    [
+        region.x0,
+        region.y0,
+        region.x1 - region.x0,
+        region.y1 - region.y0,
+    ]
 }
 
 fn clips(scene: &Scene, id: NodeId) -> bool {

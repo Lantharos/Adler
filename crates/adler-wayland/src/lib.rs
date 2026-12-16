@@ -2,6 +2,7 @@ mod activation;
 mod idle;
 mod input;
 mod input_mode;
+mod motion;
 mod output;
 mod overlap;
 mod shortcuts;
@@ -12,9 +13,11 @@ mod toplevels;
 mod window;
 
 pub use input::give::DragIcon;
+pub use input::swipes::{SwipeEvent, SwipePhase};
 pub use input::{CursorShape, InputEvent, Key, Modifiers, Pen, PointerButton};
 pub use input_mode::InputMode;
 pub use kbvm::{Keysym, syms};
+pub use motion::Motion;
 pub use output::OutputInfo;
 pub use shortcuts::{LockKeys, ShortcutEvent, ShortcutOptions, ShortcutPhase};
 pub use sources::{EngineName, InputProperty, InputSource, ListedSources, PropertyKind};
@@ -24,7 +27,7 @@ pub use surface::popup::{Direction, PopupPosition};
 pub use surface::present::Dmabuf;
 pub use surface::previews::PreviewArea;
 pub use surface::role::{Edges, KeyboardMode, Layer, LayerOptions, Placement, Role};
-pub use toplevels::{IconImage, Place, Toplevel, WindowIcon, WindowState};
+pub use toplevels::{IconImage, Peek, Place, Toplevel, WindowIcon, WindowState};
 pub use window::{Changes, Wake, Window, WindowOptions};
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;

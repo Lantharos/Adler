@@ -18,6 +18,7 @@ pub enum PointerEvent {
     DragEnd(Node, [f32; 2]),
     Scroll(Node, f32),
     Menu(Node, [f32; 2]),
+    MiddleClick(Node),
     Move(Node, [f32; 2]),
     FileHover(Node, bool),
     GiveFiles(Node),
@@ -128,6 +129,11 @@ impl Scene {
     pub fn pointer_scroll(&self, delta: f32) -> Option<PointerEvent> {
         let id = self.listener(Listen::Scroll)?;
         Some(PointerEvent::Scroll(Node(id), delta))
+    }
+
+    pub fn pointer_middle(&self) -> Option<PointerEvent> {
+        let id = self.listener(Listen::MiddleClick)?;
+        Some(PointerEvent::MiddleClick(Node(id)))
     }
 
     pub fn pointer_menu(&self) -> Option<PointerEvent> {

@@ -41,6 +41,7 @@ impl Script {
             PointerEvent::DragEnd(node, [x, y]) => self.dispatch(node, "dragend", &[x, y]),
             PointerEvent::Scroll(node, delta) => self.dispatch(node, "scroll", &[delta]),
             PointerEvent::Menu(node, [x, y]) => self.dispatch(node, "menu", &[x, y]),
+            PointerEvent::MiddleClick(node) => self.dispatch(node, "middleclick", &[]),
             PointerEvent::Move(node, [x, y]) => self.dispatch(node, "move", &[x, y]),
             PointerEvent::FileHover(node, over) => {
                 self.dispatch(node, "filehover", &[f32::from(u8::from(over))])
@@ -173,6 +174,29 @@ impl Script {
                 v8::Integer::new_from_unsigned(scope, active).into(),
                 v8::Integer::new_from_unsigned(scope, count).into(),
             ]
+        })
+    }
+
+    pub fn swipe(
+        &mut self,
+        id: u32,
+        phase: &str,
+        progress: f32,
+        velocity: f32,
+    ) -> Result<(), Error> {
+        self.call("swipeEvent", |scope| {
+            vec![
+                v8::Integer::new_from_unsigned(scope, id).into(),
+                v8::String::new(scope, phase).expect("short").into(),
+                v8::Number::new(scope, f64::from(progress)).into(),
+                v8::Number::new(scope, f64::from(velocity)).into(),
+            ]
+        })
+    }
+
+    pub fn motion(&mut self, motion: &str) -> Result<(), Error> {
+        self.call("motionEvent", |scope| {
+            vec![v8::String::new(scope, motion).expect("short").into()]
         })
     }
 

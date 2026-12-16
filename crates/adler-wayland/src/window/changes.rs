@@ -2,6 +2,7 @@ use std::os::fd::BorrowedFd;
 use std::time::Instant;
 
 use crate::input::InputEvent;
+use crate::input::swipes::SwipeEvent;
 use crate::shortcuts::{LockKeys, ShortcutEvent};
 use crate::surface::pane::SurfaceId;
 
@@ -28,6 +29,8 @@ pub struct Changes {
     pub displays: bool,
     pub workspaces: bool,
     pub pointed: Option<(u32, u32)>,
+    pub swipes: Vec<SwipeEvent>,
+    pub motion: bool,
 }
 
 #[derive(Default)]
@@ -61,6 +64,8 @@ impl Changes {
             && !self.displays
             && !self.workspaces
             && self.pointed.is_none()
+            && self.swipes.is_empty()
+            && !self.motion
             && !self.screen
             && !self.outputs
     }

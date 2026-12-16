@@ -1,3 +1,4 @@
+use crate::motion::Motion;
 use crate::window::Window;
 
 impl Window {
@@ -18,6 +19,35 @@ impl Window {
         if let Some(workspaces) = &self.state.workspaces {
             workspaces.step(steps);
         }
+    }
+
+    pub fn slide_workspaces(&self, position: f32) {
+        if let Some(workspaces) = &self.state.workspaces {
+            workspaces.slide(position);
+        }
+    }
+
+    pub fn settle_workspaces(&self, index: u32, velocity: f32) {
+        if let Some(workspaces) = &self.state.workspaces {
+            workspaces.settle(index, velocity);
+        }
+    }
+
+    pub fn hold_swipe(&mut self, id: u32, fingers: u32, vertical: bool) {
+        let qh = self.queue.handle();
+        if let Some(swipes) = &mut self.state.swipes {
+            swipes.hold(id, fingers, vertical, &qh);
+        }
+    }
+
+    pub fn release_swipe(&mut self, id: u32) {
+        if let Some(swipes) = &mut self.state.swipes {
+            swipes.release(id);
+        }
+    }
+
+    pub fn motion(&self) -> Motion {
+        self.state.motion
     }
 
     pub fn move_toplevel_to_workspace(&self, id: u32, index: u32) {

@@ -64,6 +64,7 @@ pub(crate) struct Motions {
     morphs: HashMap<String, Morph>,
     generation: u64,
     now: Instant,
+    still: bool,
 }
 
 impl Default for Motions {
@@ -75,14 +76,16 @@ impl Default for Motions {
             morphs: HashMap::new(),
             generation: 0,
             now: Instant::now(),
+            still: false,
         }
     }
 }
 
 impl Motions {
-    pub(crate) fn begin(&mut self) {
+    pub(crate) fn begin(&mut self, still: bool) {
         self.generation += 1;
         self.now = Instant::now();
+        self.still = still;
     }
 
     pub(crate) fn node(
@@ -93,6 +96,10 @@ impl Motions {
         start: Option<Pose>,
         motion: &Motion,
     ) -> Pose {
+        if self.still {
+            self.nodes.remove(&id);
+            return target;
+        }
         let animated = match self.nodes.entry(id) {
             Entry::Occupied(entry) => entry.into_mut(),
             Entry::Vacant(entry) => {
@@ -117,6 +124,9 @@ impl Motions {
     }
 
     pub(crate) fn fade(&mut self, id: NodeId, tint: Tint, target: Color) -> Color {
+        if self.still {
+            return target;
+        }
         let now = self.now;
         let fade = self
             .fades
@@ -135,6 +145,10 @@ impl Motions {
             slide.aim(Pose::REST, Spring::QUICK, Duration::ZERO, now);
             Place { position, slide }
         });
+        if self.still {
+            place.position = position;
+            place.slide = Animated::at(Pose::REST, Phase::Rest);
+        }
         if place.position != position {
             place.slide.nudge(
                 place.position.0 - position.0,
@@ -155,6 +169,9 @@ impl Motions {
         target: [f32; 5],
         spring: Spring,
     ) -> [f32; 5] {
+        if self.still {
+            return target;
+        }
         let (generation, now) = (self.generation, self.now);
         let morph = self
             .morphs

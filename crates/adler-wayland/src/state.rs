@@ -21,9 +21,11 @@ use crate::input::copy::Clipboard;
 use crate::input::drop::Drops;
 use crate::input::give::Given;
 use crate::input::keyboard::Keyboard;
+use crate::input::swipes::Swipes;
 use crate::input::tablet::Tablets;
 use crate::input::{CursorShape, InputEvent};
 use crate::input_mode::InputMode;
+use crate::motion::Motion;
 use crate::output::{NEWEST_OUTPUT, OLDEST_OUTPUT, Outputs};
 use crate::overlap::OverlapWatches;
 use crate::shortcuts::Shortcuts;
@@ -90,6 +92,8 @@ pub(crate) struct State {
     pub(crate) glass_materials: HashMap<SurfaceId, GlassMaterial>,
     pub(crate) toplevels: Option<Toplevels>,
     pub(crate) workspaces: Option<Workspaces>,
+    pub(crate) swipes: Option<Swipes>,
+    pub(crate) motion: Motion,
     pub(crate) shortcuts: Option<Shortcuts>,
     pub(crate) idle: Option<IdleWatches>,
     pub(crate) overlaps: Option<OverlapWatches>,
@@ -132,6 +136,8 @@ impl State {
             glass_materials: HashMap::new(),
             toplevels: None,
             workspaces: None,
+            swipes: None,
+            motion: Motion::Full,
             input_sources: None,
             shortcuts: None,
             idle: None,

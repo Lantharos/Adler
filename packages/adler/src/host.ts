@@ -193,7 +193,7 @@ let ops: unknown[] = [];
 let scheduled = false;
 let nextId = 1;
 type Handler = (...args: number[]) => void;
-export type Listener = "click" | "drag" | "scroll" | "menu" | "move" | "hover" | "files" | "givefiles" | "layout";
+export type Listener = "click" | "middleclick" | "drag" | "scroll" | "menu" | "move" | "hover" | "files" | "givefiles" | "layout";
 
 const handlers = new Map<number, Map<string, Handler>>();
 const fileHandlers = new Map<number, (uris: string[]) => void>();

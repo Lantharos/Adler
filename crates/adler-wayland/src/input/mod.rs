@@ -3,6 +3,7 @@ pub(crate) mod drop;
 pub(crate) mod give;
 pub(crate) mod keyboard;
 pub(crate) mod seat;
+pub(crate) mod swipes;
 pub(crate) mod tablet;
 
 use kbvm::Keysym;

@@ -39,12 +39,14 @@ use kestrel_protocols::lock::client::kestrel_lock_manager_v1::KestrelLockManager
 use kestrel_protocols::toplevel_control::client::kestrel_toplevel_control_manager_v1::KestrelToplevelControlManagerV1;
 
 use crate::idle::IdleWatches;
+use crate::input::swipes::Swipes;
 use crate::overlap::OverlapWatches;
 use crate::shortcuts::{ShortcutOptions, Shortcuts};
 use crate::sources::InputSources;
 use crate::surface::layer::Cover;
 use crate::surface::role::{Placement, Role, RoleObjects};
 use crate::toplevels::{Toplevel, Toplevels, Workspaces};
+use kestrel_protocols::motion::client::kestrel_motion_v1::KestrelMotionV1;
 
 mod activation;
 mod changes;
@@ -114,7 +116,7 @@ impl Window {
             kestrel_glass: globals
                 .bind::<kestrel_glass_manager_v1::KestrelGlassManagerV1, _, _>(&qh, 1..=1, ())
                 .ok(),
-            window_previews: globals.bind(&qh, 1..=2, ()).ok(),
+            window_previews: globals.bind(&qh, 1..=3, ()).ok(),
             wm_base: globals.bind(&qh, 3..=6, ()).ok(),
             seat: globals.bind::<wl_seat::WlSeat, _, _>(&qh, 1..=9, ())?,
         };
@@ -162,6 +164,7 @@ impl Window {
             state.launches = globals.bind(&qh, version..=version, ()).ok();
         }
         state.shortcuts = globals.bind(&qh, 2..=2, ()).ok().map(Shortcuts::new);
+        let _: Option<KestrelMotionV1> = globals.bind(&qh, 1..=1, ()).ok();
         state.idle = globals.bind(&qh, 1..=2, ()).ok().map(IdleWatches::new);
         state.overlaps = globals.bind(&qh, 1..=1, ()).ok().map(OverlapWatches::new);
         if let Ok(modes) = globals.bind::<KestrelInputModeManagerV1, _, _>(&qh, 3..=3, ()) {
@@ -172,7 +175,8 @@ impl Window {
             if let Ok(power) = globals.bind::<KestrelDisplayPowerManagerV1, _, _>(&qh, 1..=1, ()) {
                 power.get_power(&qh, ());
             }
-            state.workspaces = globals.bind(&qh, 1..=1, ()).ok().map(Workspaces::new);
+            state.workspaces = globals.bind(&qh, 1..=2, ()).ok().map(Workspaces::new);
+            state.swipes = globals.bind(&qh, 1..=1, ()).ok().map(Swipes::new);
             state.clipboard = globals
                 .bind(&qh, 1..=1, ())
                 .ok()
