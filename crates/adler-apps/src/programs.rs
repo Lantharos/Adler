@@ -7,7 +7,7 @@ use super::entry::{command_words, data_dirs, entries};
 /// The app whose launcher starts `program`, an installed file's real path:
 /// an app that runs it directly, else the one app that runs it with arguments
 /// of its own, as a launcher that starts something else does.
-pub(crate) fn app_running(program: &Path) -> Option<String> {
+pub fn app_running(program: &Path) -> Option<String> {
     let mut direct = None;
     let mut launchers = Vec::new();
     for (id, entry) in entries(&data_dirs()) {

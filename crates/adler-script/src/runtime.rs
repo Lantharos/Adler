@@ -7,12 +7,12 @@ use adler_scene::{Element, Image, Node, PopupPlacement, Scene};
 use std::time::Instant;
 
 use crate::Error;
-use crate::apps::Apps;
 use crate::desktop::{Images, Request, Requests, Toplevel};
 use crate::icu;
 use crate::natives;
 use crate::ops::{Detached, Op, Pending};
 use crate::timers::Timers;
+use adler_apps::Apps;
 
 pub struct ScriptKey<'a> {
     pub name: &'a str,

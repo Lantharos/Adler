@@ -14,6 +14,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "adler-apps"
+version = "0.1.0"
+
+[[package]]
 name = "adler-render"
 version = "0.1.0"
 dependencies = [
@@ -42,6 +46,7 @@ dependencies = [
 name = "adler-script"
 version = "0.1.0"
 dependencies = [
+ "adler-apps",
  "adler-scene",
  "libc",
  "v8",

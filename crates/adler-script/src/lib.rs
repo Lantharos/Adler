@@ -1,4 +1,3 @@
-mod apps;
 mod desktop;
 mod events;
 mod icu;
@@ -8,7 +7,7 @@ mod props;
 mod runtime;
 mod timers;
 
-pub use apps::{
+pub use adler_apps::{
     FoundApp, InstalledApp, data_folders, find_app, find_icon, installed_apps,
     set_launch_environment,
 };

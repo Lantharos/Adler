@@ -21,6 +21,7 @@ bun install && cargo run -p counter
 | `crates/adler-scene` | The node tree, its style and layout |
 | `crates/adler-text` | Text shaping, layout and the glyph atlas |
 | `crates/adler-script` | The V8 runtime for interfaces written in TSX |
+| `crates/adler-apps` | Finding, describing and launching installed apps, usable without the runtime |
 | `crates/adler-render` | The Vulkan renderer |
 | `crates/adler-wayland` | Wayland windows, layer-shell surfaces, input and buffer sharing |
 | `packages/adler` | `@lantharos/adler`, the TSX side |

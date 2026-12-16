@@ -4,7 +4,7 @@ mod programs;
 mod steam;
 
 pub use icons::find_icon;
-pub(crate) use programs::app_running;
+pub use programs::app_running;
 
 use std::collections::HashMap;
 use std::env;
@@ -23,30 +23,30 @@ pub fn set_launch_environment(variables: Vec<(String, String)>) {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct AppInfo {
-    pub(crate) name: String,
-    pub(crate) generic_name: Option<String>,
-    pub(crate) keywords: Vec<String>,
-    pub(crate) icon: Option<PathBuf>,
-    pub(crate) exec: Option<String>,
-    pub(crate) opens_files: bool,
-    pub(crate) categories: Vec<String>,
-    pub(crate) file: Option<PathBuf>,
+pub struct AppInfo {
+    pub name: String,
+    pub generic_name: Option<String>,
+    pub keywords: Vec<String>,
+    pub icon: Option<PathBuf>,
+    pub exec: Option<String>,
+    pub opens_files: bool,
+    pub categories: Vec<String>,
+    pub file: Option<PathBuf>,
 }
 
-pub(crate) struct Listed {
-    pub(crate) id: String,
-    pub(crate) info: AppInfo,
+pub struct Listed {
+    pub id: String,
+    pub info: AppInfo,
 }
 
 #[derive(Default)]
-pub(crate) struct Apps {
+pub struct Apps {
     known: HashMap<String, AppInfo>,
     symbols: HashMap<String, Option<PathBuf>>,
 }
 
 impl Apps {
-    pub(crate) fn info(&mut self, app_id: &str) -> &AppInfo {
+    pub fn info(&mut self, app_id: &str) -> &AppInfo {
         let app_id = app_id.strip_suffix(".desktop").unwrap_or(app_id);
         self.known.entry(app_id.to_owned()).or_insert_with(|| {
             lookup(app_id).unwrap_or_else(|| AppInfo {
@@ -57,19 +57,19 @@ impl Apps {
         })
     }
 
-    pub(crate) fn set_language(&mut self, tag: &str) {
+    pub fn set_language(&mut self, tag: &str) {
         entry::set_language(tag);
         self.known.clear();
     }
 
-    pub(crate) fn symbol(&mut self, name: &str) -> Option<&PathBuf> {
+    pub fn symbol(&mut self, name: &str) -> Option<&PathBuf> {
         self.symbols
             .entry(name.to_owned())
             .or_insert_with(|| icons::symbol(name))
             .as_ref()
     }
 
-    pub(crate) fn all(&mut self) -> Vec<Listed> {
+    pub fn all(&mut self) -> Vec<Listed> {
         let dirs = data_dirs();
         let mut listed: Vec<Listed> = entries(&dirs)
             .into_iter()
@@ -84,7 +84,7 @@ impl Apps {
         listed
     }
 
-    pub(crate) fn launch(&mut self, app_id: &str, uris: &[String], token: Option<&str>) {
+    pub fn launch(&mut self, app_id: &str, uris: &[String], token: Option<&str>) {
         if let Some(exec) = self.info(app_id).exec.clone() {
             for command in commands(&exec, uris) {
                 start(&command, token);
@@ -160,7 +160,7 @@ fn info_of(dirs: &[PathBuf], entry: Entry) -> Option<AppInfo> {
     })
 }
 
-pub(crate) fn spawn(command: &[String]) {
+pub fn spawn(command: &[String]) {
     start(command, None);
 }
 

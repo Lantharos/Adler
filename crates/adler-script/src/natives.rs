@@ -2,10 +2,10 @@ use std::fmt::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
-use crate::apps::{AppInfo, Apps};
 use crate::desktop::{Cursor, LayerSize, Request, Requests, decode_request};
 use crate::ops::{Pending, decode};
 use crate::timers::Timers;
+use adler_apps::{AppInfo, Apps};
 
 #[derive(Default)]
 pub(crate) struct Quit(pub(crate) bool);
@@ -124,7 +124,7 @@ fn app_running(
     mut result: v8::ReturnValue,
 ) {
     let program = arguments.get(0).to_rust_string_lossy(scope);
-    match crate::apps::app_running(std::path::Path::new(&program)) {
+    match adler_apps::app_running(std::path::Path::new(&program)) {
         Some(id) => result.set(
             v8::String::new(scope, &id)
                 .expect("app IDs are short")
@@ -180,7 +180,7 @@ fn quit(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, _: v8::Retur
 }
 
 fn spawn(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    crate::apps::spawn(&strings(scope, arguments.get(0)));
+    adler_apps::spawn(&strings(scope, arguments.get(0)));
 }
 
 fn strings(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Vec<String> {
