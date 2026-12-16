@@ -49,7 +49,8 @@ impl App {
         let Some(rect) = self.scene.rect(popup.anchor) else {
             return Ok(false);
         };
-        self.scene.compute(popup.root, None, &mut self.text);
+        self.scene
+            .compute(popup.root, None, &mut self.text.borrow_mut());
         match self.surface_of(popup.root) {
             Some(id) => {
                 let shown = &self.surfaces[&id];

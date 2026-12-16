@@ -51,11 +51,13 @@ export interface Style extends Surface {
   glassScheme?: "light" | "dark";
   lens?: boolean;
   color?: Color;
+  fontFamily?: string;
   fontSize?: number;
   fontWeight?: number;
   textAlign?: "start" | "center" | "end";
   truncate?: boolean;
   tracking?: number;
+  lineHeight?: number;
   tabular?: boolean;
   family?: "sans" | "mono" | "emoji";
   textShadow?: Shadow;

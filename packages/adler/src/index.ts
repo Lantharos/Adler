@@ -13,6 +13,7 @@ export type { Shadow, Style } from "./style.ts";
 export type { InkPen, InkTool } from "./host.ts";
 export type { AppInfo, Direction, Edge, Key, LayerPlace, Output, Place, Screen, Toplevel, ToplevelAction, Workspaces };
 export { activateWorkspace, app, appRunning, apps, controlToplevel, copyFile, cursor, displaysOn, feed, focusLayer, forgetImage, hideLayer, launch, launching, measureToplevels, onWorkspacePointed, outputs, post, quit, revealSession, screen, setAppLanguage, showLayer, spawn, stepWorkspace, symbol, toplevels, workspaces, type Cursor, type Margin } from "./desktop.ts";
+export { measureText, type Measured } from "./text.ts";
 export { after, every } from "./timers.ts";
 export { idle, type IdleHandlers } from "./idle.ts";
 export { peek, windowsOver, type Area } from "./overlap.ts";

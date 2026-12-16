@@ -166,6 +166,16 @@ interface Native {
   workspace(index: number): void;
   stepWorkspace(steps: number): void;
   unbindShortcut(id: number): void;
+  measureText(text: string, style: Style): Measured;
+}
+
+export interface Measured {
+  width: number;
+  height: number;
+  inkX: number;
+  inkY: number;
+  inkWidth: number;
+  inkHeight: number;
 }
 
 declare global {

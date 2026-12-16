@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use adler_scene::{
     Border, Color, FontFamily, GlassScheme, MorphEdge, Motion, Shadow, Spring, TextAlign,
-    Transform, Typography, Variants, Visual,
+    Transform, Typography, Variants, Visual, family,
 };
 
 pub(crate) struct Props {
@@ -166,29 +166,7 @@ impl Props {
                 _ => None,
             },
         };
-        let typography = Typography {
-            size: read.number("fontSize"),
-            weight: read.number("fontWeight"),
-            align: read.string("textAlign").map(|align| match align.as_str() {
-                "center" => TextAlign::Center,
-                "end" => TextAlign::End,
-                _ => TextAlign::Start,
-            }),
-            color: read.color("color"),
-            truncate: read.boolean("truncate").then_some(true),
-            tracking: read.number("tracking"),
-            tabular: read.boolean("tabular").then_some(true),
-            family: read
-                .string("family")
-                .and_then(|family| match family.as_str() {
-                    "sans" => Some(FontFamily::Sans),
-                    "mono" => Some(FontFamily::Mono),
-                    "emoji" => Some(FontFamily::Emoji),
-                    _ => None,
-                }),
-            text_shadow: read.shadow("textShadow"),
-            icon_shadow: read.shadow("iconShadow"),
-        };
+        let typography = read.typography();
         Self {
             layout,
             visual,
@@ -197,9 +175,40 @@ impl Props {
             typography,
         }
     }
+
+    pub(crate) fn typography(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Typography {
+        let object = value.to_object(scope).expect("styles are objects");
+        Reader { scope, object }.typography()
+    }
 }
 
 impl<'s> Reader<'_, 's, '_> {
+    fn typography(&mut self) -> Typography {
+        Typography {
+            named_family: self.string("fontFamily").map(|name| family(&name)),
+            size: self.number("fontSize"),
+            weight: self.number("fontWeight"),
+            align: self.string("textAlign").map(|align| match align.as_str() {
+                "center" => TextAlign::Center,
+                "end" => TextAlign::End,
+                _ => TextAlign::Start,
+            }),
+            color: self.color("color"),
+            truncate: self.boolean("truncate").then_some(true),
+            tracking: self.number("tracking"),
+            line_height: self.number("lineHeight"),
+            tabular: self.boolean("tabular").then_some(true),
+            family: self.string("family").and_then(|name| match name.as_str() {
+                "sans" => Some(FontFamily::Sans),
+                "mono" => Some(FontFamily::Mono),
+                "emoji" => Some(FontFamily::Emoji),
+                _ => None,
+            }),
+            text_shadow: self.shadow("textShadow"),
+            icon_shadow: self.shadow("iconShadow"),
+        }
+    }
+
     fn get(&mut self, key: &str) -> Option<v8::Local<'s, v8::Value>> {
         let key = v8::String::new(self.scope, key).expect("keys are short");
         self.object

@@ -38,7 +38,7 @@ pub fn run_script(
         .collect();
     let mut script = Script::new(source, &topics)?;
     script.apply(&mut scene);
-    let mut app = App::new(options, scene)?;
+    let mut app = App::with_text(options, scene, script.fonts())?;
     let mut placed = HashMap::new();
     loop {
         let watched: Vec<usize> = (0..feeds.len())

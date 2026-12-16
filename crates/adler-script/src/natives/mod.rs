@@ -1,16 +1,24 @@
+use std::cell::RefCell;
 use std::fmt::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
+use std::rc::Rc;
+
+use adler_scene::TextSystem;
 
 mod desktop;
 
 use crate::desktop::{Cursor, LayerSize, Request, Requests, decode_request};
 use crate::ops::{Pending, decode};
+use crate::props::Props;
 use crate::timers::Timers;
 use adler_apps::{AppInfo, Apps};
 
 #[derive(Default)]
 pub(crate) struct Quit(pub(crate) bool);
+
+#[derive(Default)]
+pub(crate) struct Fonts(pub(crate) Rc<RefCell<TextSystem>>);
 
 pub(crate) fn install(
     scope: &mut v8::PinScope,
@@ -61,6 +69,7 @@ pub(crate) fn install(
         ),
         ("timer", v8::Function::new(scope, timer)),
         ("cancelTimer", v8::Function::new(scope, cancel_timer)),
+        ("measureText", v8::Function::new(scope, measure_text)),
     ];
     for (name, function) in natives.into_iter().chain(desktop::natives(scope)) {
         let name = v8::String::new(scope, name).expect("short");
@@ -416,6 +425,33 @@ fn cancel_timer(
             .expect("set at startup")
             .cancel(id);
     }
+}
+
+fn measure_text(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    mut result: v8::ReturnValue,
+) {
+    let text = arguments.get(0).to_rust_string_lossy(scope);
+    let style = Props::typography(scope, arguments.get(1)).style();
+    let fonts = scope.get_slot::<Fonts>().expect("set at startup").0.clone();
+    let layout = fonts.borrow_mut().layout(&text, style);
+    let ink = layout.ink();
+    let measured = [
+        ("width", layout.width()),
+        ("height", layout.height()),
+        ("inkX", ink.x),
+        ("inkY", ink.y),
+        ("inkWidth", ink.width),
+        ("inkHeight", ink.height),
+    ];
+    let object = v8::Object::new(scope);
+    for (key, value) in measured {
+        let key = v8::String::new(scope, key).expect("short");
+        let value = v8::Number::new(scope, f64::from(value));
+        object.set(scope, key.into(), value.into());
+    }
+    result.set(object.into());
 }
 
 pub(super) fn request(scope: &mut v8::PinScope, request: Request) {

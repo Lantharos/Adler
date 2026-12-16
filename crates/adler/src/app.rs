@@ -1,4 +1,6 @@
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use adler_render::{NewTarget, Presentation, Renderer};
 use adler_scene::{Inked, LayerPlacement, Node, Pen, PointerEvent, Scene};
@@ -121,7 +123,7 @@ pub struct App {
     pub(crate) window: Window,
     pub(crate) renderer: Renderer,
     pub(crate) scene: Scene,
-    pub(crate) text: TextSystem,
+    pub(crate) text: Rc<RefCell<TextSystem>>,
     atlas: GlyphAtlas,
     pub(crate) surfaces: HashMap<SurfaceId, Shown>,
     pub(crate) dismissed: HashSet<Node>,
@@ -131,6 +133,14 @@ pub struct App {
 
 impl App {
     pub fn new(options: AppOptions, scene: Scene) -> Result<Self, Error> {
+        Self::with_text(options, scene, Rc::default())
+    }
+
+    pub(crate) fn with_text(
+        options: AppOptions,
+        scene: Scene,
+        text: Rc<RefCell<TextSystem>>,
+    ) -> Result<Self, Error> {
         let window = Window::open(WindowOptions {
             role: options.role,
             width: options.width,
@@ -146,7 +156,7 @@ impl App {
             window,
             renderer,
             scene,
-            text: TextSystem::default(),
+            text,
             atlas: GlyphAtlas::new(ATLAS_SIZE),
             surfaces: HashMap::from([(SurfaceId::MAIN, Shown::main(root))]),
             dismissed: HashSet::new(),
@@ -437,7 +447,7 @@ impl App {
             let (width, height) = self.window.logical_size(id);
             (width as f32, height as f32)
         });
-        self.scene.compute(root, size, &mut self.text);
+        self.scene.compute(root, size, &mut self.text.borrow_mut());
         if self.hidden(id) {
             return Ok(false);
         }
