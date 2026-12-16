@@ -11,7 +11,10 @@ pub use adler_scene::{
     Align, Border, Color, Element, Fit, Image, Listen, Motion, Node, Picture, PointerEvent,
     PopupPlacement, Scene, Side, Spring, Transform, Variants, Visual, taffy,
 };
-pub use adler_script::{FoundApp, find_app, find_icon, set_launch_environment};
+pub use adler_script::{
+    FoundApp, InstalledApp, data_folders, find_app, find_icon, installed_apps,
+    set_launch_environment,
+};
 pub use adler_text::{FontFamily, TextAlign, TextStyle};
 pub use adler_wayland::{
     Edges, Key, KeyboardMode, Keysym, Layer, LayerOptions, Modifiers, Role, SurfaceId, Wake,
