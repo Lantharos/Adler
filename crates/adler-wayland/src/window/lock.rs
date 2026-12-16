@@ -2,6 +2,7 @@ use crate::Error;
 use crate::output::OutputInfo;
 use crate::sources::{InputSources, ListedSources};
 use crate::state::{PaneState, SessionLock};
+use crate::surface::glass::GlassRole;
 use crate::surface::pane::{Pane, SurfaceId};
 
 use super::Window;
@@ -15,7 +16,7 @@ impl Window {
         let output = self.state.outputs.find(output)?;
         let qh = self.queue.handle();
         let id = SurfaceId(self.next_id);
-        let mut pane = Pane::new(&self.globals, id, &qh);
+        let mut pane = Pane::new(&self.globals, id, GlassRole::Transient, &qh);
         let Some(cover) = self.role.cover(&pane.surface, &output.object, id, &qh) else {
             pane.destroy();
             return None;

@@ -5,6 +5,7 @@ use wayland_protocols::ext::background_effect::v1::client::{
 };
 
 use crate::state::State;
+use crate::surface::pane::SurfaceId;
 
 use kestrel_protocols::glass::client::{kestrel_glass_manager_v1, kestrel_glass_v1};
 
@@ -13,6 +14,15 @@ pub enum GlassMaterial {
     #[default]
     Luca,
     Maris,
+    Rina,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GlassRole {
+    #[default]
+    Window,
+    Transient,
+    Taskbar,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,12 +125,12 @@ fn shaded(outlines: &[GlassArea]) -> Vec<u8> {
         .collect()
 }
 
-impl Dispatch<kestrel_glass_v1::KestrelGlassV1, ()> for State {
+impl Dispatch<kestrel_glass_v1::KestrelGlassV1, SurfaceId> for State {
     fn event(
         state: &mut Self,
         _: &kestrel_glass_v1::KestrelGlassV1,
         event: kestrel_glass_v1::Event,
-        _: &(),
+        id: &SurfaceId,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
@@ -132,11 +142,11 @@ impl Dispatch<kestrel_glass_v1::KestrelGlassV1, ()> for State {
         };
         let material = match material {
             kestrel_glass_v1::Material::Maris => GlassMaterial::Maris,
+            kestrel_glass_v1::Material::Rina => GlassMaterial::Rina,
             _ => GlassMaterial::Luca,
         };
-        if state.glass_material != material {
-            state.glass_material = material;
-            state.changes.material = true;
+        if state.glass_materials.insert(*id, material) != Some(material) {
+            state.changes.materials.push(*id);
         }
     }
 }

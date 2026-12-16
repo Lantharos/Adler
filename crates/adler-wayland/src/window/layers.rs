@@ -1,4 +1,5 @@
 use crate::state::PaneState;
+use crate::surface::glass::GlassRole;
 use crate::surface::layer::{OwnLayer, layer_surface, place_layer, take_keyboard};
 use crate::surface::pane::{Pane, SurfaceId};
 use crate::surface::role::{Edges, KeyboardMode, Layer, LayerOptions, Placement};
@@ -24,13 +25,14 @@ impl Window {
         let qh = self.queue.handle();
         let id = SurfaceId(self.next_id);
         self.next_id += 1;
-        let mut pane = Pane::new(&self.globals, id, &qh);
+        let mut pane = Pane::new(&self.globals, id, GlassRole::Transient, &qh);
         let options = LayerOptions {
             layer,
             namespace,
             anchor,
             exclusive_zone: placement.exclusive_zone,
             keyboard,
+            glass: GlassRole::Transient,
         };
         let surface = layer_surface(
             &shell,

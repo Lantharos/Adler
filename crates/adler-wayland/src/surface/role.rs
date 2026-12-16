@@ -8,6 +8,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_l
 
 use crate::Error;
 use crate::state::{SessionLock, State};
+use crate::surface::glass::GlassRole;
 use crate::surface::layer::{Cover, layer_surface, place_layer};
 use crate::surface::pane::SurfaceId;
 use crate::surface::ready::announce_locked;
@@ -58,6 +59,7 @@ pub struct LayerOptions {
     pub anchor: Edges,
     pub exclusive_zone: i32,
     pub keyboard: KeyboardMode,
+    pub glass: GlassRole,
 }
 
 #[derive(Clone, Debug)]
@@ -65,6 +67,16 @@ pub enum Role {
     Toplevel { title: String, app_id: String },
     Layer(LayerOptions),
     Lock,
+}
+
+impl Role {
+    pub(crate) fn glass(&self) -> GlassRole {
+        match self {
+            Self::Toplevel { .. } => GlassRole::Window,
+            Self::Layer(options) => options.glass,
+            Self::Lock => GlassRole::Transient,
+        }
+    }
 }
 
 pub(crate) enum RoleObjects {

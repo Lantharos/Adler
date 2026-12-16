@@ -11,7 +11,7 @@ pub struct Changes {
     pub frames: Vec<SurfaceId>,
     pub dismissed: Vec<SurfaceId>,
     pub close: bool,
-    pub material: bool,
+    pub materials: Vec<SurfaceId>,
     pub toplevels: bool,
     pub input: Vec<InputEvent>,
     pub ready: Vec<usize>,
@@ -44,7 +44,7 @@ impl Changes {
             && self.frames.is_empty()
             && self.dismissed.is_empty()
             && !self.close
-            && !self.material
+            && self.materials.is_empty()
             && !self.toplevels
             && self.input.is_empty()
             && self.shortcuts.is_empty()

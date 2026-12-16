@@ -17,8 +17,8 @@ pub use adler_script::{
 };
 pub use adler_text::{FontFamily, TextAlign, TextStyle};
 pub use adler_wayland::{
-    Edges, Key, KeyboardMode, Keysym, Layer, LayerOptions, Modifiers, Role, SurfaceId, Wake,
-    Window, syms,
+    Edges, GlassRole, Key, KeyboardMode, Keysym, Layer, LayerOptions, Modifiers, Role, SurfaceId,
+    Wake, Window, syms,
 };
 pub use app::{App, AppOptions, Event};
 pub use feed::{Feed, Update};

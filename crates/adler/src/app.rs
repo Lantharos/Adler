@@ -13,6 +13,7 @@ use crate::Error;
 use crate::decorations::BarPointer;
 
 const ATLAS_SIZE: u32 = 2048;
+const RINA_TINT: f32 = 0.35;
 
 pub enum Event {
     Pointer(PointerEvent),
@@ -168,9 +169,15 @@ impl App {
                 shown.frame_pending = false;
             }
         }
-        if changes.material {
-            let tint = self.window.glass_material() == GlassMaterial::Luca;
-            self.scene.set_glass_tint(tint);
+        for id in changes.materials {
+            if let Some(shown) = self.surfaces.get(&id) {
+                let tint = match self.window.glass_material(id) {
+                    GlassMaterial::Luca => 1.0,
+                    GlassMaterial::Rina => RINA_TINT,
+                    GlassMaterial::Maris => 0.0,
+                };
+                self.scene.set_glass_tint(shown.root, tint);
+            }
         }
         for id in changes.resized {
             let hidden = self.hidden(id);

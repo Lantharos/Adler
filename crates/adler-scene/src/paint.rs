@@ -22,6 +22,7 @@ pub(crate) struct Painter<'a> {
     pub(crate) pointer: Pointer,
     pub(crate) frame: Option<(NodeId, [f32; 2])>,
     pub(crate) height: f32,
+    pub(crate) glass_tint: f32,
     pub(crate) list: DisplayList,
 }
 
@@ -267,9 +268,9 @@ impl Painter<'_> {
                 shade: visual.glass_shade,
                 scheme: visual.glass_scheme,
             });
-            if !scene.glass_tint {
-                visual.background = Color::default();
-            }
+            visual.background = visual
+                .background
+                .with_alpha(visual.background.a * self.glass_tint);
         }
         if let Some(toplevel) = data.preview {
             let (folded, turn) = affine.fold(rect);

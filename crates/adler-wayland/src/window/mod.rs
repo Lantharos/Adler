@@ -23,7 +23,7 @@ use crate::input::CursorShape;
 use crate::input::drop::Drops;
 use crate::output::{NEWEST_OUTPUT, OLDEST_OUTPUT};
 use crate::state::{PaneState, SCALE_DENOMINATOR, SessionLock, State};
-use crate::surface::glass::{GlassArea, GlassMaterial};
+use crate::surface::glass::{GlassArea, GlassMaterial, GlassRole};
 use crate::surface::pane::{Frame, Globals, Pane, SurfaceId};
 use crate::surface::popup::{PopupObjects, PopupPosition, positioner};
 use crate::surface::present::Dmabuf;
@@ -113,7 +113,7 @@ impl Window {
             seat: globals.bind::<wl_seat::WlSeat, _, _>(&qh, 1..=9, ())?,
         };
 
-        let main = Pane::new(&shared, SurfaceId::MAIN, &qh);
+        let main = Pane::new(&shared, SurfaceId::MAIN, options.role.glass(), &qh);
         shared.dmabuf.get_surface_feedback(&main.surface, &qh, ());
         let mut state = State::new(cursor_shapes);
         for global in globals.contents().clone_list() {
@@ -235,7 +235,7 @@ impl Window {
         let qh = self.queue.handle();
         let id = SurfaceId(self.next_id);
         self.next_id += 1;
-        let mut pane = Pane::new(&self.globals, id, &qh);
+        let mut pane = Pane::new(&self.globals, id, GlassRole::Transient, &qh);
         let xdg_surface = wm_base.get_xdg_surface(&pane.surface, &qh, id);
         let placed = positioner(wm_base, position, &qh);
         let parent_surface = match parent {
@@ -276,7 +276,7 @@ impl Window {
         let handle = toplevels.handle(toplevel)?;
         let id = SurfaceId(self.next_id);
         self.next_id += 1;
-        let mut pane = Pane::new(&self.globals, id, &qh);
+        let mut pane = Pane::new(&self.globals, id, GlassRole::Window, &qh);
         pane.decoration = Some((
             manager.get_decoration(&pane.surface, handle, &qh, id),
             toplevel,
@@ -328,6 +328,7 @@ impl Window {
         if let Some(pane) = self.panes.remove(&id) {
             self.state.surface_ids.remove(&pane.object());
             self.state.panes.remove(&id);
+            self.state.glass_materials.remove(&id);
             pane.destroy();
         }
     }
@@ -476,8 +477,12 @@ impl Window {
         self.state.outputs.size()
     }
 
-    pub fn glass_material(&self) -> GlassMaterial {
-        self.state.glass_material
+    pub fn glass_material(&self, id: SurfaceId) -> GlassMaterial {
+        self.state
+            .glass_materials
+            .get(&id)
+            .copied()
+            .unwrap_or_default()
     }
 
     pub fn set_glass(&mut self, id: SurfaceId, areas: &[GlassArea]) {

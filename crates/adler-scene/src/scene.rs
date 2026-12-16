@@ -45,6 +45,7 @@ pub(crate) struct Root {
     size: Option<(f32, f32)>,
     needs_layout: bool,
     changed: bool,
+    glass_tint: f32,
 }
 
 impl Root {
@@ -53,6 +54,7 @@ impl Root {
             anchored,
             needs_layout: true,
             changed: true,
+            glass_tint: 1.0,
             ..Self::default()
         }
     }
@@ -70,7 +72,6 @@ pub struct Scene {
     pub(crate) file_target: Option<NodeId>,
     pub(crate) layout_listeners: Vec<NodeId>,
     pub(crate) reported: HashMap<NodeId, [f32; 2]>,
-    pub(crate) glass_tint: bool,
 }
 
 impl Scene {
@@ -102,7 +103,6 @@ impl Scene {
             file_target: None,
             layout_listeners: Vec::new(),
             reported: HashMap::new(),
-            glass_tint: true,
         }
     }
 
@@ -110,12 +110,11 @@ impl Scene {
         Node(self.root)
     }
 
-    pub fn set_glass_tint(&mut self, tint: bool) {
-        if self.glass_tint != tint {
-            self.glass_tint = tint;
-            for root in self.roots.values_mut() {
-                root.changed = true;
-            }
+    pub fn set_glass_tint(&mut self, root: Node, tint: f32) {
+        let surface = self.surface_mut(root);
+        if surface.glass_tint != tint {
+            surface.glass_tint = tint;
+            surface.changed = true;
         }
     }
 
@@ -284,6 +283,7 @@ impl Scene {
         let surface = self.surface_mut(root);
         let frame = surface.frame.as_ref().map(|frame| (root.0, frame.shown));
         let height = frame.map_or(laid_out, |(_, size)| size[1]);
+        let glass_tint = surface.glass_tint;
         let mut damage = std::mem::take(&mut surface.damage);
         let mut motions = std::mem::take(&mut surface.motions);
         damage.begin();
@@ -297,6 +297,7 @@ impl Scene {
             pointer: self.pointer(),
             frame,
             height,
+            glass_tint,
             list: DisplayList::default(),
         };
         painter.node(
