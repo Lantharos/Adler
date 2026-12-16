@@ -66,11 +66,23 @@ impl Image {
     }
 
     pub fn svg(data: &[u8], size: u32) -> Result<Self, Error> {
-        let tree = resvg::usvg::Tree::from_data(
+        Self::render_svg(data, size, resvg::usvg::Options::default())
+    }
+
+    pub fn styled_svg(data: &[u8], size: u32, style_sheet: &str) -> Result<Self, Error> {
+        Self::render_svg(
             data,
-            &resvg::usvg::Options::default(),
-            &resvg::usvg::Resolvers::default(),
-        )?;
+            size,
+            resvg::usvg::Options {
+                style_sheet: Some(style_sheet.to_owned()),
+                ..resvg::usvg::Options::default()
+            },
+        )
+    }
+
+    fn render_svg(data: &[u8], size: u32, options: resvg::usvg::Options) -> Result<Self, Error> {
+        let tree =
+            resvg::usvg::Tree::from_data(data, &options, &resvg::usvg::Resolvers::default())?;
         let natural = tree.size();
         let scale = size as f32 / natural.width().max(natural.height());
         let width = (natural.width() * scale).ceil() as u32;
