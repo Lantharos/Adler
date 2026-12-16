@@ -43,6 +43,7 @@ pub(crate) fn install(
         ("copyFile", v8::Function::new(scope, copy_file)),
         ("forgetImage", v8::Function::new(scope, forget_image)),
         ("revealSession", v8::Function::new(scope, reveal_session)),
+        ("focusLayer", v8::Function::new(scope, focus_layer)),
         ("cursor", v8::Function::new(scope, cursor)),
         (
             "measureToplevels",
@@ -338,6 +339,16 @@ fn forget_image(
 
 fn reveal_session(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
     request(scope, Request::RevealSession);
+}
+
+fn focus_layer(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    if let Some(id) = arguments.get(0).uint32_value(scope) {
+        request(scope, Request::FocusLayer(id));
+    }
 }
 
 fn cursor(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {

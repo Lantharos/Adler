@@ -69,6 +69,7 @@ pub(crate) enum SessionLock {
 pub(crate) struct State {
     pub(crate) panes: HashMap<SurfaceId, PaneState>,
     pub(crate) surface_ids: HashMap<ObjectId, SurfaceId>,
+    pub(crate) keyboard_surface: Option<SurfaceId>,
     pub(crate) pointer_surface: SurfaceId,
     pub(crate) last_serial: u32,
     pub(crate) changes: Changes,
@@ -108,6 +109,7 @@ impl State {
         Self {
             panes: HashMap::new(),
             surface_ids: HashMap::new(),
+            keyboard_surface: None,
             pointer_surface: SurfaceId::MAIN,
             last_serial: 0,
             changes: Changes::default(),

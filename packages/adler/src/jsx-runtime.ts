@@ -1,4 +1,4 @@
-import { host, type LayerPlace } from "./host.ts";
+import { host, type Key, type LayerPlace } from "./host.ts";
 import { resolve, tone, toned, type Color } from "./scheme.ts";
 import { createEffect, untrack } from "./signals.ts";
 import type { Style } from "./style.ts";
@@ -79,7 +79,9 @@ export interface SheetProps {
   classes?: Style;
   style?: Style | (() => Style);
   toplevel: number;
-  top?: number;
+  top?: number | (() => number);
+  onKey?: (key: Key) => void;
+  onColor?: (color: [number, number, number]) => void;
   children?: Child;
 }
 
@@ -103,6 +105,7 @@ export interface LayerProps {
   classes?: Style;
   style?: Style | (() => Style);
   place: LayerPlace | (() => LayerPlace);
+  onKey?: (key: Key) => void;
   children?: Child;
 }
 
@@ -202,8 +205,13 @@ function decoration(props: DecorationProps): AdlerNode {
 
 function sheet(props: SheetProps): AdlerNode {
   const id = host.create();
-  const { toplevel, top, children } = props;
-  host.sheet(id, toplevel, top ?? 0);
+  const { toplevel, top = 0, onKey, onColor, children } = props;
+  if (typeof top === "function") {
+    host.sheet(id, toplevel, untrack(top));
+    createEffect(() => host.sheet(id, toplevel, top()));
+  } else host.sheet(id, toplevel, top);
+  if (onKey) host.onSurfaceKey(id, onKey);
+  if (onColor) host.handle(id, "color", (red, green, blue) => onColor([red, green, blue]));
   applyStyle(id, props);
   adopt(id, children);
   return { id };
@@ -225,6 +233,7 @@ function layer(props: LayerProps): AdlerNode {
     host.layer(id, untrack(place));
     createEffect(() => host.layer(id, place()));
   } else host.layer(id, place);
+  if (props.onKey) host.onSurfaceKey(id, props.onKey);
   applyStyle(id, props);
   adopt(id, children);
   return { id };

@@ -66,9 +66,16 @@ impl Scene {
     }
 
     pub fn add_sheet(&mut self, node: Node, toplevel: u32, top: u32) {
-        let mut root = Root::new(None);
-        root.sheet = Some((toplevel, top));
-        self.roots.insert(node.0, root);
+        self.roots
+            .entry(node.0)
+            .or_insert_with(|| Root::new(None))
+            .sheet = Some((toplevel, top));
+    }
+
+    pub fn holds_sheet(&self, node: Node) -> bool {
+        self.roots
+            .get(&node.0)
+            .is_some_and(|root| root.sheet.is_some())
     }
 
     pub fn sheets(&self) -> impl Iterator<Item = (Node, (u32, u32))> + '_ {

@@ -16,16 +16,21 @@ impl Dispatch<KestrelAlertSheetV1, SurfaceId> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let kestrel_alert_sheet_v1::Event::Configure {
-            serial,
-            width,
-            height,
-        } = event
-        {
-            sheet.ack_configure(serial);
-            if let Some(pane) = state.panes.get_mut(id) {
-                pane.settle((width, height), &mut state.changes, *id);
+        match event {
+            kestrel_alert_sheet_v1::Event::Configure {
+                serial,
+                width,
+                height,
+            } => {
+                sheet.ack_configure(serial);
+                if let Some(pane) = state.panes.get_mut(id) {
+                    pane.settle((width, height), &mut state.changes, *id);
+                }
             }
+            kestrel_alert_sheet_v1::Event::Color { red, green, blue } => {
+                state.changes.sheet_colors.push((*id, [red, green, blue]));
+            }
+            _ => {}
         }
     }
 }

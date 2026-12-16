@@ -19,6 +19,7 @@ pub enum Event {
     Pointer(PointerEvent),
     Files(Node, Vec<String>),
     Dismissed(Node),
+    SheetColor(Node, [u32; 3]),
     Key(Key),
     KeyReleased(Key),
     Toplevels,
@@ -157,6 +158,17 @@ impl App {
         &self.window
     }
 
+    pub(crate) fn keyboard_root(&self) -> Option<Node> {
+        let id = self.window.keyboard_surface()?;
+        self.surfaces.get(&id).map(|shown| shown.root)
+    }
+
+    pub(crate) fn focus_root(&mut self, root: Node) {
+        if let Some((&id, _)) = self.surfaces.iter().find(|(_, shown)| shown.root == root) {
+            self.window.focus_surface(id);
+        }
+    }
+
     pub fn window_mut(&mut self) -> &mut Window {
         &mut self.window
     }
@@ -202,6 +214,11 @@ impl App {
                 && self.dismissed.insert(shown.root)
             {
                 events.push(Event::Dismissed(shown.root));
+            }
+        }
+        for (id, color) in changes.sheet_colors {
+            if let Some(shown) = self.surfaces.get(&id) {
+                events.push(Event::SheetColor(shown.root, color));
             }
         }
         if changes.toplevels {

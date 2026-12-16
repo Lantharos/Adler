@@ -10,6 +10,7 @@ pub struct Changes {
     pub resized: Vec<SurfaceId>,
     pub frames: Vec<SurfaceId>,
     pub dismissed: Vec<SurfaceId>,
+    pub sheet_colors: Vec<(SurfaceId, [u32; 3])>,
     pub close: bool,
     pub materials: Vec<SurfaceId>,
     pub toplevels: bool,
@@ -44,6 +45,7 @@ impl Changes {
         self.resized.is_empty()
             && self.frames.is_empty()
             && self.dismissed.is_empty()
+            && self.sheet_colors.is_empty()
             && !self.close
             && self.materials.is_empty()
             && !self.toplevels

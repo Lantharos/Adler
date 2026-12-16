@@ -32,6 +32,11 @@ fn vs_main(@builtin(vertex_index) index: u32, quad: QuadIn) -> QuadOut {
 fn fs_main(quad: QuadOut) -> @location(0) vec4<f32> {
     let radius = quad.shape.x;
     let border = quad.shape.y;
+    if border < 0.0 {
+        let blur = -border;
+        let distance = squircle_distance(quad.local, quad.half_size - blur, radius);
+        return quad.color * (1.0 - smoothstep(-blur, blur, distance)) * clip_coverage(quad.position.xy);
+    }
     let coverage = clamp(0.5 - squircle_distance(quad.local, quad.half_size, radius), 0.0, 1.0);
     var fill = coverage;
     if border > 0.0 {

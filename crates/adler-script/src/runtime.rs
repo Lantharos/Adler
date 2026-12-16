@@ -71,7 +71,15 @@ impl Script {
         Ok(script)
     }
 
-    pub fn key(&mut self, key: ScriptKey) -> Result<(), Error> {
+    pub fn node(&self, id: u32) -> Option<Node> {
+        self.nodes.get(&id).copied()
+    }
+
+    pub fn key(&mut self, key: ScriptKey, root: Option<Node>) -> Result<(), Error> {
+        let root = root
+            .and_then(|node| self.ids.get(&node))
+            .copied()
+            .unwrap_or(0);
         self.call("key", |scope| {
             let object = v8::Object::new(scope);
             let text = key.text.map(String::from);
@@ -88,6 +96,8 @@ impl Script {
                 None => v8::null(scope).into(),
             };
             set(scope, "text", text);
+            let root = v8::Integer::new_from_unsigned(scope, root).into();
+            set(scope, "root", root);
             for (field, value) in [
                 ("shift", key.shift),
                 ("ctrl", key.ctrl),
@@ -317,6 +327,10 @@ impl Script {
                 }
                 Op::Sheet(id, toplevel, top) => {
                     self.detached.insert(id, Detached::Sheet(toplevel, top));
+                    let node = self.nodes[&id];
+                    if scene.holds_sheet(node) {
+                        scene.add_sheet(node, toplevel, top);
+                    }
                 }
                 Op::Cover(id, output) => {
                     self.detached.insert(id, Detached::Cover(output));

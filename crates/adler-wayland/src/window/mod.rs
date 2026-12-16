@@ -507,6 +507,10 @@ impl Window {
         self.state.displays_on
     }
 
+    pub fn keyboard_surface(&self) -> Option<SurfaceId> {
+        self.state.keyboard_surface
+    }
+
     pub fn screen_size(&self) -> Option<(u32, u32)> {
         self.state.outputs.size()
     }

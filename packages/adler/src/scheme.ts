@@ -29,7 +29,7 @@ function surfaceToned(surface: Surface | undefined): boolean {
   return !!surface && SURFACE_COLORS.some((key) => typeof surface[key] === "object");
 }
 
-const SHADOWS = ["textShadow", "iconShadow"] as const;
+const SHADOWS = ["textShadow", "iconShadow", "boxShadow"] as const;
 
 export function toned(style: Style): boolean {
   return typeof style.color === "object" || SHADOWS.some((key) => typeof style[key]?.color === "object") || surfaceToned(style) || VARIANTS.some((variant) => surfaceToned(style[variant]));

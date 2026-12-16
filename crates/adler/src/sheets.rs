@@ -18,7 +18,8 @@ impl App {
             self.close_surface(id)?;
         }
         for (root, (toplevel, top)) in wanted {
-            if self.surfaces.values().any(|shown| shown.root == root) {
+            if let Some((&id, _)) = self.surfaces.iter().find(|(_, shown)| shown.root == root) {
+                self.window.move_sheet(id, top);
                 continue;
             }
             if let Some(id) = self.window.open_sheet(toplevel, top) {

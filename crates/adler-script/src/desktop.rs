@@ -60,6 +60,7 @@ pub enum Request {
     Peek(bool),
     Launch(String, Vec<String>),
     RevealSession,
+    FocusLayer(u32),
     ActivateInputSource(usize),
     ActivateInputProperty(String, bool),
     Layer(Option<LayerSize>),

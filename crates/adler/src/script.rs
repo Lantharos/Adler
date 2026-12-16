@@ -68,8 +68,13 @@ pub fn run_script(
                 Event::Pointer(pointer) => script.pointer(pointer)?,
                 Event::Files(node, uris) => script.files(node, &uris)?,
                 Event::Dismissed(node) => script.dispatch(node, "close", &[])?,
-                Event::Key(key) => script.key(script_key(&key, true))?,
-                Event::KeyReleased(key) => script.key(script_key(&key, false))?,
+                Event::SheetColor(node, color) => {
+                    script.dispatch(node, "color", &color.map(|channel| channel as f32))?
+                }
+                Event::Key(key) => script.key(script_key(&key, true), app.keyboard_root())?,
+                Event::KeyReleased(key) => {
+                    script.key(script_key(&key, false), app.keyboard_root())?
+                }
                 Event::Scroll(delta) => script.scroll(delta)?,
                 Event::Ready(index) => emit(&mut script, feeds[watched[index]].read())?,
                 Event::Due => script.fire_due()?,
@@ -122,6 +127,12 @@ pub fn run_script(
             }
         }
         for request in script.take_requests() {
+            if let Request::FocusLayer(id) = request {
+                if let Some(node) = script.node(id) {
+                    app.focus_root(node);
+                }
+                continue;
+            }
             let window = app.window_mut();
             match request {
                 Request::BindShortcut {
@@ -148,6 +159,7 @@ pub fn run_script(
                 Request::UnwatchOverlap(id) => window.unwatch_overlap(id),
                 Request::Peek(on) => window.peek(on),
                 Request::RevealSession => window.reveal_session(),
+                Request::FocusLayer(_) => {}
                 Request::Cursor(cursor) => window.set_cursor(match cursor {
                     Cursor::Default => CursorShape::Default,
                     Cursor::Crosshair => CursorShape::Crosshair,

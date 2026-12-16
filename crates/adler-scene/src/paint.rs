@@ -292,6 +292,24 @@ impl Painter<'_> {
             visual.background = self.motions.fade(id, Tint::Background, visual.background);
             visual.border.color = self.motions.fade(id, Tint::Border, visual.border.color);
         }
+        if let (Some(shadow), None) = (visual.shadow, morph) {
+            let (shadow_rect, [cos, sin]) = drawn.affine.fold(pixels(
+                grown(rect, shadow.spread + shadow.blur, (shadow.x, shadow.y)),
+                scale,
+            ));
+            let magnify = scale * drawn.affine.scale();
+            self.list.push_quad(Quad {
+                rect: shadow_rect,
+                color: drawn.fade(shadow.color),
+                border_color: [0.0; 4],
+                shape: [
+                    (visual.radius + shadow.spread) * magnify,
+                    -shadow.blur.max(0.5) * magnify,
+                    cos,
+                    sin,
+                ],
+            });
+        }
         if visual.is_visible() {
             let ((rect, [cos, sin]), magnify) = match morph {
                 Some((shape, radius)) => {

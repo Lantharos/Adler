@@ -58,7 +58,7 @@ pub(crate) struct Pane {
     pub(crate) popup: Option<PopupObjects>,
     pub(crate) decoration: Option<(KestrelDecorationV1, u32)>,
     pub(crate) cover: Option<Cover>,
-    pub(crate) sheet: Option<KestrelAlertSheetV1>,
+    pub(crate) sheet: Option<(KestrelAlertSheetV1, u32)>,
     pub(crate) layer: Option<OwnLayer>,
     pub(crate) previews: Previews,
 }
@@ -178,7 +178,7 @@ impl Pane {
         if let Some(cover) = self.cover.take() {
             cover.destroy();
         }
-        if let Some(sheet) = self.sheet.take() {
+        if let Some((sheet, _)) = self.sheet.take() {
             sheet.destroy();
         }
         if let Some(layer) = self.layer.take() {

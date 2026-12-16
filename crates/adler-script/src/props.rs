@@ -129,6 +129,7 @@ impl Props {
             },
             lens: read.boolean("lens"),
             tint: read.color("tint"),
+            shadow: read.shadow("boxShadow"),
             ..Visual::default()
         };
         let visual = read.moved(visual);

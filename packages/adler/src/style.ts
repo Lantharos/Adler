@@ -59,6 +59,7 @@ export interface Style extends Surface {
   tabular?: boolean;
   family?: "sans" | "mono" | "emoji";
   textShadow?: Shadow;
+  boxShadow?: Shadow;
   iconShadow?: Shadow;
   clip?: boolean;
   origin?: [number, number];

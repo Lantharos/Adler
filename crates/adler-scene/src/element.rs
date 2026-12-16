@@ -1,7 +1,7 @@
 use adler_text::TextStyle;
 use taffy::Style;
 
-use crate::{Color, Fit, GlassScheme, Image};
+use crate::{Color, Fit, GlassScheme, Image, Shadow};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Border {
@@ -41,6 +41,7 @@ pub struct Visual {
     pub opacity: f32,
     pub squeeze: bool,
     pub tint: Option<Color>,
+    pub shadow: Option<Shadow>,
 }
 
 impl Default for Visual {
@@ -57,6 +58,7 @@ impl Default for Visual {
             opacity: 1.0,
             squeeze: false,
             tint: None,
+            shadow: None,
         }
     }
 }

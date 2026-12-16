@@ -122,6 +122,7 @@ interface Native {
   copyFile(path: string, mime: string): void;
   forgetImage(source: string): void;
   revealSession(): void;
+  focusLayer(id: number): void;
   cursor(shape: string): void;
   measureToplevels(): void;
   activateInputSource(index: number): void;
@@ -142,7 +143,7 @@ declare global {
     feeds: Record<string, unknown>;
     dispatch(node: number, event: string, ...args: number[]): void;
     files(node: number, uris: string[]): void;
-    key(key: Key): void;
+    key(key: Key & { root: number }): void;
     scroll(delta: number): void;
     toplevels(toplevels: Toplevel[]): void;
     launching(appIds: string[]): void;
@@ -174,12 +175,16 @@ const children = new Map<number, number[]>();
 const parents = new Map<number, number>();
 const keyListeners = new Set<(key: Key) => void>();
 const releaseListeners = new Set<(key: Key) => void>();
+const surfaceKeyListeners = new Map<number, (key: Key) => void>();
 const scrollListeners = new Set<(delta: number) => void>();
 
 globalThis.console = { log: (...parts: unknown[]) => adler.log(parts.map(String).join(" ")) } as Console;
 adler.dispatch = (node, event, ...args) => handlers.get(node)?.get(event)?.(...args);
 adler.files = (node, uris) => fileHandlers.get(node)?.(uris);
-adler.key = (key) => (key.pressed ? keyListeners : releaseListeners).forEach((listener) => listener(key));
+adler.key = ({ root, ...key }) => {
+  (key.pressed ? keyListeners : releaseListeners).forEach((listener) => listener(key));
+  if (key.pressed) surfaceKeyListeners.get(root)?.(key);
+};
 adler.scroll = (delta) => scrollListeners.forEach((listener) => listener(delta));
 
 function push(...op: unknown[]) {
@@ -202,6 +207,7 @@ function forget(id: number) {
   children.delete(id);
   parents.delete(id);
   handlers.delete(id);
+  surfaceKeyListeners.delete(id);
   fileHandlers.delete(id);
   listening.delete(id);
 }
@@ -302,6 +308,9 @@ export const host = {
   onKey(listener: (key: Key) => void): () => void {
     keyListeners.add(listener);
     return () => keyListeners.delete(listener);
+  },
+  onSurfaceKey(id: number, listener: (key: Key) => void) {
+    surfaceKeyListeners.set(id, listener);
   },
   onKeyRelease(listener: (key: Key) => void): () => void {
     releaseListeners.add(listener);

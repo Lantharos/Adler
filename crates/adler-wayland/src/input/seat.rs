@@ -213,7 +213,13 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
             wl_keyboard::Event::RepeatInfo { rate, delay } => {
                 state.keyboard.set_repeat(rate, delay)
             }
-            wl_keyboard::Event::Leave { .. } => state.keyboard.stop_repeat(),
+            wl_keyboard::Event::Enter { surface, .. } => {
+                state.keyboard_surface = state.surface_ids.get(&surface.id()).copied();
+            }
+            wl_keyboard::Event::Leave { .. } => {
+                state.keyboard_surface = None;
+                state.keyboard.stop_repeat();
+            }
             _ => {}
         }
     }

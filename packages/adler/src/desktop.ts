@@ -1,4 +1,5 @@
 import type { AppInfo, Output, Screen, Toplevel, ToplevelAction } from "./host.ts";
+import type { AdlerNode } from "./jsx-runtime.ts";
 import { createSignal, type Accessor, type Setter } from "./signals.ts";
 
 const [list, setList] = createSignal<Toplevel[]>([]);
@@ -106,6 +107,10 @@ export function measureToplevels(): void {
 
 export function revealSession(): void {
   adler.revealSession();
+}
+
+export function focusLayer(layer: AdlerNode): void {
+  adler.focusLayer(layer.id);
 }
 
 export function launch(appId: string, uris: string[] = []): void {
