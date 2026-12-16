@@ -59,6 +59,7 @@ export interface PopupProps {
   side?: "top" | "bottom" | "left" | "right";
   align?: "start" | "center" | "end";
   gap?: number;
+  shift?: number;
   fromCenter?: boolean;
   grab?: boolean;
   onClose?: () => void;
@@ -203,8 +204,8 @@ function listenToDrag(id: number, drag: Drag) {
 
 function popup(props: PopupProps): AdlerNode {
   const id = host.create();
-  const { side = "bottom", align = "center", gap = 0, fromCenter = false, grab = true, onClose, children } = props;
-  host.popup(id, side, align, gap, fromCenter, grab);
+  const { side = "bottom", align = "center", gap = 0, shift = 0, fromCenter = false, grab = true, onClose, children } = props;
+  host.popup(id, side, align, gap, shift, fromCenter, grab);
   applyStyle(id, props);
   if (onClose) host.handle(id, "close", onClose);
   adopt(id, children);
