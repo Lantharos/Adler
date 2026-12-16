@@ -59,6 +59,7 @@ pub enum Request {
     Layer(Option<LayerSize>),
     GiveFiles(Vec<String>, Option<String>),
     Cursor(Cursor),
+    RelistToplevels,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

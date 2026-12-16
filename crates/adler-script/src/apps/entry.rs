@@ -2,9 +2,60 @@ use std::collections::HashMap;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::RwLock;
+
+static LANGUAGES: RwLock<Vec<String>> = RwLock::new(Vec::new());
+
+pub(crate) fn set_language(tag: &str) {
+    *LANGUAGES.write().expect("never poisoned") = posix_names(tag);
+}
+
+fn posix_names(tag: &str) -> Vec<String> {
+    let mut parts = tag.split('-');
+    let language = parts.next().unwrap_or_default();
+    let mut region = None;
+    let mut modifier = None;
+    for part in parts {
+        match part {
+            "Latn" => modifier = Some("latin"),
+            "Cyrl" => modifier = Some("cyrillic"),
+            _ if part.len() == 2 || part.len() == 3 => region = Some(part),
+            _ => {}
+        }
+    }
+    let mut names = Vec::new();
+    if let (Some(region), Some(modifier)) = (region, modifier) {
+        names.push(format!("{language}_{region}@{modifier}"));
+    }
+    if let Some(region) = region {
+        names.push(format!("{language}_{region}"));
+    }
+    if let Some(modifier) = modifier {
+        names.push(format!("{language}@{modifier}"));
+    }
+    names.push(language.to_owned());
+    names
+}
+
+#[derive(Default)]
+struct Localized {
+    value: Option<String>,
+    rank: usize,
+}
+
+impl Localized {
+    fn offer(&mut self, rank: usize, value: &str) {
+        if self.value.is_none() || rank < self.rank {
+            self.value = Some(value.to_owned());
+            self.rank = rank;
+        }
+    }
+}
 
 pub(crate) struct Entry {
     pub(crate) name: Option<String>,
+    pub(crate) generic_name: Option<String>,
+    pub(crate) keywords: Vec<String>,
     pub(crate) icon: Option<String>,
     pub(crate) exec: Option<String>,
     pub(crate) categories: Option<String>,
@@ -21,8 +72,18 @@ impl Entry {
     }
 
     pub(crate) fn parse(text: &str) -> Self {
+        let languages = LANGUAGES.read().expect("never poisoned");
+        let rank_of = |suffix: Option<&str>| match suffix {
+            None => Some(languages.len()),
+            Some(name) => languages.iter().position(|wanted| wanted == name),
+        };
+        let mut name = Localized::default();
+        let mut generic_name = Localized::default();
+        let mut keywords = Localized::default();
         let mut entry = Self {
             name: None,
+            generic_name: None,
+            keywords: Vec::new(),
             icon: None,
             exec: None,
             categories: None,
@@ -38,8 +99,23 @@ impl Entry {
             let Some((key, value)) = line.split_once('=').filter(|_| in_main) else {
                 continue;
             };
+            let (base, suffix) = match key.split_once('[') {
+                Some((base, rest)) => (base, rest.strip_suffix(']')),
+                None => (key, None),
+            };
+            let localized = match base {
+                "Name" => Some(&mut name),
+                "GenericName" => Some(&mut generic_name),
+                "Keywords" => Some(&mut keywords),
+                _ => None,
+            };
+            if let Some(localized) = localized {
+                if let Some(rank) = rank_of(suffix) {
+                    localized.offer(rank, value);
+                }
+                continue;
+            }
             let field = match key {
-                "Name" => &mut entry.name,
                 "Icon" => &mut entry.icon,
                 "Exec" => &mut entry.exec,
                 "Categories" => &mut entry.categories,
@@ -55,6 +131,18 @@ impl Entry {
             };
             field.get_or_insert_with(|| value.to_owned());
         }
+        entry.name = name.value;
+        entry.generic_name = generic_name.value;
+        entry.keywords = keywords
+            .value
+            .map(|words| {
+                words
+                    .split(';')
+                    .filter(|word| !word.is_empty())
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default();
         entry
     }
 }

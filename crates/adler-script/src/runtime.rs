@@ -35,7 +35,7 @@ pub struct Script {
 }
 
 impl Script {
-    pub fn new(source: &str) -> Result<Self, Error> {
+    pub fn new(source: &str, feeds: &[(&str, &str)]) -> Result<Self, Error> {
         static PLATFORM: Once = Once::new();
         PLATFORM.call_once(|| {
             v8::V8::initialize_platform(v8::new_default_platform(0, false).make_shared());
@@ -52,7 +52,7 @@ impl Script {
             v8::scope!(let scope, &mut isolate);
             let context = v8::Context::new(scope, Default::default());
             let scope = &mut v8::ContextScope::new(scope, context);
-            natives::install(scope, context);
+            natives::install(scope, context, feeds);
             v8::Global::new(scope, context)
         };
         let mut script = Self {

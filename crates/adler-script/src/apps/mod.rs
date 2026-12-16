@@ -11,13 +11,22 @@ use std::env;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::RwLock;
 use std::thread;
 
 use entry::{Entry, commands, data_dirs, entries, find_entry, opens_files};
 
+static LAUNCH_ENVIRONMENT: RwLock<Vec<(String, String)>> = RwLock::new(Vec::new());
+
+pub fn set_launch_environment(variables: Vec<(String, String)>) {
+    *LAUNCH_ENVIRONMENT.write().expect("never poisoned") = variables;
+}
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct AppInfo {
     pub(crate) name: String,
+    pub(crate) generic_name: Option<String>,
+    pub(crate) keywords: Vec<String>,
     pub(crate) icon: Option<PathBuf>,
     pub(crate) exec: Option<String>,
     pub(crate) opens_files: bool,
@@ -45,6 +54,11 @@ impl Apps {
                 ..AppInfo::default()
             })
         })
+    }
+
+    pub(crate) fn set_language(&mut self, tag: &str) {
+        entry::set_language(tag);
+        self.known.clear();
     }
 
     pub(crate) fn symbol(&mut self, name: &str) -> Option<&PathBuf> {
@@ -105,6 +119,8 @@ fn lookup(app_id: &str) -> Option<AppInfo> {
 fn info_of(dirs: &[PathBuf], entry: Entry) -> Option<AppInfo> {
     Some(AppInfo {
         name: entry.name?,
+        generic_name: entry.generic_name,
+        keywords: entry.keywords,
         icon: entry.icon.and_then(|icon| icons::app_icon(dirs, &icon)),
         opens_files: entry.exec.as_deref().is_some_and(opens_files),
         exec: entry.exec,
@@ -138,6 +154,13 @@ fn start(command: &[String], token: Option<&str>) {
     let mut command = Command::new(&program);
     command
         .args(arguments)
+        .envs(
+            LAUNCH_ENVIRONMENT
+                .read()
+                .expect("never poisoned")
+                .iter()
+                .map(|(name, value)| (name, value)),
+        )
         .process_group(0)
         .stdin(Stdio::null());
     if let Some(token) = token {

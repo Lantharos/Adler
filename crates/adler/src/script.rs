@@ -30,10 +30,12 @@ pub fn run_script(
         },
         Visual::default(),
     );
-    let mut script = Script::new(source)?;
-    for feed in &mut feeds {
-        emit(&mut script, feed.read())?;
-    }
+    let first: Vec<Update> = feeds.iter_mut().flat_map(|feed| feed.read()).collect();
+    let topics: Vec<(&str, &str)> = first
+        .iter()
+        .map(|update| (update.topic, update.json.as_str()))
+        .collect();
+    let mut script = Script::new(source, &topics)?;
     script.apply(&mut scene);
     let mut app = App::new(options, scene)?;
     let mut placed = HashMap::new();
@@ -51,9 +53,7 @@ pub fn run_script(
         for event in events {
             match event {
                 Event::Toplevels => {
-                    let listed = app.window().toplevels();
-                    script.toplevels(&toplevels(&listed))?;
-                    script.launching(&app.window().launching())?;
+                    relist(&app, &mut script)?;
                     for app_id in app.window_mut().take_lost() {
                         let token = app.window_mut().activation_token(Some(&app_id));
                         script.launch(&app_id, &[], token.as_deref());
@@ -181,6 +181,7 @@ pub fn run_script(
                     exclusive_zone: size.exclusive_zone,
                     margin: size.margin,
                 })),
+                Request::RelistToplevels => relist(&app, &mut script)?,
                 Request::Post(topic, json) => {
                     for feed in &mut feeds {
                         if feed.receive(&topic, &json) {
@@ -233,6 +234,12 @@ fn phase_name(phase: ShortcutPhase) -> &'static str {
         ShortcutPhase::Released => "released",
         ShortcutPhase::Cancelled => "cancelled",
     }
+}
+
+fn relist(app: &App, script: &mut Script) -> Result<(), Error> {
+    let listed = app.window().toplevels();
+    script.toplevels(&toplevels(&listed))?;
+    script.launching(&app.window().launching())
 }
 
 fn emit(script: &mut Script, updates: Vec<Update>) -> Result<(), Error> {

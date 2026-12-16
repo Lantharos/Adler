@@ -5,6 +5,7 @@ const [list, setList] = createSignal<Toplevel[]>([]);
 const [starting, setStarting] = createSignal<string[]>([]);
 const [screenSize, setScreenSize] = createSignal<Screen>({ width: 0, height: 0 });
 const [outputList, setOutputs] = createSignal<Output[]>([]);
+const [appLanguage, setAppLanguageSignal] = createSignal("");
 const feeds = new Map<string, [Accessor<unknown>, Setter<unknown>]>();
 
 adler.toplevels = setList;
@@ -15,7 +16,7 @@ adler.emit = (topic, value) => channel(topic)[1](value);
 
 function channel(topic: string): [Accessor<unknown>, Setter<unknown>] {
   let found = feeds.get(topic);
-  if (!found) feeds.set(topic, (found = createSignal<unknown>(undefined)));
+  if (!found) feeds.set(topic, (found = createSignal<unknown>(adler.feeds[topic])));
   return found;
 }
 
@@ -33,6 +34,7 @@ export function controlToplevel(id: number, action: ToplevelAction): void {
 }
 
 export function app(appId: string): AppInfo {
+  appLanguage();
   return adler.app(appId);
 }
 
@@ -41,7 +43,13 @@ export function appRunning(program: string): string | null {
 }
 
 export function apps(): AppInfo[] {
+  appLanguage();
   return adler.apps();
+}
+
+export function setAppLanguage(tag: string): void {
+  adler.appLanguage(tag);
+  setAppLanguageSignal(tag);
 }
 
 export function symbol(name: string): string {

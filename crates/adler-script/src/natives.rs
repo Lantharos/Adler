@@ -10,8 +10,21 @@ use crate::timers::Timers;
 #[derive(Default)]
 pub(crate) struct Quit(pub(crate) bool);
 
-pub(crate) fn install(scope: &mut v8::PinScope, context: v8::Local<v8::Context>) {
+pub(crate) fn install(
+    scope: &mut v8::PinScope,
+    context: v8::Local<v8::Context>,
+    feeds: &[(&str, &str)],
+) {
     let adler = v8::Object::new(scope);
+    let first = v8::Object::new(scope);
+    for (topic, json) in feeds {
+        let topic = v8::String::new(scope, topic).expect("topics are short");
+        let json = v8::String::new(scope, json).expect("feeds are small");
+        let value = v8::json::parse(scope, json).unwrap_or_else(|| v8::null(scope).into());
+        first.set(scope, topic.into(), value);
+    }
+    let key = v8::String::new(scope, "feeds").expect("short");
+    adler.set(scope, key.into(), first.into());
     let natives = [
         ("flush", v8::Function::new(scope, flush)),
         ("log", v8::Function::new(scope, log)),
@@ -19,6 +32,7 @@ pub(crate) fn install(scope: &mut v8::PinScope, context: v8::Local<v8::Context>)
         ("app", v8::Function::new(scope, app)),
         ("appRunning", v8::Function::new(scope, app_running)),
         ("apps", v8::Function::new(scope, list_apps)),
+        ("appLanguage", v8::Function::new(scope, app_language)),
         ("symbol", v8::Function::new(scope, symbol)),
         ("quit", v8::Function::new(scope, quit)),
         ("spawn", v8::Function::new(scope, spawn)),
@@ -133,6 +147,16 @@ fn list_apps(
     result.set(v8::Array::new_with_elements(scope, &objects).into());
 }
 
+fn app_language(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    let tag = arguments.get(0).to_rust_string_lossy(scope);
+    apps(scope).set_language(&tag);
+    request(scope, Request::RelistToplevels);
+}
+
 fn symbol(
     scope: &mut v8::PinScope,
     arguments: v8::FunctionCallbackArguments,
@@ -218,6 +242,19 @@ fn app_object<'s>(
         let value = v8::String::new(scope, value).expect("names are short");
         object.set(scope, key.into(), value.into());
     }
+    if let Some(generic_name) = &info.generic_name {
+        let key = v8::String::new(scope, "genericName").expect("short");
+        let value = v8::String::new(scope, generic_name).expect("names are short");
+        object.set(scope, key.into(), value.into());
+    }
+    let keywords: Vec<v8::Local<v8::Value>> = info
+        .keywords
+        .iter()
+        .map(|word| v8::String::new(scope, word).expect("short").into())
+        .collect();
+    let key = v8::String::new(scope, "keywords").expect("short");
+    let value = v8::Array::new_with_elements(scope, &keywords);
+    object.set(scope, key.into(), value.into());
     for (field, value) in [
         ("launchable", info.exec.is_some()),
         ("opensFiles", info.opens_files),

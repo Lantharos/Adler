@@ -59,6 +59,8 @@ export interface Output extends Screen {
 export interface AppInfo {
   id: string;
   name: string;
+  genericName?: string;
+  keywords: string[];
   icon: string;
   file: string;
   launchable: boolean;
@@ -94,6 +96,7 @@ interface Native {
   app(appId: string): AppInfo;
   appRunning(program: string): string | null;
   apps(): AppInfo[];
+  appLanguage(tag: string): void;
   symbol(name: string): string;
   quit(): void;
   spawn(command: string[]): void;
@@ -118,6 +121,7 @@ interface Native {
 
 declare global {
   var adler: Native & {
+    feeds: Record<string, unknown>;
     dispatch(node: number, event: string, ...args: number[]): void;
     files(node: number, uris: string[]): void;
     key(key: Key): void;
