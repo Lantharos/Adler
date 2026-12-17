@@ -46,6 +46,16 @@ impl Workspaces {
 }
 
 impl Toplevels {
+    pub(crate) fn arrange(&self, id: u32, mode: u32, [x, y, w, h]: [i32; 4]) {
+        use kestrel_protocols::toplevel_control::client::kestrel_toplevel_control_v1::Arrangement;
+        if let Some(control) = self.control(id)
+            && control.version() >= 10
+            && let Ok(mode) = Arrangement::try_from(mode)
+        {
+            control.arrange(mode, x, y, w, h);
+        }
+    }
+
     pub(crate) fn move_to_workspace(&self, id: u32, index: u32) {
         if let Some(control) = self.control(id) {
             control.move_to_workspace(index);

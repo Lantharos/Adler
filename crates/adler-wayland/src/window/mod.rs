@@ -158,7 +158,7 @@ impl Window {
             let decorations = globals.bind(&qh, 1..=2, ()).ok();
             let sheets = globals.bind(&qh, 1..=1, ()).ok();
             let controls: Option<KestrelToplevelControlManagerV1> =
-                globals.bind(&qh, 1..=9, ()).ok();
+                globals.bind(&qh, 1..=10, ()).ok();
             state.toplevels = Some(Toplevels::new(list, controls, decorations, sheets));
             let version = if options.reopen_lost { 3 } else { 2 };
             state.launches = globals.bind(&qh, version..=version, ()).ok();

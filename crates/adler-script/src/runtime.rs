@@ -211,6 +211,35 @@ impl Script {
                         .collect();
                     let displays = v8::Array::new_with_elements(scope, &displays).into();
                     set(scope, "displays", displays);
+                    let tileable = v8::Boolean::new(scope, toplevel.tileable).into();
+                    set(scope, "tileable", tileable);
+                    for (name, dimensions) in [
+                        (
+                            "workArea",
+                            toplevel.work_area.as_ref().map(|v| v.as_slice()),
+                        ),
+                        (
+                            "interaction",
+                            toplevel.interaction.as_ref().map(|v| v.as_slice()),
+                        ),
+                    ] {
+                        let value = if let Some(dimensions) = dimensions {
+                            let object = v8::Object::new(scope);
+                            for (field, &number) in
+                                ["x", "y", "width", "height", "edges", "columns", "rows"]
+                                    .into_iter()
+                                    .zip(dimensions)
+                            {
+                                let key = v8::String::new(scope, field).expect("short");
+                                let value = v8::Integer::new(scope, number).into();
+                                object.set(scope, key.into(), value);
+                            }
+                            object.into()
+                        } else {
+                            v8::null(scope).into()
+                        };
+                        set(scope, name, value);
+                    }
                     object.into()
                 })
                 .collect();

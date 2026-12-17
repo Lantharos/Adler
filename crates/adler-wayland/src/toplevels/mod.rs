@@ -38,6 +38,9 @@ pub struct Toplevel {
     pub pid: Option<u32>,
     pub workspace: Option<u32>,
     pub displays: u32,
+    pub work_area: Option<[i32; 4]>,
+    pub tileable: bool,
+    pub interaction: Option<[i32; 7]>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -385,6 +388,28 @@ impl Dispatch<KestrelToplevelControlV1, ExtForeignToplevelHandleV1> for State {
                 entry.pending.pid = Some(pid);
                 return;
             }
+            kestrel_toplevel_control_v1::Event::WorkArea {
+                x,
+                y,
+                width,
+                height,
+                tileable,
+            } => {
+                entry.pending.work_area = Some([x, y, width, height]);
+                entry.pending.tileable = tileable != 0;
+            }
+            kestrel_toplevel_control_v1::Event::Interaction {
+                edges,
+                x,
+                y,
+                width,
+                height,
+                columns,
+                rows,
+            } => {
+                entry.pending.interaction =
+                    Some([x, y, width, height, edges as i32, columns, rows]);
+            }
             kestrel_toplevel_control_v1::Event::Workspace { index } => {
                 entry.pending.workspace = u32::try_from(index).ok()
             }
@@ -415,12 +440,18 @@ impl Dispatch<KestrelToplevelControlV1, ExtForeignToplevelHandleV1> for State {
                 shown.output,
                 shown.workspace,
                 shown.displays,
+                shown.work_area,
+                shown.tileable,
+                shown.interaction,
             ) != (
                 entry.pending.state,
                 &entry.pending.icon,
                 entry.pending.output,
                 entry.pending.workspace,
                 entry.pending.displays,
+                entry.pending.work_area,
+                entry.pending.tileable,
+                entry.pending.interaction,
             )
         {
             shown.state = entry.pending.state;
@@ -428,6 +459,9 @@ impl Dispatch<KestrelToplevelControlV1, ExtForeignToplevelHandleV1> for State {
             shown.output = entry.pending.output;
             shown.workspace = entry.pending.workspace;
             shown.displays = entry.pending.displays;
+            shown.work_area = entry.pending.work_area;
+            shown.tileable = entry.pending.tileable;
+            shown.interaction = entry.pending.interaction;
             state.changes.toplevels = true;
         }
     }

@@ -23,6 +23,7 @@ pub struct ScreenOutput {
     pub name: String,
     pub description: String,
     pub size: (u32, u32),
+    pub origin: (i32, i32),
     pub main: bool,
     pub color_mode: &'static str,
 }
@@ -93,6 +94,8 @@ impl Script {
                             "id",
                             v8::Integer::new_from_unsigned(scope, output.id).into(),
                         ),
+                        ("x", v8::Integer::new(scope, output.origin.0).into()),
+                        ("y", v8::Integer::new(scope, output.origin.1).into()),
                         (
                             "width",
                             v8::Integer::new_from_unsigned(scope, output.size.0).into(),

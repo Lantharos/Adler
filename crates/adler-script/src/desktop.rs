@@ -26,6 +26,9 @@ pub struct Toplevel<'a> {
     pub sticky: bool,
     pub workspace: Option<u32>,
     pub displays: u32,
+    pub work_area: Option<[i32; 4]>,
+    pub tileable: bool,
+    pub interaction: Option<[i32; 7]>,
     pub icon_name: Option<&'a str>,
     pub icon_pixels: Option<(u32, &'a Arc<[u8]>)>,
     pub place: Option<(u32, [i32; 4])>,
@@ -41,6 +44,7 @@ pub enum Request {
     Close(u32),
     Wait(u32),
     ForceQuit(u32),
+    Arrange(u32, u32, [i32; 4]),
     MoveToWorkspace(u32, u32),
     SetSticky(u32, bool),
     MoveToDisplay(u32, u32),
@@ -210,6 +214,22 @@ fn open(source: &str) -> Result<Image, adler_scene::Error> {
 pub(crate) const DIRECTIONS: [(&str, u32); 4] = [("up", 1), ("down", 2), ("left", 4), ("right", 8)];
 
 pub(crate) fn decode_request(action: &str, id: u32) -> Option<Request> {
+    if let Some((mode, area)) = action.split_once(':')
+        && matches!(mode, "snap" | "tile")
+    {
+        let mut values = area.split(',').map(str::parse::<i32>);
+        let rect = [
+            values.next()?.ok()?,
+            values.next()?.ok()?,
+            values.next()?.ok()?,
+            values.next()?.ok()?,
+        ];
+        return values.next().is_none().then_some(Request::Arrange(
+            id,
+            if mode == "snap" { 2 } else { 3 },
+            rect,
+        ));
+    }
     if let Some(index) = action.strip_prefix("workspace:") {
         return index
             .parse()
@@ -223,6 +243,10 @@ pub(crate) fn decode_request(action: &str, id: u32) -> Option<Request> {
             .map(|&(_, direction)| Request::MoveToDisplay(id, direction));
     }
     match action {
+        "move" => Some(Request::Arrange(id, 0, [0; 4])),
+        "resize" => Some(Request::Arrange(id, 1, [0; 4])),
+        "float" => Some(Request::Arrange(id, 4, [0; 4])),
+        "park" => Some(Request::Arrange(id, 5, [0; 4])),
         "activate" => Some(Request::Activate(id)),
         "minimize" => Some(Request::Minimize(id)),
         "maximize" => Some(Request::ToggleMaximized(id)),

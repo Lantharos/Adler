@@ -235,6 +235,7 @@ pub fn run_script(
                 Request::Close(id) => window.close_toplevel(id),
                 Request::Wait(id) => window.wait_for_toplevel(id),
                 Request::ForceQuit(id) => window.force_quit_toplevel(id),
+                Request::Arrange(id, mode, area) => window.arrange_toplevel(id, mode, area),
                 Request::MoveToWorkspace(id, index) => window.move_toplevel_to_workspace(id, index),
                 Request::SetSticky(id, on) => window.set_sticky(id, on),
                 Request::MoveToDisplay(id, direction) => {
@@ -348,6 +349,9 @@ fn toplevels(listed: &[adler_wayland::Toplevel]) -> Vec<Toplevel<'_>> {
             sticky: toplevel.state.sticky,
             workspace: toplevel.workspace,
             displays: toplevel.displays,
+            work_area: toplevel.work_area,
+            tileable: toplevel.tileable,
+            interaction: toplevel.interaction,
             icon_name: toplevel.icon.name.as_deref(),
             icon_pixels: toplevel
                 .icon
@@ -395,6 +399,7 @@ fn outputs(window: &Window) -> Vec<ScreenOutput> {
             name: output.name,
             description: output.description,
             size: output.size,
+            origin: output.origin,
             main: output.main,
             color_mode: output.color_mode,
         })

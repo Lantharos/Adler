@@ -65,6 +65,8 @@ export interface Screen {
 }
 
 export interface Output extends Screen {
+  x: number;
+  y: number;
   id: number;
   main: boolean;
   name: string;
@@ -114,6 +116,9 @@ export interface Toplevel {
   sticky: boolean;
   workspace: number | null;
   displays: Direction[];
+  tileable: boolean;
+  workArea: Omit<Place, "output"> | null;
+  interaction: (Omit<Place, "output"> & { edges: number; columns: number; rows: number }) | null;
   place: Place | null;
   pid: number | null;
 }
@@ -133,7 +138,7 @@ export interface Place {
   height: number;
 }
 
-export type ToplevelAction = "activate" | "minimize" | "maximize" | "alwaysOnTop" | "notAlwaysOnTop" | "close" | "wait" | "forceQuit" | "sticky" | "notSticky" | `workspace:${number}` | `display:${Direction}`;
+export type ToplevelAction = "move" | "resize" | "float" | "park" | `${"tile" | "snap"}:${number},${number},${number},${number}` | "activate" | "minimize" | "maximize" | "alwaysOnTop" | "notAlwaysOnTop" | "close" | "wait" | "forceQuit" | "sticky" | "notSticky" | `workspace:${number}` | `display:${Direction}`;
 
 interface Native {
   flush(ops: unknown[]): void;

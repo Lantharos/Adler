@@ -50,6 +50,12 @@ impl Window {
         self.state.motion
     }
 
+    pub fn arrange_toplevel(&self, id: u32, mode: u32, area: [i32; 4]) {
+        if let Some(toplevels) = &self.state.toplevels {
+            toplevels.arrange(id, mode, area);
+        }
+    }
+
     pub fn move_toplevel_to_workspace(&self, id: u32, index: u32) {
         if let Some(toplevels) = &self.state.toplevels {
             toplevels.move_to_workspace(id, index);

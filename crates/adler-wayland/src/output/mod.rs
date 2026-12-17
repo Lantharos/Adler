@@ -18,6 +18,7 @@ pub struct OutputInfo {
     pub name: String,
     pub description: String,
     pub size: (u32, u32),
+    pub origin: (i32, i32),
     pub main: bool,
     pub color_mode: &'static str,
 }
@@ -27,6 +28,7 @@ pub(crate) struct Output {
     pub(crate) object: wl_output::WlOutput,
     connector: String,
     description: String,
+    origin: (i32, i32),
     mode: (i32, i32),
     scale: i32,
     shown: Option<(u32, u32)>,
@@ -53,6 +55,7 @@ impl Outputs {
             object,
             connector: String::new(),
             description: String::new(),
+            origin: (0, 0),
             mode: (0, 0),
             scale: 1,
             shown: None,
@@ -109,6 +112,7 @@ impl Outputs {
                     id: output.name,
                     name: output.connector.clone(),
                     description: output.description.clone(),
+                    origin: output.origin,
                     size: output.shown?,
                     main: Some(output.name) == self.main,
                     color_mode: output.color_mode,
@@ -137,6 +141,10 @@ impl Dispatch<wl_output::WlOutput, u32> for State {
             return;
         };
         match event {
+            wl_output::Event::Geometry { x, y, .. } => {
+                state.changes.outputs |= output.origin != (x, y);
+                output.origin = (x, y);
+            }
             wl_output::Event::Mode {
                 flags: WEnum::Value(flags),
                 width,
