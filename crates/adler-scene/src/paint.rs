@@ -286,7 +286,7 @@ impl Painter<'_> {
             self.list.previews.push(PreviewArea {
                 toplevel,
                 rect: [px, py, pw, ph].map(|value| value.round() as i32),
-                clip: (clip != Region::EVERYWHERE).then(|| self.logical(clip)),
+                clip: (clip != Region::EVERYWHERE).then(|| area(self.logical(clip))),
                 opacity: drawn.opacity,
             });
         }
@@ -481,19 +481,18 @@ impl Painter<'_> {
 }
 
 impl Painter<'_> {
-    fn logical(&self, clip: Region) -> [i32; 4] {
-        area(Region::new(
+    fn logical(&self, clip: Region) -> Region {
+        Region::new(
             (clip.x0 as f32 / self.scale).floor() as i32,
             (clip.y0 as f32 / self.scale).floor() as i32,
             (clip.x1 as f32 / self.scale).ceil() as i32,
             (clip.y1 as f32 / self.scale).ceil() as i32,
-        ))
+        )
     }
 
     fn lens(&mut self, [x, y, width, height]: [f32; 4], radius: f32, strength: f32) {
         let rect = Region::covering([x, y, width, height]);
-        let [cx, cy, cw, ch] = self.logical(self.list.clip);
-        let shown = rect.intersect(Region::new(cx, cy, cx + cw, cy + ch));
+        let shown = rect.intersect(self.logical(self.list.clip));
         if shown.is_empty() || strength <= 0.0 {
             return;
         }
