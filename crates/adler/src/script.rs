@@ -261,7 +261,9 @@ pub fn run_script(
                 Request::RelistToplevels => relist(&app, &mut script)?,
                 Request::Post(topic, json) => {
                     for feed in &mut feeds {
-                        if feed.receive(&topic, &json) {
+                        if feed.receive_with_activation(&topic, &json, &mut || {
+                            window.activation_token(None)
+                        }) {
                             emit(&mut script, feed.read())?;
                         }
                     }
