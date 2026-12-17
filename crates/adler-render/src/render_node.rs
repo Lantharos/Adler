@@ -1,5 +1,6 @@
 use std::fs::OpenOptions;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
+use std::sync::Mutex;
 
 use drm::control::{Device as _, syncobj};
 
@@ -13,11 +14,14 @@ use crate::Error;
 
 const FD_TO_HANDLE: Opcode = opcode::read_write::<drm_syncobj_handle>(b'd', 0xC2);
 
-pub(crate) struct RenderNode(OwnedFd);
+pub(crate) struct RenderNode {
+    fd: OwnedFd,
+    virtio_fence: Option<Mutex<syncobj::Handle>>,
+}
 
 impl AsFd for RenderNode {
     fn as_fd(&self) -> BorrowedFd<'_> {
-        self.0.as_fd()
+        self.fd.as_fd()
     }
 }
 
@@ -30,7 +34,14 @@ impl RenderNode {
             .read(true)
             .write(true)
             .open(format!("/dev/dri/renderD{minor}"))?;
-        Ok(Self(file.into()))
+        let mut node = Self {
+            fd: file.into(),
+            virtio_fence: None,
+        };
+        if drm::Device::get_driver(&node)?.name() == "virtio_gpu" {
+            node.virtio_fence = Some(Mutex::new(node.create_syncobj(false)?));
+        }
+        Ok(node)
     }
 
     pub(crate) fn create_timeline(&self) -> Result<(syncobj::Handle, OwnedFd), Error> {
@@ -45,15 +56,33 @@ impl RenderNode {
         point: u64,
         sync_file: OwnedFd,
     ) -> Result<(), Error> {
+        if let Some(fence) = &self.virtio_fence {
+            let binary = fence.lock().expect("virtio fence import");
+            self.import_fence(*binary, 0, sync_file.as_fd())?;
+            self.syncobj_timeline_transfer(*binary, timeline, 0, point)?;
+            Ok(())
+        } else {
+            self.import_fence(timeline, point, sync_file.as_fd())
+        }
+    }
+
+    fn import_fence(
+        &self,
+        handle: syncobj::Handle,
+        point: u64,
+        sync_file: BorrowedFd<'_>,
+    ) -> Result<(), Error> {
         let mut import = drm_syncobj_handle {
-            handle: timeline.into(),
-            flags: DRM_SYNCOBJ_FD_TO_HANDLE_FLAGS_IMPORT_SYNC_FILE
-                | DRM_SYNCOBJ_FD_TO_HANDLE_FLAGS_TIMELINE,
+            handle: handle.into(),
+            flags: DRM_SYNCOBJ_FD_TO_HANDLE_FLAGS_IMPORT_SYNC_FILE,
             fd: sync_file.as_raw_fd(),
             pad: 0,
             point,
         };
-        unsafe { ioctl(&self.0, Updater::<FD_TO_HANDLE, _>::new(&mut import))? };
+        if point != 0 {
+            import.flags |= DRM_SYNCOBJ_FD_TO_HANDLE_FLAGS_TIMELINE;
+        }
+        unsafe { ioctl(&self.fd, Updater::<FD_TO_HANDLE, _>::new(&mut import))? };
         Ok(())
     }
 
