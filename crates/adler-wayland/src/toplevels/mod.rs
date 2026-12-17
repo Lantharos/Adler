@@ -384,10 +384,7 @@ impl Dispatch<KestrelToplevelControlV1, ExtForeignToplevelHandleV1> for State {
         };
         match event {
             kestrel_toplevel_control_v1::Event::Output { .. } => entry.pending.output = output,
-            kestrel_toplevel_control_v1::Event::Process { pid } => {
-                entry.pending.pid = Some(pid);
-                return;
-            }
+            kestrel_toplevel_control_v1::Event::Process { pid } => entry.pending.pid = Some(pid),
             kestrel_toplevel_control_v1::Event::WorkArea {
                 x,
                 y,
@@ -435,6 +432,7 @@ impl Dispatch<KestrelToplevelControlV1, ExtForeignToplevelHandleV1> for State {
         }
         if let Some(shown) = &mut entry.shown
             && (
+                shown.pid,
                 shown.state,
                 &shown.icon,
                 shown.output,
@@ -444,6 +442,7 @@ impl Dispatch<KestrelToplevelControlV1, ExtForeignToplevelHandleV1> for State {
                 shown.tileable,
                 shown.interaction,
             ) != (
+                entry.pending.pid,
                 entry.pending.state,
                 &entry.pending.icon,
                 entry.pending.output,
@@ -454,6 +453,7 @@ impl Dispatch<KestrelToplevelControlV1, ExtForeignToplevelHandleV1> for State {
                 entry.pending.interaction,
             )
         {
+            shown.pid = entry.pending.pid;
             shown.state = entry.pending.state;
             shown.icon = entry.pending.icon.clone();
             shown.output = entry.pending.output;
