@@ -224,7 +224,7 @@ impl Scene {
     }
 
     fn ink_point(&self, id: NodeId) -> Option<(f32, f32)> {
-        let [x, y] = self.pointer_at?;
+        let (_, [x, y]) = self.pointer_at?;
         let [left, top, _, _] = self.rect(Node(id))?;
         Some((x - left, y - top))
     }

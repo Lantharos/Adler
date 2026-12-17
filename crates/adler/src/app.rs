@@ -361,6 +361,14 @@ impl App {
     }
 
     fn input(&mut self, input: InputEvent, events: &mut Vec<Event>) {
+        if matches!(input, InputEvent::PointerButton { pressed: true, .. }) {
+            events.extend(
+                self.scene
+                    .refresh_pointer_target()
+                    .into_iter()
+                    .map(Event::Pointer),
+            );
+        }
         let pointer = match input {
             InputEvent::Pen(pen) => {
                 return self.scene.set_pen(pen.map(|pen| Pen {

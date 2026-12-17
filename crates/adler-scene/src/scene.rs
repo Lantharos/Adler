@@ -70,7 +70,7 @@ pub struct Scene {
     pub(crate) text_nodes: Vec<NodeId>,
     pub(crate) hovered: Option<NodeId>,
     pub(crate) pressed: Option<NodeId>,
-    pub(crate) pointer_at: Option<[f32; 2]>,
+    pub(crate) pointer_at: Option<(Node, [f32; 2])>,
     pub(crate) drag: Option<Drag>,
     pub(crate) file_target: Option<NodeId>,
     pub(crate) layout_listeners: Vec<NodeId>,

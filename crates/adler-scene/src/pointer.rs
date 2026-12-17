@@ -62,10 +62,23 @@ impl Drag {
 }
 
 impl Scene {
+    fn hit_at(&self, root: Node, [x, y]: [f32; 2]) -> Option<NodeId> {
+        let motions = &self.roots.get(&root.0)?.motions;
+        self.hit(motions, root.0, Affine::IDENTITY, (0.0, 0.0), (x, y))
+    }
+
+    pub fn refresh_pointer_target(&mut self) -> Vec<PointerEvent> {
+        if self.hovered.is_none()
+            && let Some((root, at)) = self.pointer_at
+        {
+            return self.set_hovered(self.hit_at(root, at));
+        }
+        Vec::new()
+    }
+
     pub fn pointer_moved(&mut self, root: Node, x: f32, y: f32) -> Vec<PointerEvent> {
-        self.pointer_at = Some([x, y]);
-        let motions = &self.roots[&root.0].motions;
-        let target = self.hit(motions, root.0, Affine::IDENTITY, (0.0, 0.0), (x, y));
+        self.pointer_at = Some((root, [x, y]));
+        let target = self.hit_at(root, [x, y]);
         let mut events = self.set_hovered(target);
         if let Some(id) = self.inking {
             self.extend_ink(id);
@@ -150,8 +163,7 @@ impl Scene {
     }
 
     pub fn files_moved(&mut self, root: Node, x: f32, y: f32) -> Vec<PointerEvent> {
-        let motions = &self.roots[&root.0].motions;
-        let under = self.hit(motions, root.0, Affine::IDENTITY, (0.0, 0.0), (x, y));
+        let under = self.hit_at(root, [x, y]);
         let target = self.listener_above(under, Listen::Files);
         self.set_file_target(target)
     }
@@ -191,7 +203,7 @@ impl Scene {
     }
 
     fn local(&self, id: NodeId) -> Option<[f32; 2]> {
-        let [x, y] = self.pointer_at?;
+        let (_, [x, y]) = self.pointer_at?;
         let [left, top, _, _] = self.rect(Node(id))?;
         Some([x - left, y - top])
     }
@@ -206,7 +218,7 @@ impl Scene {
             .tree
             .get_node_context(id)
             .is_some_and(|data| data.states.listens.has(Listen::Drag));
-        let start = self.pointer_at?;
+        let (_, start) = self.pointer_at?;
         let [left, top, width, height] = self.rect(Node(id))?;
         self.drag = Some(Drag {
             node: id,
