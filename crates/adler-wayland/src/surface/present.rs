@@ -3,9 +3,7 @@ use std::os::fd::{AsFd, OwnedFd};
 
 use wayland_client::protocol::wl_buffer;
 use wayland_client::{QueueHandle, delegate_noop};
-use wayland_protocols::wp::linux_dmabuf::zv1::client::{
-    zwp_linux_buffer_params_v1, zwp_linux_dmabuf_v1,
-};
+use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_buffer_params_v1;
 use wayland_protocols::wp::linux_drm_syncobj::v1::client::{
     wp_linux_drm_syncobj_manager_v1, wp_linux_drm_syncobj_surface_v1,
     wp_linux_drm_syncobj_timeline_v1,
@@ -26,35 +24,21 @@ struct Buffer {
     timeline: wp_linux_drm_syncobj_timeline_v1::WpLinuxDrmSyncobjTimelineV1,
 }
 
+#[derive(Default)]
 pub(crate) struct Buffers {
-    dmabuf: zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1,
-    syncobj: wp_linux_drm_syncobj_manager_v1::WpLinuxDrmSyncobjManagerV1,
-    pub(crate) surface_sync: wp_linux_drm_syncobj_surface_v1::WpLinuxDrmSyncobjSurfaceV1,
     buffers: HashMap<u32, Buffer>,
 }
 
 impl Buffers {
-    pub(crate) fn new(
-        dmabuf: zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1,
-        syncobj: wp_linux_drm_syncobj_manager_v1::WpLinuxDrmSyncobjManagerV1,
-        surface_sync: wp_linux_drm_syncobj_surface_v1::WpLinuxDrmSyncobjSurfaceV1,
-    ) -> Self {
-        Self {
-            dmabuf,
-            syncobj,
-            surface_sync,
-            buffers: HashMap::new(),
-        }
-    }
-
     pub(crate) fn add(
         &mut self,
         id: u32,
         image: Dmabuf,
+        globals: &super::pane::Globals,
         timeline: OwnedFd,
         qh: &QueueHandle<State>,
     ) {
-        let params = self.dmabuf.create_params(qh, ());
+        let params = globals.dmabuf.create_params(qh, ());
         for (plane, &(offset, stride)) in image.planes.iter().enumerate() {
             params.add(
                 image.fd.as_fd(),
@@ -74,7 +58,7 @@ impl Buffers {
             (),
         );
         params.destroy();
-        let timeline = self.syncobj.import_timeline(timeline.as_fd(), qh, ());
+        let timeline = globals.syncobj.import_timeline(timeline.as_fd(), qh, ());
         self.buffers.insert(id, Buffer { buffer, timeline });
     }
 
@@ -85,26 +69,16 @@ impl Buffers {
         }
     }
 
-    pub(crate) fn destroy(mut self) {
-        let ids: Vec<u32> = self.buffers.keys().copied().collect();
-        for id in ids {
-            self.remove(id);
-        }
-        self.surface_sync.destroy();
-    }
-
-    pub(crate) fn attach(&self, id: u32, acquire: u64, release: u64) -> &wl_buffer::WlBuffer {
+    pub(crate) fn attach(
+        &self,
+        surface_sync: &wp_linux_drm_syncobj_surface_v1::WpLinuxDrmSyncobjSurfaceV1,
+        id: u32,
+        acquire: u64,
+        release: u64,
+    ) -> &wl_buffer::WlBuffer {
         let entry = &self.buffers[&id];
-        self.surface_sync.set_acquire_point(
-            &entry.timeline,
-            (acquire >> 32) as u32,
-            acquire as u32,
-        );
-        self.surface_sync.set_release_point(
-            &entry.timeline,
-            (release >> 32) as u32,
-            release as u32,
-        );
+        surface_sync.set_acquire_point(&entry.timeline, (acquire >> 32) as u32, acquire as u32);
+        surface_sync.set_release_point(&entry.timeline, (release >> 32) as u32, release as u32);
         &entry.buffer
     }
 }

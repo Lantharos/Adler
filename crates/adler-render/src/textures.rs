@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::{Arc, Weak};
 
 use adler_scene::{Canvas, Image, Region};
 use ash::vk;
@@ -7,6 +8,7 @@ use crate::Error;
 use crate::buffer::HostBuffer;
 use crate::gpu::Gpu;
 
+const WARM_BYTES: u64 = 8 * 1024 * 1024;
 const KEEP_UNUSED_FRAMES: u64 = 4;
 
 struct Texture {
@@ -14,6 +16,8 @@ struct Texture {
     memory: vk::DeviceMemory,
     view: vk::ImageView,
     last_used: u64,
+    size: u64,
+    source: Option<Weak<[u8]>>,
 }
 
 impl Texture {
@@ -86,12 +90,22 @@ impl Textures {
             self.textures.insert(image.id, texture);
         }
         let frame = self.frame;
+        let mut available = WARM_BYTES;
         self.textures.retain(|_, texture| {
-            let keep = frame - texture.last_used < KEEP_UNUSED_FRAMES;
-            if !keep {
-                texture.destroy(gpu);
+            if frame - texture.last_used < KEEP_UNUSED_FRAMES {
+                return true;
             }
-            keep
+            if texture.size <= available
+                && texture
+                    .source
+                    .as_ref()
+                    .is_some_and(|source| source.strong_count() > 0)
+            {
+                available -= texture.size;
+                return true;
+            }
+            texture.destroy(gpu);
+            false
         });
         Ok(())
     }
@@ -195,6 +209,8 @@ impl Textures {
             memory,
             view,
             last_used: self.frame,
+            size: requirements.size,
+            source: None,
         })
     }
 
@@ -212,7 +228,8 @@ impl Textures {
             depth: 1,
         };
         let levels = picture.width.max(picture.height).max(1).ilog2() + 1;
-        let texture = self.allocate(gpu, picture.width, picture.height, levels)?;
+        let mut texture = self.allocate(gpu, picture.width, picture.height, levels)?;
+        texture.source = Some(Arc::downgrade(&picture.pixels));
         let image = texture.image;
         let mut staging = HostBuffer::new(
             gpu,

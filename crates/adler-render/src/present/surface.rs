@@ -10,7 +10,7 @@ pub(crate) struct Surface {
     pub(crate) targets: Vec<Target>,
     pub(crate) history: DamageHistory,
     pub(crate) size: (u32, u32),
-    capacity: (u32, u32),
+    pub(crate) capacity: (u32, u32),
     pub(crate) resized: bool,
 }
 

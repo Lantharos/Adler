@@ -29,7 +29,7 @@ use crate::state::{PaneState, SCALE_DENOMINATOR, SessionLock, State};
 use crate::surface::glass::{GlassArea, GlassLens, GlassMaterial, GlassRole};
 use crate::surface::pane::{Frame, Globals, Pane, SurfaceId};
 use crate::surface::popup::{PopupObjects, PopupPosition, positioner};
-use crate::surface::present::Dmabuf;
+use crate::surface::present::{Buffers, Dmabuf};
 use crate::surface::previews::{PreviewArea, PreviewSources};
 use kestrel_protocols::decoration::client::kestrel_decoration_v1::KestrelDecorationV1;
 use kestrel_protocols::display_power::client::kestrel_display_power_manager_v1::KestrelDisplayPowerManagerV1;
@@ -72,6 +72,7 @@ pub struct Window {
     queue: EventQueue<State>,
     state: State,
     globals: Globals,
+    buffers: Buffers,
     panes: HashMap<SurfaceId, Pane>,
     next_id: u32,
     main_device: u64,
@@ -209,6 +210,7 @@ impl Window {
             queue,
             state,
             globals: shared,
+            buffers: Buffers::default(),
             panes: HashMap::from([(SurfaceId::MAIN, main)]),
             next_id: 1,
             main_device: formats.main_device,
@@ -562,18 +564,13 @@ impl Window {
         pane.previews.set(areas, sources, &qh);
     }
 
-    pub fn add_buffer(&mut self, id: SurfaceId, buffer: u32, image: Dmabuf, timeline: OwnedFd) {
-        let qh = self.queue.handle();
-        self.panes
-            .get_mut(&id)
-            .expect("the surface is open")
-            .add_buffer(buffer, image, timeline, &qh);
+    pub fn add_buffer(&mut self, buffer: u32, image: Dmabuf, timeline: OwnedFd) {
+        self.buffers
+            .add(buffer, image, &self.globals, timeline, &self.queue.handle());
     }
 
-    pub fn remove_buffer(&mut self, id: SurfaceId, buffer: u32) {
-        if let Some(pane) = self.panes.get_mut(&id) {
-            pane.remove_buffer(buffer);
-        }
+    pub fn remove_buffer(&mut self, buffer: u32) {
+        self.buffers.remove(buffer);
     }
 
     pub fn request_frame(&mut self, id: SurfaceId) {
@@ -582,7 +579,7 @@ impl Window {
 
     pub fn present(&mut self, id: SurfaceId, frame: Frame, damage: &[[i32; 4]]) {
         let size = self.state.panes[&id].size;
-        self.panes[&id].present(id, size, frame, damage, &self.queue.handle());
+        self.panes[&id].present(id, size, frame, &self.buffers, damage, &self.queue.handle());
     }
 
     pub fn show_layer(&mut self, placement: Placement) {

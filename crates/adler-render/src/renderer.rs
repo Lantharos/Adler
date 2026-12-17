@@ -11,7 +11,7 @@ use crate::draw::Draw;
 use crate::frame::Frame;
 use crate::gpu::Gpu;
 use crate::pipelines::Pipelines;
-use crate::present::{Format, NewTarget, Surface};
+use crate::present::{Format, NewTarget, Surface, WarmTargets};
 use crate::textures::Textures;
 
 const FRAMES_IN_FLIGHT: usize = 2;
@@ -34,8 +34,9 @@ pub struct Renderer {
     format: Format,
     surfaces: HashMap<u32, Surface>,
     next_target: u32,
-    new_targets: Vec<(u32, NewTarget)>,
-    retired: Vec<(u32, u32)>,
+    new_targets: Vec<NewTarget>,
+    warm: WarmTargets,
+    retired: Vec<u32>,
 }
 
 impl Renderer {
@@ -59,6 +60,7 @@ impl Renderer {
             surfaces: HashMap::new(),
             next_target: 0,
             new_targets: Vec::new(),
+            warm: WarmTargets::default(),
             retired: Vec::new(),
         })
     }
@@ -67,33 +69,31 @@ impl Renderer {
         self.surfaces.insert(surface, Surface::new(size));
     }
 
-    pub fn remove_surface(&mut self, surface: u32) -> Result<(), Error> {
-        if let Some(mut removed) = self.surfaces.remove(&surface) {
-            unsafe { self.gpu.device.device_wait_idle()? };
-            removed.destroy(&self.gpu);
+    pub fn remove_surface(&mut self, surface: u32, reusable: bool) -> Result<(), Error> {
+        if let Some(removed) = self.surfaces.remove(&surface) {
+            self.warm
+                .release(removed, reusable, &self.gpu, &mut self.retired)?;
         }
         Ok(())
     }
 
     pub fn resize(&mut self, surface: u32, size: (u32, u32)) -> Result<(), Error> {
         let retired = pool(&mut self.surfaces, surface).resize(&self.gpu, size)?;
-        self.retired
-            .extend(retired.into_iter().map(|target| (surface, target)));
+        self.retired.extend(retired);
         Ok(())
     }
 
     pub fn reserve(&mut self, surface: u32, size: (u32, u32)) -> Result<(), Error> {
         let retired = pool(&mut self.surfaces, surface).reserve(&self.gpu, size)?;
-        self.retired
-            .extend(retired.into_iter().map(|target| (surface, target)));
+        self.retired.extend(retired);
         Ok(())
     }
 
-    pub fn take_new_targets(&mut self) -> Vec<(u32, NewTarget)> {
+    pub fn take_new_targets(&mut self) -> Vec<NewTarget> {
         std::mem::take(&mut self.new_targets)
     }
 
-    pub fn take_retired(&mut self) -> Vec<(u32, u32)> {
+    pub fn take_retired(&mut self) -> Vec<u32> {
         std::mem::take(&mut self.retired)
     }
 
@@ -123,13 +123,14 @@ impl Renderer {
                 .iter()
                 .fold(Region::default(), |all, region| all.union(*region)),
         );
+        self.warm.restore(target_pool);
         let (index, shared) =
             target_pool.free_target(&self.gpu, &self.format, &mut self.next_target)?;
         let region = target_pool
             .history
             .since(target_pool.targets[index].rendered, full);
         if let Some(shared) = shared {
-            self.new_targets.push((surface, shared));
+            self.new_targets.push(shared);
         }
         self.record_and_submit(surface, index, list, atlas, region, clear)?;
 
@@ -242,6 +243,7 @@ impl Drop for Renderer {
             for surface in self.surfaces.values_mut() {
                 surface.destroy(gpu);
             }
+            self.warm.destroy(gpu);
             self.atlas.destroy(gpu);
             self.textures.destroy(gpu);
             self.pipelines.destroy(gpu);

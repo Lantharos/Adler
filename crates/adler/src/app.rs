@@ -353,11 +353,22 @@ impl App {
     }
 
     pub(crate) fn close_surface(&mut self, id: SurfaceId) -> Result<(), Error> {
-        if self.surfaces.remove(&id).is_some() {
+        if let Some(shown) = self.surfaces.remove(&id) {
             self.window.close_surface(id);
-            self.renderer.remove_surface(id.0)?;
+            let reusable = shown.kind == Kind::Popup
+                || shown.layer.is_some_and(|layer| {
+                    layer.level == adler_scene::Level::Overlay && !layer.over_lock
+                });
+            self.renderer.remove_surface(id.0, reusable)?;
+            self.release_buffers();
         }
         Ok(())
+    }
+
+    fn release_buffers(&mut self) {
+        for target in self.renderer.take_retired() {
+            self.window.remove_buffer(target);
+        }
     }
 
     fn input(&mut self, input: InputEvent, events: &mut Vec<Event>) {
@@ -500,11 +511,9 @@ impl App {
         let presentation = self
             .renderer
             .render(id.0, &list, &mut self.atlas, [0.0; 4])?;
-        for (surface, target) in self.renderer.take_retired() {
-            self.window.remove_buffer(SurfaceId(surface), target);
-        }
-        for (surface, target) in self.renderer.take_new_targets() {
-            share(&mut self.window, SurfaceId(surface), target);
+        self.release_buffers();
+        for target in self.renderer.take_new_targets() {
+            share(&mut self.window, target);
         }
         let Some(Presentation {
             target,
@@ -538,7 +547,7 @@ impl App {
     }
 }
 
-fn share(window: &mut Window, surface: SurfaceId, target: NewTarget) {
+fn share(window: &mut Window, target: NewTarget) {
     let image = Dmabuf {
         size: target.size,
         fourcc: target.fourcc,
@@ -550,5 +559,5 @@ fn share(window: &mut Window, surface: SurfaceId, target: NewTarget) {
             .collect(),
         fd: target.memory,
     };
-    window.add_buffer(surface, target.id, image, target.timeline);
+    window.add_buffer(target.id, image, target.timeline);
 }

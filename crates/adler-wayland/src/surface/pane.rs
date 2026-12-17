@@ -1,5 +1,3 @@
-use std::os::fd::OwnedFd;
-
 use kestrel_protocols::alert_shell::client::kestrel_alert_sheet_v1::KestrelAlertSheetV1;
 use kestrel_protocols::decoration::client::kestrel_decoration_v1::KestrelDecorationV1;
 use kestrel_protocols::glass::client::{kestrel_glass_manager_v1, kestrel_glass_v1};
@@ -19,8 +17,9 @@ use crate::state::State;
 use crate::surface::glass::{Glass, GlassArea, GlassLens, GlassRole};
 use crate::surface::layer::{Cover, OwnLayer};
 use crate::surface::popup::PopupObjects;
-use crate::surface::present::{Buffers, Dmabuf};
+use crate::surface::present::Buffers;
 use crate::surface::previews::Previews;
+use wayland_protocols::wp::linux_drm_syncobj::v1::client::wp_linux_drm_syncobj_surface_v1::WpLinuxDrmSyncobjSurfaceV1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SurfaceId(pub u32);
@@ -54,7 +53,7 @@ pub(crate) struct Pane {
     viewport: wp_viewport::WpViewport,
     fractional_scale: wp_fractional_scale_v1::WpFractionalScaleV1,
     glass: Option<Glass>,
-    buffers: Buffers,
+    surface_sync: WpLinuxDrmSyncobjSurfaceV1,
     pub(crate) popup: Option<PopupObjects>,
     pub(crate) decoration: Option<(KestrelDecorationV1, u32)>,
     pub(crate) cover: Option<Cover>,
@@ -92,11 +91,7 @@ impl Pane {
             viewport,
             fractional_scale,
             glass,
-            buffers: Buffers::new(
-                globals.dmabuf.clone(),
-                globals.syncobj.clone(),
-                surface_sync,
-            ),
+            surface_sync,
             popup: None,
             decoration: None,
             cover: None,
@@ -118,20 +113,6 @@ impl Pane {
         }
     }
 
-    pub(crate) fn add_buffer(
-        &mut self,
-        id: u32,
-        image: Dmabuf,
-        timeline: OwnedFd,
-        qh: &QueueHandle<State>,
-    ) {
-        self.buffers.add(id, image, timeline, qh);
-    }
-
-    pub(crate) fn remove_buffer(&mut self, id: u32) {
-        self.buffers.remove(id);
-    }
-
     pub(crate) fn request_frame(&self, id: SurfaceId, qh: &QueueHandle<State>) {
         self.surface.frame(qh, id);
         self.surface.commit();
@@ -146,14 +127,17 @@ impl Pane {
         id: SurfaceId,
         size: (u32, u32),
         frame: Frame,
+        buffers: &Buffers,
         damage: &[[i32; 4]],
         qh: &QueueHandle<State>,
     ) {
         self.surface.attach(
-            Some(
-                self.buffers
-                    .attach(frame.buffer, frame.acquire, frame.release),
-            ),
+            Some(buffers.attach(
+                &self.surface_sync,
+                frame.buffer,
+                frame.acquire,
+                frame.release,
+            )),
             0,
             0,
         );
@@ -188,7 +172,7 @@ impl Pane {
             glass.destroy();
         }
         std::mem::take(&mut self.previews).destroy();
-        self.buffers.destroy();
+        self.surface_sync.destroy();
         self.viewport.destroy();
         self.fractional_scale.destroy();
         self.surface.destroy();
