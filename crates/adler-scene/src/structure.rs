@@ -90,7 +90,7 @@ impl Scene {
         let mut next = 0;
         while let Some(&id) = doomed.get(next) {
             doomed.extend(self.tree.children(id).expect("node belongs to this scene"));
-            doomed.extend(self.anchored_to(id));
+            doomed.extend(self.owned_by(id));
             next += 1;
         }
         self.roots.retain(|id, _| !doomed.contains(id));

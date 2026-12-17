@@ -365,8 +365,12 @@ impl Script {
                     scene.set_typography(node, props.typography);
                 }
                 Op::Text(id, content) => scene.set_text(self.nodes[&id], &content),
-                Op::Append(_, child) if self.detached.contains_key(&child) => {
-                    self.detached[&child].attach(scene, self.nodes[&child]);
+                Op::Append(parent, child) | Op::Insert(parent, child, _)
+                    if self.detached.contains_key(&child) =>
+                {
+                    let node = self.nodes[&child];
+                    self.detached[&child].attach(scene, node);
+                    scene.set_surface_owner(node, self.nodes[&parent]);
                 }
                 Op::Append(parent, child) => match self.popups.get(&child) {
                     Some(&placement) => {
@@ -374,9 +378,6 @@ impl Script {
                     }
                     None => scene.append(self.nodes[&parent], self.nodes[&child]),
                 },
-                Op::Insert(_, child, _) if self.detached.contains_key(&child) => {
-                    self.detached[&child].attach(scene, self.nodes[&child]);
-                }
                 Op::Insert(parent, child, before) => match self.popups.get(&child) {
                     Some(&placement) => {
                         scene.add_popup(self.nodes[&child], self.nodes[&parent], placement)

@@ -30,12 +30,6 @@ pub struct PopupPlacement {
     pub grab: bool,
 }
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Anchored {
-    anchor: NodeId,
-    placement: PopupPlacement,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Popup {
     pub root: Node,
@@ -45,13 +39,16 @@ pub struct Popup {
 
 impl Scene {
     pub fn add_popup(&mut self, node: Node, anchor: Node, placement: PopupPlacement) {
-        self.roots.insert(
-            node.0,
-            Root::new(Some(Anchored {
-                anchor: anchor.0,
-                placement,
-            })),
-        );
+        let mut root = Root::new(Some(anchor.0));
+        root.popup = Some(placement);
+        self.roots.insert(node.0, root);
+    }
+
+    pub fn set_surface_owner(&mut self, node: Node, owner: Node) {
+        self.roots
+            .get_mut(&node.0)
+            .expect("surface is attached")
+            .owner = Some(owner.0);
     }
 
     pub fn add_decoration(&mut self, node: Node, toplevel: u32) {
@@ -99,24 +96,17 @@ impl Scene {
 
     pub fn popups(&self) -> impl Iterator<Item = Popup> + '_ {
         self.roots.iter().filter_map(|(&root, surface)| {
-            let anchored = surface.anchored?;
             Some(Popup {
                 root: Node(root),
-                anchor: Node(anchored.anchor),
-                placement: anchored.placement,
+                anchor: Node(surface.owner?),
+                placement: surface.popup?,
             })
         })
     }
 
-    pub(crate) fn anchored_to(&self, anchor: NodeId) -> Vec<NodeId> {
+    pub(crate) fn owned_by(&self, owner: NodeId) -> impl Iterator<Item = NodeId> + '_ {
         self.roots
             .iter()
-            .filter(|(_, surface)| {
-                surface
-                    .anchored
-                    .is_some_and(|anchored| anchored.anchor == anchor)
-            })
-            .map(|(&root, _)| root)
-            .collect()
+            .filter_map(move |(&root, surface)| (surface.owner == Some(owner)).then_some(root))
     }
 }

@@ -12,7 +12,7 @@ use crate::interaction::Group;
 use crate::motion::{Affine, Motions, Resize};
 use crate::paint::{Painter, Placement};
 use crate::pointer::Drag;
-use crate::popup::Anchored;
+use crate::popup::PopupPlacement;
 use crate::typography::ResolvedTypography;
 use crate::{DisplayList, Motion, Picture, Typography, Visual};
 
@@ -37,7 +37,8 @@ pub(crate) struct NodeData {
 
 #[derive(Default)]
 pub(crate) struct Root {
-    pub(crate) anchored: Option<Anchored>,
+    pub(crate) owner: Option<NodeId>,
+    pub(crate) popup: Option<PopupPlacement>,
     pub(crate) decorates: Option<u32>,
     pub(crate) sheet: Option<(u32, u32)>,
     pub(crate) covers: Option<u32>,
@@ -52,9 +53,9 @@ pub(crate) struct Root {
 }
 
 impl Root {
-    pub(crate) fn new(anchored: Option<Anchored>) -> Self {
+    pub(crate) fn new(owner: Option<NodeId>) -> Self {
         Self {
-            anchored,
+            owner,
             needs_layout: true,
             changed: true,
             glass_tint: 1.0,
