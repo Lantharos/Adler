@@ -1,6 +1,6 @@
 use super::{Drawn, Painter, area, pixels};
 use crate::motion::{DropFrame, MorphEdge};
-use crate::{GlassArea, GlassMaterial, LensArea, Quad, Region, Visual};
+use crate::{GlassArea, LensArea, Quad, Region, Visual};
 use taffy::NodeId;
 
 impl Painter<'_> {
@@ -55,7 +55,7 @@ impl Painter<'_> {
             return false;
         }
         if let Some(join) = frame.bridge {
-            if self.glass_material == GlassMaterial::Rina && visual.glass {
+            if visual.glass {
                 self.list.drop = Some(join.drop_area(frame.rect));
                 let tint = join.tint();
                 visual.background.a *= tint;
