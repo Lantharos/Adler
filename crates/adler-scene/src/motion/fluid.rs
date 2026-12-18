@@ -6,15 +6,15 @@ use super::{Affine, Pose, Spring};
 use crate::{Align, FluidTarget, PopupPlacement, Side};
 
 const SPREAD: Spring = Spring {
-    duration: 0.225,
+    duration: 0.345,
     bounce: 0.23,
 };
 const LIFT: Spring = Spring {
-    duration: 0.275,
+    duration: 0.385,
     bounce: 0.19,
 };
 const RETRACT: Spring = Spring {
-    duration: 0.17,
+    duration: 0.215,
     bounce: 0.16,
 };
 
@@ -46,6 +46,7 @@ pub(crate) struct DropFrame {
 pub(crate) struct Bridge {
     pub(crate) rect: [f32; 4],
     pub(crate) turn: [f32; 2],
+    pub(crate) progress: f32,
 }
 
 impl Fluid {
@@ -147,13 +148,19 @@ impl DropFrame {
             Align::End => 1.0,
         };
         let seed = source.clamp(44.0, 148.0).min(span * 0.72);
-        let breadth = span - (span - seed) * (1.0 - spread);
+        let bud = seed * (0.14 + 0.86 * smooth(rise / 0.54));
+        let spread = spread * spread * spread;
+        let breadth = bud + (span - bud) * spread;
         let gap = placement.gap.max(0.0);
         let stretch = ((rise - 1.0).max(0.0) * length).min(gap * 0.5);
         let rise = rise.min(1.0);
-        let depth = length * rise + stretch;
-        let offset = (span - breadth) * aligned;
-        let pull = (1.0 - rise) * gap * 0.82 + stretch;
+        let growth = rise * (0.78 + 0.22 * rise);
+        let depth = length * growth + stretch;
+        let center = (span - seed) * aligned + seed * 0.5;
+        let offset = (center - bud * 0.5) * (1.0 - spread);
+        let lift = smooth(rise / 0.52) * (1.0 - smooth((rise - 0.52) / 0.48));
+        let reach = (seed * 0.45).min(gap * 6.0).min(length * 0.28);
+        let pull = (1.0 - rise) * gap * 0.82 + stretch - reach * lift;
         let advance = if reverse {
             length - depth + pull
         } else {
@@ -166,33 +173,36 @@ impl DropFrame {
         } else {
             [top, left, depth, breadth]
         };
-        let radius = (radius + 9.0 * (1.0 - rise)).min(breadth.min(depth) * 0.5);
+        let radius = (radius + seed * 0.4 * (1.0 - smooth((rise - 0.26) / 0.68)))
+            .min(breadth.min(depth) * 0.5);
         let bridge =
-            if rise > 0.0 && rise < 0.72 && gap > 0.0 && placement.shift.abs() < source.max(1.0) {
-                let center = (across + (span - seed) * aligned + seed * 0.5 - placement.shift)
-                    .clamp(left + seed * 0.45, left + breadth.max(seed) - seed * 0.45);
-                let join = (1.0 - smooth((rise - 0.22) / 0.50)) * smooth(rise / 0.12);
-                let wide = (seed * 0.68).min(86.0) * join;
+            if rise > 0.0 && rise < 0.9 && gap > 0.0 && placement.shift.abs() < source.max(1.0) {
+                let base = seed.min(breadth);
+                let center = (across + center - placement.shift)
+                    .clamp(left + base * 0.45, left + breadth - base * 0.45);
+                let wide = base * 0.90 * smooth(rise / 0.11);
                 let end = if reverse {
                     along + length + gap
                 } else {
                     along - gap
                 };
-                let distance = gap - pull + 1.0;
-                let middle = end + if reverse { -distance } else { distance } * 0.5;
+                let distance = gap - pull + 2.0;
+                let direction = if reverse { 1.0 } else { -1.0 };
+                let middle = end - direction * distance * 0.5;
                 let (cx, cy, turn) = if vertical {
-                    (center, middle, [1.0, 0.0])
+                    (center, middle, [direction, 0.0])
                 } else {
-                    (middle, center, [0.0, 1.0])
+                    (middle, center, [0.0, -direction])
                 };
                 (wide > 0.5).then_some(Bridge {
                     rect: [cx - wide * 0.5, cy - distance * 0.5, wide, distance],
                     turn,
+                    progress: rise,
                 })
             } else {
                 None
             };
-        let scale = rise.min(breadth / span.max(1.0)).max(0.001);
+        let scale = growth.min(breadth / span.max(1.0)).max(0.001);
         let dx = extent[0] - x + (extent[2] - width * scale) * 0.5;
         let dy = extent[1] - y + (extent[3] - height * scale) * 0.5;
         Self {

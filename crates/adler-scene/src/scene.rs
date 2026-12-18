@@ -193,7 +193,13 @@ impl Scene {
         let (width, height) = self.content_size(root);
         let still = self.still;
         let surface = self.surface_mut(root);
-        if still {
+        let forming = surface.popup.is_some_and(|popup| popup.fluid.is_some())
+            && surface
+                .fluid
+                .as_ref()
+                .and_then(|fluid| fluid.shown)
+                .is_none_or(|frame| frame.opacity < 1.0);
+        if still || forming {
             surface.frame = None;
         }
         let frame = surface

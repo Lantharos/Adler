@@ -28,17 +28,46 @@ fn vs_main(@builtin(vertex_index) index: u32, quad: QuadIn) -> QuadOut {
     return out;
 }
 
+fn fuse(a: f32, b: f32, softness: f32) -> f32 {
+    let overlap = max(softness - abs(a - b), 0.0);
+    return min(a, b) - overlap * overlap * 0.25 / softness;
+}
+
+fn droplet(quad: QuadOut, progress: f32, border: f32) -> vec4<f32> {
+    let width = quad.half_size.x;
+    let height = quad.half_size.y;
+    let size = width * 0.5 * (1.0 - smoothstep(0.32, 0.72, progress));
+    let fall = smoothstep(0.54, 0.9, progress);
+    let top = height + quad.local.y;
+    let base = height - quad.local.y;
+    let near = min(top, base);
+    let panel = length(vec2<f32>(quad.local.x, top - size * 0.32)) - size;
+    let anchor = length(vec2<f32>(quad.local.x, base - size * 0.14)) - size * 0.77;
+    let center = height * (fall * fall * 1.65 - 0.1);
+    let stretch = 1.0 + fall * (0.6 - 0.9 * fall);
+    let radius = min(width * 0.21, height * 0.42);
+    let local = vec2<f32>(quad.local.x * stretch, (quad.local.y - center) / stretch);
+    let bead = length(local) - radius;
+    let soft = max(border, size);
+    let lobes = fuse(panel, anchor, soft);
+    let drop = fuse(lobes, bead, max(width * 0.22, soft));
+    let edge = -fuse(near, drop, max(soft * 0.8, width * 0.16));
+    let coverage = smoothstep(-0.5, 0.5, edge);
+    let fill = smoothstep(border - 0.5, border + 0.5, edge);
+    let rim = smoothstep(0.0, border * 2.5, near);
+    let color = quad.color * fill + quad.border_color * (coverage - fill) * rim;
+    let glint = length(local + radius * vec2<f32>(0.35, 0.46));
+    let shine = 1.0 - smoothstep(0.04 * radius, 0.33 * radius, glint);
+    let light = smoothstep(0.48, 0.63, progress) * shine * fill;
+    return mix(color, quad.border_color, light) * (1.0 - smoothstep(0.84, 0.9, progress));
+}
+
 @fragment
 fn fs_main(quad: QuadOut) -> @location(0) vec4<f32> {
     let radius = quad.shape.x;
     let border = quad.shape.y;
     if radius < 0.0 {
-        let t = abs(quad.local.y) / quad.half_size.y;
-        let width = quad.half_size.x * (1.0 - 0.56 * sqrt(max(0.0, 1.0 - t * t)));
-        let edge = width - abs(quad.local.x);
-        let coverage = clamp(edge + 0.5, 0.0, 1.0);
-        let fill = clamp(edge + 0.5 - border, 0.0, 1.0);
-        return quad.color * fill + quad.border_color * (coverage - fill);
+        return droplet(quad, -radius - 1.0, border);
     }
     if border < 0.0 {
         let blur = -border;

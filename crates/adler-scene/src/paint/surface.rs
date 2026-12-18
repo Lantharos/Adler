@@ -58,14 +58,9 @@ impl Painter<'_> {
             let fill = visual.background;
             self.list.push_quad(Quad {
                 rect: pixels(join.rect, scale),
-                color: drawn.fade(fill.with_alpha(fill.a.max(0.28))),
-                border_color: drawn.fade(visual.border.color.with_alpha(0.36)),
-                shape: [
-                    -1.0,
-                    visual.border.width * scale,
-                    join.turn[0],
-                    join.turn[1],
-                ],
+                color: drawn.fade(fill.with_alpha(fill.a.max(0.24))),
+                border_color: drawn.fade(visual.border.color.with_alpha(0.4)),
+                shape: [-1.0 - join.progress, scale, join.turn[0], join.turn[1]],
             });
         }
         true
