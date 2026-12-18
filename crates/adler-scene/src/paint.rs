@@ -8,8 +8,8 @@ use crate::interaction::{Group, Pointer};
 use crate::motion::{Affine, DropFrame, Motions, Pose, Tint, bounds};
 use crate::typography::ResolvedTypography;
 use crate::{
-    Color, DisplayList, Fit, GlyphQuad, Image, ImageQuad, Picture, PreviewArea, Quad, Region,
-    Rounding, Scene, Shadow, Visual,
+    Color, DisplayList, Fit, GlassMaterial, GlyphQuad, Image, ImageQuad, Picture, PreviewArea,
+    Quad, Region, Rounding, Scene, Shadow, Visual,
 };
 
 const DEEPEST_PRESS: f32 = 0.96;
@@ -24,7 +24,7 @@ pub(crate) struct Painter<'a> {
     pub(crate) pointer: Pointer,
     pub(crate) frame: Option<(NodeId, [f32; 2])>,
     pub(crate) height: f32,
-    pub(crate) glass_tint: f32,
+    pub(crate) glass_material: GlassMaterial,
     pub(crate) list: DisplayList,
     pub(crate) popup: Option<DropFrame>,
 }
@@ -235,7 +235,7 @@ impl Painter<'_> {
         let (folded_rect, folded_turn) = affine.fold(rect);
         let popup = self.popup.filter(|frame| frame.holder == id);
         if let Some(frame) = popup
-            && !self.popup_surface(frame, visual, &drawn)
+            && !self.popup_surface(frame, &mut visual, &drawn)
         {
             return;
         }

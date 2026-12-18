@@ -1,6 +1,33 @@
 use bytemuck::{Pod, Zeroable};
 
-use crate::{Canvas, Image, Region};
+use crate::{Canvas, Image, Region, Side};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GlassMaterial {
+    #[default]
+    Luca,
+    Maris,
+    Rina,
+}
+
+impl GlassMaterial {
+    pub(crate) fn tint(self) -> f32 {
+        match self {
+            Self::Luca => 1.0,
+            Self::Maris => 0.0,
+            Self::Rina => 0.35,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GlassDrop {
+    pub side: Side,
+    pub center: i32,
+    pub width: i32,
+    pub depth: i32,
+    pub progress: u32,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GlassScheme {
@@ -99,6 +126,7 @@ pub struct DisplayList {
     pub batches: Vec<Batch>,
     pub damage: Vec<Region>,
     pub glass: Vec<GlassArea>,
+    pub drop: Option<GlassDrop>,
     pub lenses: Vec<LensArea>,
     pub previews: Vec<PreviewArea>,
     pub popup_input: Option<[i32; 4]>,
@@ -161,6 +189,7 @@ impl Default for DisplayList {
             batches: Vec::new(),
             damage: Vec::new(),
             glass: Vec::new(),
+            drop: None,
             lenses: Vec::new(),
             previews: Vec::new(),
             popup_input: None,

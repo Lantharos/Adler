@@ -18,8 +18,8 @@ mod typography;
 pub use adler_text::{FontFamily, Ink, TextAlign, TextSystem, family};
 pub use color::Color;
 pub use display::{
-    Batch, BatchKind, DisplayList, GlassArea, GlassScheme, GlyphQuad, ImageQuad, LensArea,
-    PreviewArea, Quad, Rounding,
+    Batch, BatchKind, DisplayList, GlassArea, GlassDrop, GlassMaterial, GlassScheme, GlyphQuad,
+    ImageQuad, LensArea, PreviewArea, Quad, Rounding,
 };
 pub use image::{Fit, Image};
 pub use ink::{Canvas, InkStyle, InkTool, Inked, Pen, Sample, Stroke};

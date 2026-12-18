@@ -6,16 +6,15 @@ use adler_render::{NewTarget, Presentation, Renderer};
 use adler_scene::{Inked, LayerPlacement, Node, Pen, PointerEvent, Scene};
 use adler_text::{GlyphAtlas, TextSystem};
 use adler_wayland::{
-    Dmabuf, Frame, GlassArea, GlassLens, GlassMaterial, GlassScheme, InputEvent, Key, LockKeys,
-    Modifiers, Motion, Placement, PointerButton, PopupPosition, PreviewArea, Role, ShortcutEvent,
-    SurfaceId, SwipeEvent, Wake, Window, WindowOptions,
+    Dmabuf, DropSide, Frame, GlassArea, GlassDrop, GlassLens, GlassMaterial, GlassScheme,
+    InputEvent, Key, LockKeys, Modifiers, Motion, Placement, PointerButton, PopupPosition,
+    PreviewArea, Role, ShortcutEvent, SurfaceId, SwipeEvent, Wake, Window, WindowOptions,
 };
 
 use crate::Error;
 use crate::decorations::BarPointer;
 
 const ATLAS_SIZE: u32 = 2048;
-const RINA_TINT: f32 = 0.35;
 
 pub enum Event {
     Pointer(PointerEvent),
@@ -69,7 +68,7 @@ pub(crate) struct Shown {
     pub(crate) configured: bool,
     pub(crate) frame_pending: bool,
     pub(crate) needs_redraw: bool,
-    pub(crate) unanswered: bool,
+    pub(crate) needs_commit: bool,
     pub(crate) position: Option<PopupPosition>,
     popup_input: Option<[i32; 4]>,
     pub(crate) layer: Option<LayerPlacement>,
@@ -113,7 +112,7 @@ impl Shown {
             configured: false,
             frame_pending: false,
             needs_redraw: true,
-            unanswered: false,
+            needs_commit: false,
             position,
             popup_input: None,
             layer: None,
@@ -206,12 +205,12 @@ impl App {
         }
         for id in changes.materials {
             if let Some(shown) = self.surfaces.get(&id) {
-                let tint = match self.window.glass_material(id) {
-                    GlassMaterial::Luca => 1.0,
-                    GlassMaterial::Rina => RINA_TINT,
-                    GlassMaterial::Maris => 0.0,
+                let material = match self.window.glass_material(id) {
+                    GlassMaterial::Luca => adler_scene::GlassMaterial::Luca,
+                    GlassMaterial::Rina => adler_scene::GlassMaterial::Rina,
+                    GlassMaterial::Maris => adler_scene::GlassMaterial::Maris,
                 };
-                self.scene.set_glass_tint(shown.root, tint);
+                self.scene.set_glass_material(shown.root, material);
             }
         }
         for id in changes.resized {
@@ -222,7 +221,7 @@ impl App {
                 }
                 shown.configured = true;
                 shown.needs_redraw = true;
-                shown.unanswered = true;
+                shown.needs_commit = true;
             }
         }
         let mut events = Vec::new();
@@ -316,15 +315,16 @@ impl App {
             let presented = self.draw(id)?;
             let animating = self.scene.animating(self.surfaces[&id].root);
             let shown = self.surfaces.get_mut(&id).expect("listed above");
-            if std::mem::take(&mut shown.unanswered) && !presented {
-                self.window.commit(id);
+            if !presented {
+                if animating {
+                    self.window.request_frame(id);
+                } else if shown.needs_commit {
+                    self.window.commit(id);
+                }
             }
-            shown.frame_pending = presented;
+            shown.needs_commit = false;
+            shown.frame_pending = presented || animating;
             shown.needs_redraw = animating;
-            if animating && !presented {
-                self.window.request_frame(id);
-                shown.frame_pending = true;
-            }
         }
         Ok(())
     }
@@ -481,6 +481,7 @@ impl App {
             if shown.popup_input != Some(region) {
                 self.window.set_popup_input(id, region);
                 shown.popup_input = Some(region);
+                shown.needs_commit = true;
             }
         }
         let glass: Vec<GlassArea> = list
@@ -506,7 +507,24 @@ impl App {
                 strength: lens.strength,
             })
             .collect();
-        self.window.set_glass(id, &glass, &lenses);
+        let drop = list.drop.map(|drop| GlassDrop {
+            side: match drop.side {
+                adler_scene::Side::Top => DropSide::Top,
+                adler_scene::Side::Right => DropSide::Right,
+                adler_scene::Side::Bottom => DropSide::Bottom,
+                adler_scene::Side::Left => DropSide::Left,
+            },
+            center: drop.center,
+            width: drop.width,
+            depth: drop.depth,
+            progress: drop.progress,
+        });
+        if self.window.set_glass(id, &glass, &lenses, drop) {
+            self.surfaces
+                .get_mut(&id)
+                .expect("drawing an open surface")
+                .needs_commit = true;
+        }
         let previews: Vec<PreviewArea> = list
             .previews
             .iter()

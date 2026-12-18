@@ -91,6 +91,7 @@ pub(crate) fn decode<'s>(
                     _ => Align::Center,
                 };
                 let gap = next().number_value(scope).unwrap_or_default() as f32;
+                let overlap = next().number_value(scope).unwrap_or_default() as f32;
                 let shift = next().number_value(scope).unwrap_or_default() as f32;
                 let from_center = next().boolean_value(scope);
                 let grab = next().boolean_value(scope);
@@ -101,6 +102,7 @@ pub(crate) fn decode<'s>(
                         side,
                         align,
                         gap,
+                        overlap,
                         shift,
                         from_center,
                         grab,

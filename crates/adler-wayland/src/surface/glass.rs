@@ -47,11 +47,23 @@ pub struct GlassLens {
     pub strength: f32,
 }
 
+pub use kestrel_glass_v1::DropSide;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GlassDrop {
+    pub side: DropSide,
+    pub center: i32,
+    pub width: i32,
+    pub depth: i32,
+    pub progress: u32,
+}
+
 pub(crate) struct Glass {
     effect: ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1,
     glass: Option<kestrel_glass_v1::KestrelGlassV1>,
     areas: Vec<GlassArea>,
     lenses: Vec<GlassLens>,
+    drop: Option<GlassDrop>,
 }
 
 impl Glass {
@@ -64,6 +76,7 @@ impl Glass {
             glass,
             areas: Vec::new(),
             lenses: Vec::new(),
+            drop: None,
         }
     }
 
@@ -78,17 +91,37 @@ impl Glass {
         &mut self,
         areas: &[GlassArea],
         lenses: &[GlassLens],
+        drop: Option<GlassDrop>,
         compositor: &wl_compositor::WlCompositor,
         qh: &QueueHandle<State>,
-    ) {
+    ) -> bool {
+        let mut changed = false;
+        if self.drop != drop
+            && let Some(glass) = &self.glass
+        {
+            if let Some(drop) = drop {
+                glass.set_drop(
+                    drop.side,
+                    drop.center,
+                    drop.width,
+                    drop.depth,
+                    drop.progress,
+                );
+            } else {
+                glass.set_drop(DropSide::Top, 0, 0, 0, 0);
+            }
+            self.drop = drop;
+            changed = true;
+        }
         if self.lenses != lenses {
             self.lenses = lenses.to_vec();
             if let Some(glass) = &self.glass {
                 glass.set_lenses(lensed(lenses));
+                changed = true;
             }
         }
         if self.areas == areas {
-            return;
+            return changed;
         }
         self.areas = areas.to_vec();
         let (outlines, panes): (Vec<GlassArea>, Vec<GlassArea>) =
@@ -104,7 +137,7 @@ impl Glass {
         }
         if panes.is_empty() {
             self.effect.set_blur_region(None);
-            return;
+            return true;
         }
         let region = compositor.create_region(qh, ());
         for area in &panes {
@@ -113,6 +146,7 @@ impl Glass {
         }
         self.effect.set_blur_region(Some(&region));
         region.destroy();
+        true
     }
 }
 

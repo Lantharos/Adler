@@ -313,8 +313,8 @@ export const host = {
   image(id: number, source: string, fit: "cover" | "contain", tint: string) {
     push(Op.Image, id, source, fit, tint);
   },
-  popup(id: number, side: string, align: string, gap: number, shift: number, fromCenter: boolean, grab: boolean, fluid?: boolean | number) {
-    push(Op.Popup, id, side, align, gap, shift, fromCenter, grab, fluid);
+  popup(id: number, side: string, align: string, gap: number, overlap: number, shift: number, fromCenter: boolean, grab: boolean, fluid?: boolean | number) {
+    push(Op.Popup, id, side, align, gap, overlap, shift, fromCenter, grab, fluid);
   },
   decoration(id: number, toplevel: number) {
     push(Op.Decoration, id, toplevel);

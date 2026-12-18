@@ -14,7 +14,7 @@ use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 use wayland_protocols::xdg::shell::client::xdg_wm_base;
 
 use crate::state::State;
-use crate::surface::glass::{Glass, GlassArea, GlassLens, GlassRole};
+use crate::surface::glass::{Glass, GlassArea, GlassDrop, GlassLens, GlassRole};
 use crate::surface::layer::{Cover, OwnLayer};
 use crate::surface::popup::PopupObjects;
 use crate::surface::present::Buffers;
@@ -105,12 +105,13 @@ impl Pane {
         &mut self,
         areas: &[GlassArea],
         lenses: &[GlassLens],
+        drop: Option<GlassDrop>,
         globals: &Globals,
         qh: &QueueHandle<State>,
-    ) {
-        if let Some(glass) = &mut self.glass {
-            glass.set_region(areas, lenses, &globals.compositor, qh);
-        }
+    ) -> bool {
+        self.glass
+            .as_mut()
+            .is_some_and(|glass| glass.set_region(areas, lenses, drop, &globals.compositor, qh))
     }
 
     pub(crate) fn request_frame(&self, id: SurfaceId, qh: &QueueHandle<State>) {

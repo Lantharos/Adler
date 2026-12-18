@@ -21,7 +21,7 @@ pub(crate) fn position(
     }
     let (anchor, gravity) = directions(placement.side, placement.align);
     let gap = if placement.fluid.is_some() {
-        placement.gap.min(0.0)
+        placement.gap.min(0.0) - placement.overlap
     } else {
         placement.gap
     }

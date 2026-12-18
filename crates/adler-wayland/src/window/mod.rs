@@ -26,7 +26,7 @@ use crate::input::drop::Drops;
 use crate::input::tablet::Tablets;
 use crate::output::{NEWEST_OUTPUT, OLDEST_OUTPUT};
 use crate::state::{PaneState, SCALE_DENOMINATOR, SessionLock, State};
-use crate::surface::glass::{GlassArea, GlassLens, GlassMaterial, GlassRole};
+use crate::surface::glass::{GlassArea, GlassDrop, GlassLens, GlassMaterial, GlassRole};
 use crate::surface::pane::{Frame, Globals, Pane, SurfaceId};
 use crate::surface::popup::{PopupObjects, PopupPosition, positioner};
 use crate::surface::present::{Buffers, Dmabuf};
@@ -557,12 +557,18 @@ impl Window {
             .unwrap_or_default()
     }
 
-    pub fn set_glass(&mut self, id: SurfaceId, areas: &[GlassArea], lenses: &[GlassLens]) {
+    pub fn set_glass(
+        &mut self,
+        id: SurfaceId,
+        areas: &[GlassArea],
+        lenses: &[GlassLens],
+        drop: Option<GlassDrop>,
+    ) -> bool {
         let qh = self.queue.handle();
         self.panes
             .get_mut(&id)
             .expect("the surface is open")
-            .set_glass(areas, lenses, &self.globals, &qh);
+            .set_glass(areas, lenses, drop, &self.globals, &qh)
     }
 
     pub fn set_previews(&mut self, id: SurfaceId, areas: &[PreviewArea]) {

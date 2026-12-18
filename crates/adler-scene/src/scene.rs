@@ -14,7 +14,7 @@ use crate::paint::{Painter, Placement};
 use crate::pointer::Drag;
 use crate::popup::PopupPlacement;
 use crate::typography::ResolvedTypography;
-use crate::{DisplayList, Motion, Picture, Typography, Visual};
+use crate::{DisplayList, GlassMaterial, Motion, Picture, Typography, Visual};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Node(pub(crate) NodeId);
@@ -50,7 +50,7 @@ pub(crate) struct Root {
     size: Option<(f32, f32)>,
     needs_layout: bool,
     changed: bool,
-    glass_tint: f32,
+    glass_material: GlassMaterial,
 }
 
 impl Root {
@@ -59,7 +59,6 @@ impl Root {
             owner,
             needs_layout: true,
             changed: true,
-            glass_tint: 1.0,
             ..Self::default()
         }
     }
@@ -138,10 +137,10 @@ impl Scene {
         self.reduced = reduced;
     }
 
-    pub fn set_glass_tint(&mut self, root: Node, tint: f32) {
+    pub fn set_glass_material(&mut self, root: Node, material: GlassMaterial) {
         let surface = self.surface_mut(root);
-        if surface.glass_tint != tint {
-            surface.glass_tint = tint;
+        if surface.glass_material != material {
+            surface.glass_material = material;
             surface.changed = true;
         }
     }
@@ -349,7 +348,7 @@ impl Scene {
         let surface = self.surface_mut(root);
         let frame = surface.frame.as_ref().map(|frame| (root.0, frame.shown));
         let height = frame.map_or(laid_out, |(_, size)| size[1]);
-        let glass_tint = surface.glass_tint;
+        let glass_material = surface.glass_material;
         let mut damage = std::mem::take(&mut surface.damage);
         let mut motions = std::mem::take(&mut surface.motions);
         damage.begin();
@@ -364,7 +363,7 @@ impl Scene {
             pointer: self.pointer(),
             frame,
             height,
-            glass_tint,
+            glass_material,
             popup,
             list: DisplayList::default(),
         };

@@ -3,18 +3,18 @@ use std::time::Instant;
 use taffy::NodeId;
 
 use super::{Affine, Pose, Spring};
-use crate::{Align, FluidTarget, PopupPlacement, Side};
+use crate::{Align, FluidTarget, GlassDrop, PopupPlacement, Side};
 
 const SPREAD: Spring = Spring {
-    duration: 0.345,
+    duration: 0.405,
     bounce: 0.23,
 };
 const LIFT: Spring = Spring {
-    duration: 0.385,
+    duration: 0.455,
     bounce: 0.19,
 };
 const RETRACT: Spring = Spring {
-    duration: 0.215,
+    duration: 0.255,
     bounce: 0.16,
 };
 
@@ -44,9 +44,55 @@ pub(crate) struct DropFrame {
 
 #[derive(Clone, Copy)]
 pub(crate) struct Bridge {
-    pub(crate) rect: [f32; 4],
-    pub(crate) turn: [f32; 2],
+    side: Side,
+    center: f32,
+    width: f32,
+    end: f32,
+    overlap: f32,
     pub(crate) progress: f32,
+}
+
+impl Bridge {
+    pub(crate) fn drop_area(self, rect: [f32; 4]) -> GlassDrop {
+        let [x, y, w, h] = rect.map(|p| p.round() as i32);
+        let end = self.end.round() as i32;
+        let depth = match self.side {
+            Side::Top => y - end,
+            Side::Right => end - (x + w),
+            Side::Bottom => end - (y + h),
+            Side::Left => x - end,
+        };
+        GlassDrop {
+            side: self.side,
+            center: self.center.round() as i32,
+            width: self.width.round() as i32,
+            depth: depth + self.overlap as i32,
+            progress: (self.progress * 1000.0).round() as u32,
+        }
+    }
+
+    pub(crate) fn quad(self, [x, y, w, h]: [f32; 4]) -> ([f32; 4], [f32; 2]) {
+        let (depth, turn) = match self.side {
+            Side::Top => (y - self.end, [-1.0, 0.0]),
+            Side::Right => (self.end - (x + w), [0.0, -1.0]),
+            Side::Bottom => (self.end - (y + h), [1.0, 0.0]),
+            Side::Left => (x - self.end, [0.0, 1.0]),
+        };
+        let length = depth + 2.0;
+        let (cx, cy) = if turn[0] != 0.0 {
+            (self.center, self.end - turn[0] * length * 0.5)
+        } else {
+            (self.end + turn[1] * length * 0.5, self.center)
+        };
+        (
+            [cx - self.width * 0.5, cy - length * 0.5, self.width, length],
+            turn,
+        )
+    }
+
+    pub(crate) fn tint(self) -> f32 {
+        smooth((self.progress - 0.65) / 0.25)
+    }
 }
 
 impl Fluid {
@@ -186,17 +232,17 @@ impl DropFrame {
                 } else {
                     along - gap
                 };
-                let distance = gap - pull + 2.0;
-                let direction = if reverse { 1.0 } else { -1.0 };
-                let middle = end - direction * distance * 0.5;
-                let (cx, cy, turn) = if vertical {
-                    (center, middle, [direction, 0.0])
-                } else {
-                    (middle, center, [0.0, -direction])
-                };
                 (wide > 0.5).then_some(Bridge {
-                    rect: [cx - wide * 0.5, cy - distance * 0.5, wide, distance],
-                    turn,
+                    side: match placement.side {
+                        Side::Top => Side::Bottom,
+                        Side::Bottom => Side::Top,
+                        Side::Left => Side::Right,
+                        Side::Right => Side::Left,
+                    },
+                    center,
+                    width: wide,
+                    end,
+                    overlap: placement.overlap,
                     progress: rise,
                 })
             } else {

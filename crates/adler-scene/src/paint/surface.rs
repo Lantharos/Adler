@@ -1,6 +1,6 @@
 use super::{Drawn, Painter, area, pixels};
 use crate::motion::{DropFrame, MorphEdge};
-use crate::{GlassArea, LensArea, Quad, Region, Visual};
+use crate::{GlassArea, GlassMaterial, LensArea, Quad, Region, Visual};
 use taffy::NodeId;
 
 impl Painter<'_> {
@@ -46,7 +46,7 @@ impl Painter<'_> {
     pub(super) fn popup_surface(
         &mut self,
         frame: DropFrame,
-        visual: Visual,
+        visual: &mut Visual,
         drawn: &Drawn,
     ) -> bool {
         let scale = self.scale;
@@ -55,12 +55,20 @@ impl Painter<'_> {
             return false;
         }
         if let Some(join) = frame.bridge {
+            if self.glass_material == GlassMaterial::Rina && visual.glass {
+                self.list.drop = Some(join.drop_area(frame.rect));
+                let tint = join.tint();
+                visual.background.a *= tint;
+                visual.border.color.a *= tint;
+                return true;
+            }
+            let (rect, turn) = join.quad(frame.rect);
             let fill = visual.background;
             self.list.push_quad(Quad {
-                rect: pixels(join.rect, scale),
+                rect: pixels(rect, scale),
                 color: drawn.fade(fill.with_alpha(fill.a.max(0.24))),
                 border_color: drawn.fade(visual.border.color.with_alpha(0.4)),
-                shape: [-1.0 - join.progress, scale, join.turn[0], join.turn[1]],
+                shape: [-1.0 - join.progress, scale, turn[0], turn[1]],
             });
         }
         true
@@ -82,7 +90,7 @@ impl Painter<'_> {
             });
             visual.background = visual
                 .background
-                .with_alpha(visual.background.a * self.glass_tint);
+                .with_alpha(visual.background.a * self.glass_material.tint());
         }
         if visual.lens {
             self.lens(rect, radius, opacity);

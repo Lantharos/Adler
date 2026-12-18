@@ -21,7 +21,9 @@ pub use motion::Motion;
 pub use output::OutputInfo;
 pub use shortcuts::{LockKeys, ShortcutEvent, ShortcutOptions, ShortcutPhase};
 pub use sources::{EngineName, InputProperty, InputSource, ListedSources, PropertyKind};
-pub use surface::glass::{GlassArea, GlassLens, GlassMaterial, GlassRole, GlassScheme};
+pub use surface::glass::{
+    DropSide, GlassArea, GlassDrop, GlassLens, GlassMaterial, GlassRole, GlassScheme,
+};
 pub use surface::pane::{Frame, SurfaceId};
 pub use surface::popup::{Direction, PopupPosition};
 pub use surface::present::Dmabuf;

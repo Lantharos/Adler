@@ -53,7 +53,7 @@ export interface ImageProps {
   onClick?: () => void;
 }
 
-export const fluidCloseMs = 215;
+export const fluidCloseMs = 255;
 
 export interface PopupProps {
   fluid?: boolean | (() => boolean | number);
@@ -211,15 +211,16 @@ function popup(props: PopupProps): AdlerNode {
   const id = host.create();
   const { side = "bottom", align = "center", gap = 0, shift = 0, fromCenter = false, grab = true, onClose, children } = props;
   const { fluid } = props;
-  const place = (open?: boolean | number) => host.popup(id, side, align, gap, shift, fromCenter, grab, open);
+  const overlap = fluid !== undefined && gap > 0 ? 2 : 0;
+  const place = (open?: boolean | number) => host.popup(id, side, align, gap, overlap, shift, fromCenter, grab, open);
   if (typeof fluid === "function") createEffect(() => place(fluid()));
   else place(fluid);
-  if (fluid !== undefined && gap > 0) {
+  if (overlap) {
     const edge = { top: 2, bottom: 0, left: 1, right: 3 }[side];
     applyStyle(id, { style: () => {
       const style = { ...props.classes, ...(typeof props.style === "function" ? props.style() : props.style) };
       const padding: NonNullable<Style["padding"]> = style.padding ? [...style.padding] : [0, 0, 0, 0];
-      padding[edge]! += gap;
+      padding[edge]! += gap + overlap;
       return { ...style, padding };
     } });
   } else applyStyle(id, props);
