@@ -33,6 +33,28 @@ fn fuse(a: f32, b: f32, softness: f32) -> f32 {
     return min(a, b) - overlap * overlap * 0.25 / softness;
 }
 
+fn glass_fill(quad: QuadOut, edge: f32, near: f32, border: f32) -> vec4<f32> {
+    let coverage = smoothstep(-0.5, 0.5, edge);
+    let fill = smoothstep(border - 0.5, border + 0.5, edge);
+    let rim = smoothstep(0.0, border * 2.5, near);
+    return quad.color * fill + quad.border_color * (coverage - fill) * rim;
+}
+
+fn returning(quad: QuadOut, progress: f32, border: f32) -> vec4<f32> {
+    let x = quad.local.x;
+    let y = quad.local.y + quad.half_size.y;
+    let depth = 2.0 * quad.half_size.y;
+    let tip = depth * 1.25 * (1.0 - smoothstep(0.4, 0.9, progress));
+    let radius = min(quad.half_size.x * 0.44, tip * 0.58);
+    let center = tip - radius;
+    let stem = length(vec2<f32>(x, y - clamp(y, 0.0, center))) - radius * 0.73;
+    let head = length(vec2<f32>(x, y - center)) - radius;
+    let joint = max(0.01, radius * 0.74);
+    let near = min(y, depth - y);
+    let edge = -fuse(near, fuse(stem, head, joint), joint);
+    return glass_fill(quad, edge, near, border);
+}
+
 fn droplet(quad: QuadOut, progress: f32, border: f32) -> vec4<f32> {
     let width = quad.half_size.x;
     let height = quad.half_size.y;
@@ -52,10 +74,8 @@ fn droplet(quad: QuadOut, progress: f32, border: f32) -> vec4<f32> {
     let lobes = fuse(panel, anchor, soft);
     let drop = fuse(lobes, bead, max(width * 0.22, soft));
     let edge = -fuse(near, drop, max(soft * 0.8, width * 0.16));
-    let coverage = smoothstep(-0.5, 0.5, edge);
+    let color = glass_fill(quad, edge, near, border);
     let fill = smoothstep(border - 0.5, border + 0.5, edge);
-    let rim = smoothstep(0.0, border * 2.5, near);
-    let color = quad.color * fill + quad.border_color * (coverage - fill) * rim;
     let glint = length(local + radius * vec2<f32>(0.35, 0.46));
     let shine = 1.0 - smoothstep(0.04 * radius, 0.33 * radius, glint);
     let light = smoothstep(0.48, 0.63, progress) * shine * fill;
@@ -67,7 +87,11 @@ fn fs_main(quad: QuadOut) -> @location(0) vec4<f32> {
     let radius = quad.shape.x;
     let border = quad.shape.y;
     if radius < 0.0 {
-        return droplet(quad, -radius - 1.0, border);
+        let progress = -radius - 2.0;
+        if progress < 0.0 {
+            return returning(quad, -progress, border);
+        }
+        return droplet(quad, progress, border);
     }
     if border < 0.0 {
         let blur = -border;

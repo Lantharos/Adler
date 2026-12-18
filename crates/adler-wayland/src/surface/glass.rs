@@ -55,7 +55,7 @@ pub struct GlassDrop {
     pub center: i32,
     pub width: i32,
     pub depth: i32,
-    pub progress: u32,
+    pub progress: i32,
 }
 
 pub(crate) struct Glass {

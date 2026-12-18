@@ -68,7 +68,7 @@ impl Painter<'_> {
                 rect: pixels(rect, scale),
                 color: drawn.fade(fill.with_alpha(fill.a.max(0.24))),
                 border_color: drawn.fade(visual.border.color.with_alpha(0.4)),
-                shape: [-1.0 - join.progress, scale, turn[0], turn[1]],
+                shape: [-2.0 - join.progress, scale, turn[0], turn[1]],
             });
         }
         true

@@ -27,6 +27,7 @@ struct Flight {
 #[derive(Default)]
 pub(crate) struct Fluid {
     target: bool,
+    returning: bool,
     flight: Option<Flight>,
     tracking: Option<(Instant, f32, f32)>,
     pub(crate) shown: Option<DropFrame>,
@@ -67,7 +68,7 @@ impl Bridge {
             center: self.center.round() as i32,
             width: self.width.round() as i32,
             depth: depth + self.overlap as i32,
-            progress: (self.progress * 1000.0).round() as u32,
+            progress: (self.progress * 1000.0).round() as i32,
         }
     }
 
@@ -91,7 +92,7 @@ impl Bridge {
     }
 
     pub(crate) fn tint(self) -> f32 {
-        smooth((self.progress - 0.65) / 0.25)
+        smooth((self.progress.abs() - 0.65) / 0.25)
     }
 }
 
@@ -116,6 +117,16 @@ impl Fluid {
     }
 
     pub(crate) fn progress(&mut self, target: FluidTarget, instant: bool) -> [f32; 2] {
+        let [spread, rise] = self.advance(target, instant);
+        if rise >= 0.9 {
+            self.returning = true;
+        } else if rise <= 0.0 {
+            self.returning = false;
+        }
+        [spread, if self.returning { -rise } else { rise }]
+    }
+
+    fn advance(&mut self, target: FluidTarget, instant: bool) -> [f32; 2] {
         let now = Instant::now();
         if let FluidTarget::Track(value) = target {
             let value = value.clamp(0.0, 1.0);
@@ -178,8 +189,9 @@ impl DropFrame {
         anchor: [f32; 4],
         rect: [f32; 4],
         radius: f32,
-        [spread, rise]: [f32; 2],
+        [spread, progress]: [f32; 2],
     ) -> Self {
+        let rise = progress.abs();
         let vertical = matches!(placement.side, Side::Top | Side::Bottom);
         let reverse = matches!(placement.side, Side::Top | Side::Left);
         let [x, y, width, height] = rect;
@@ -206,7 +218,12 @@ impl DropFrame {
         let offset = (center - bud * 0.5) * (1.0 - spread);
         let lift = smooth(rise / 0.52) * (1.0 - smooth((rise - 0.52) / 0.48));
         let reach = (seed * 0.45).min(gap * 6.0).min(length * 0.28);
-        let pull = (1.0 - rise) * gap * 0.82 + stretch - reach * lift;
+        let travel = if progress < 0.0 {
+            1.0 - 0.35 * smooth((0.9 - rise) / 0.3)
+        } else {
+            1.0
+        };
+        let pull = (1.0 - rise) * gap * 0.82 + stretch - reach * lift * travel;
         let advance = if reverse {
             length - depth + pull
         } else {
@@ -243,7 +260,7 @@ impl DropFrame {
                     width: wide,
                     end,
                     overlap: placement.overlap,
-                    progress: rise,
+                    progress,
                 })
             } else {
                 None
