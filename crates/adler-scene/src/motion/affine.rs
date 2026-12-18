@@ -19,6 +19,9 @@ impl Affine {
     };
 
     pub(crate) fn around(origin: (f32, f32), pose: Pose) -> Self {
+        if pose == Pose::REST {
+            return Self::IDENTITY;
+        }
         let (sin, cos) = pose.rotate().to_radians().sin_cos();
         let scale = pose.scale();
         let turned = (
@@ -65,6 +68,12 @@ impl Affine {
     }
 
     pub(crate) fn unapply(self, (x, y): (f32, f32)) -> (f32, f32) {
+        if self == Self::IDENTITY {
+            return (x, y);
+        }
+        if self.scale == 0.0 {
+            return (f32::NAN, f32::NAN);
+        }
         let (dx, dy) = ((x - self.x) / self.scale, (y - self.y) / self.scale);
         (
             self.cos * dx + self.sin * dy,

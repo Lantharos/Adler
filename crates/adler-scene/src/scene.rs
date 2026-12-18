@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use adler_text::{GlyphAtlas, TextLayout, TextSystem};
 use taffy::prelude::TaffyMaxContent;
-use taffy::{AvailableSpace, NodeId, Size, Style, TaffyTree};
+use taffy::{AvailableSpace, NodeId, Size, Style, TaffyTree, TraversePartialTree};
 
 use crate::damage::DamageTracker;
 use crate::element::States;
@@ -226,6 +226,9 @@ impl Scene {
         surface.size = size;
         for index in 0..self.text_nodes.len() {
             let id = self.text_nodes[index];
+            if self.top(id) != root.0 {
+                continue;
+            }
             let unshaped = self
                 .tree
                 .get_node_context(id)
@@ -273,13 +276,11 @@ impl Scene {
                 )
             })
             .expect("layout of a valid tree succeeds");
-        let inside: Vec<NodeId> = self
-            .text_nodes
-            .iter()
-            .copied()
-            .filter(|&id| self.top(id) == root.0)
-            .collect();
-        for id in inside {
+        for index in 0..self.text_nodes.len() {
+            let id = self.text_nodes[index];
+            if self.top(id) != root.0 {
+                continue;
+            }
             let content_width = self
                 .tree
                 .layout(id)
@@ -318,7 +319,10 @@ impl Scene {
         let open = placement.fluid?;
         let owner = surface.owner?;
         let anchor = self.rect(Node(owner))?;
-        let holder = *self.tree.children(root.0).ok()?.first()?;
+        if self.tree.child_count(root.0) == 0 {
+            return None;
+        }
+        let holder = self.tree.get_child_id(root.0, 0);
         let radius = self.tree.get_node_context(holder)?.visual.radius;
         let mut rect = self.rect(Node(holder))?;
         if let Some(frame) = &surface.frame {
@@ -349,9 +353,10 @@ impl Scene {
         let frame = surface.frame.as_ref().map(|frame| (root.0, frame.shown));
         let height = frame.map_or(laid_out, |(_, size)| size[1]);
         let glass_material = surface.glass_material;
+        atlas.maintain();
         let mut damage = std::mem::take(&mut surface.damage);
         let mut motions = std::mem::take(&mut surface.motions);
-        damage.begin();
+        damage.begin(atlas.epoch());
         motions.begin(self.still);
         self.prepare_inks(root.0, scale);
         let mut painter = Painter {

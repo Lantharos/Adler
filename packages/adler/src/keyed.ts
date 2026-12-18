@@ -21,6 +21,7 @@ export function For<T, K>(props: ForProps<T, K>): Child {
     const next = new Map<K, Item<T>>();
     for (const value of props.each()) {
       const key = props.by(value);
+      if (next.has(key)) continue;
       const known = items.get(key);
       if (known) {
         known.set(() => value);

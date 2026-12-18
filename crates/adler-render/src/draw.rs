@@ -15,6 +15,12 @@ type Access = (
     u32,
 );
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BoundTexture {
+    Atlas,
+    Image(u64),
+}
+
 pub(crate) struct Draw<'a> {
     pub(crate) gpu: &'a Gpu,
     pub(crate) pipelines: &'a Pipelines,
@@ -94,13 +100,19 @@ impl Draw<'_> {
                 bytemuck::cast_slice(&[width, height, atlas, atlas]),
             );
             let mut rounding = None;
-            let mut atlas_bound = false;
+            let mut last_scissor = None;
+            let mut last_pipeline = None;
+            let mut last_buffer = None;
+            let mut bound = None;
             for batch in &list.batches {
                 let visible = region.intersect(batch.clip);
                 if visible.is_empty() {
                     continue;
                 }
-                device.cmd_set_scissor(cmd, 0, &[scissor(visible)]);
+                if last_scissor != Some(visible) {
+                    device.cmd_set_scissor(cmd, 0, &[scissor(visible)]);
+                    last_scissor = Some(visible);
+                }
                 if rounding != Some(batch.rounding) {
                     self.round(batch.rounding);
                     rounding = Some(batch.rounding);
@@ -108,20 +120,28 @@ impl Draw<'_> {
                 let (pipeline, buffer) = match batch.kind {
                     BatchKind::Quads => (self.pipelines.quad, self.frame.quads.buffer),
                     BatchKind::Glyphs => {
-                        if !atlas_bound {
+                        if bound != Some(BoundTexture::Atlas) {
                             self.bind(self.atlas.view, self.atlas.sampler);
-                            atlas_bound = true;
+                            bound = Some(BoundTexture::Atlas);
                         }
                         (self.pipelines.glyph, self.frame.glyphs.buffer)
                     }
                     BatchKind::Image(id) => {
-                        self.bind(self.textures.view(id), self.textures.sampler);
-                        atlas_bound = false;
+                        if bound != Some(BoundTexture::Image(id)) {
+                            self.bind(self.textures.view(id), self.textures.sampler);
+                            bound = Some(BoundTexture::Image(id));
+                        }
                         (self.pipelines.image, self.frame.images.buffer)
                     }
                 };
-                device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipeline);
-                device.cmd_bind_vertex_buffers(cmd, 0, &[buffer], &[0]);
+                if last_pipeline != Some(pipeline) {
+                    device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipeline);
+                    last_pipeline = Some(pipeline);
+                }
+                if last_buffer != Some(buffer) {
+                    device.cmd_bind_vertex_buffers(cmd, 0, &[buffer], &[0]);
+                    last_buffer = Some(buffer);
+                }
                 device.cmd_draw(cmd, 4, batch.count, 0, batch.start);
             }
             device.cmd_end_rendering(cmd);

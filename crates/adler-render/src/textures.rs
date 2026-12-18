@@ -32,7 +32,6 @@ impl Texture {
 
 pub(crate) struct Textures {
     textures: HashMap<u64, Texture>,
-    uploads: Vec<(usize, HostBuffer)>,
     pub(crate) sampler: vk::Sampler,
     frame: u64,
 }
@@ -53,7 +52,6 @@ impl Textures {
         };
         Ok(Self {
             textures: HashMap::new(),
-            uploads: Vec::new(),
             sampler,
             frame: 0,
         })
@@ -63,31 +61,37 @@ impl Textures {
         self.textures[&id].view
     }
 
-    pub(crate) fn frame_reused(&mut self, gpu: &Gpu, slot: usize) {
-        self.uploads.retain_mut(|(owner, buffer)| {
-            let done = *owner == slot;
-            if done {
-                buffer.destroy(gpu);
-            }
-            !done
-        });
-    }
-
     pub(crate) fn prepare(
         &mut self,
         gpu: &Gpu,
         cmd: vk::CommandBuffer,
-        slot: usize,
+        staging: &mut HostBuffer,
         images: &[Image],
     ) -> Result<(), Error> {
         self.frame += 1;
+        let mut pending: Vec<&Image> = Vec::new();
         for image in images {
             if let Some(texture) = self.textures.get_mut(&image.id) {
                 texture.last_used = self.frame;
                 continue;
             }
-            let texture = self.upload(gpu, cmd, slot, image)?;
-            self.textures.insert(image.id, texture);
+            if image.width == 0 || image.height == 0 || image.pixels.is_empty() {
+                continue;
+            }
+            if !pending.iter().any(|queued| queued.id == image.id) {
+                pending.push(image);
+            }
+        }
+        if !pending.is_empty() {
+            let total: u64 = pending.iter().map(|image| image.pixels.len() as u64).sum();
+            staging.reserve(gpu, total)?;
+            let mut offset = 0usize;
+            for picture in pending {
+                staging.write_at(offset, &picture.pixels);
+                let texture = self.upload(gpu, cmd, (staging.buffer, offset as u64), picture)?;
+                self.textures.insert(picture.id, texture);
+                offset += picture.pixels.len();
+            }
         }
         let frame = self.frame;
         let mut available = WARM_BYTES;
@@ -163,6 +167,10 @@ impl Textures {
             height,
             depth: 1,
         };
+        let mut usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST;
+        if levels > 1 {
+            usage |= vk::ImageUsageFlags::TRANSFER_SRC;
+        }
         let image = unsafe {
             device.create_image(
                 &vk::ImageCreateInfo::default()
@@ -173,37 +181,54 @@ impl Textures {
                     .array_layers(1)
                     .samples(vk::SampleCountFlags::TYPE_1)
                     .tiling(vk::ImageTiling::OPTIMAL)
-                    .usage(
-                        vk::ImageUsageFlags::SAMPLED
-                            | vk::ImageUsageFlags::TRANSFER_SRC
-                            | vk::ImageUsageFlags::TRANSFER_DST,
-                    )
+                    .usage(usage)
                     .initial_layout(vk::ImageLayout::UNDEFINED),
                 None,
             )?
         };
         let requirements = unsafe { device.get_image_memory_requirements(image) };
-        let memory = unsafe {
+        let memory_type = match gpu.memory_type(requirements, vk::MemoryPropertyFlags::DEVICE_LOCAL)
+        {
+            Ok(memory_type) => memory_type,
+            Err(error) => {
+                unsafe { device.destroy_image(image, None) };
+                return Err(error);
+            }
+        };
+        let memory = match unsafe {
             device.allocate_memory(
                 &vk::MemoryAllocateInfo::default()
                     .allocation_size(requirements.size)
-                    .memory_type_index(
-                        gpu.memory_type(requirements, vk::MemoryPropertyFlags::DEVICE_LOCAL)?,
-                    ),
+                    .memory_type_index(memory_type),
                 None,
-            )?
+            )
+        } {
+            Ok(memory) => memory,
+            Err(error) => {
+                unsafe { device.destroy_image(image, None) };
+                return Err(error.into());
+            }
         };
-        unsafe { device.bind_image_memory(image, memory, 0)? };
-        let view = unsafe {
-            device.create_image_view(
-                &vk::ImageViewCreateInfo::default()
-                    .image(image)
-                    .view_type(vk::ImageViewType::TYPE_2D)
-                    .format(format)
-                    .subresource_range(mip_range(0, levels)),
-                None,
-            )?
-        };
+        let view =
+            match unsafe { device.bind_image_memory(image, memory, 0) }.and_then(|()| unsafe {
+                device.create_image_view(
+                    &vk::ImageViewCreateInfo::default()
+                        .image(image)
+                        .view_type(vk::ImageViewType::TYPE_2D)
+                        .format(format)
+                        .subresource_range(mip_range(0, levels)),
+                    None,
+                )
+            }) {
+                Ok(view) => view,
+                Err(error) => {
+                    unsafe {
+                        device.destroy_image(image, None);
+                        device.free_memory(memory, None);
+                    }
+                    return Err(error.into());
+                }
+            };
         Ok(Texture {
             image,
             memory,
@@ -218,7 +243,7 @@ impl Textures {
         &mut self,
         gpu: &Gpu,
         cmd: vk::CommandBuffer,
-        slot: usize,
+        (staging_buffer, staging_offset): (vk::Buffer, u64),
         picture: &Image,
     ) -> Result<Texture, Error> {
         let device = &gpu.device;
@@ -231,12 +256,6 @@ impl Textures {
         let mut texture = self.allocate(gpu, picture.width, picture.height, levels)?;
         texture.source = Some(Arc::downgrade(&picture.pixels));
         let image = texture.image;
-        let mut staging = HostBuffer::new(
-            gpu,
-            picture.pixels.len() as u64,
-            vk::BufferUsageFlags::TRANSFER_SRC,
-        )?;
-        staging.write_at(0, &picture.pixels);
         let barrier = |range: vk::ImageSubresourceRange,
                        from: vk::ImageLayout,
                        to: vk::ImageLayout,
@@ -268,10 +287,11 @@ impl Textures {
         unsafe {
             device.cmd_copy_buffer_to_image(
                 cmd,
-                staging.buffer,
+                staging_buffer,
                 image,
                 vk::ImageLayout::TRANSFER_DST_OPTIMAL,
                 &[vk::BufferImageCopy::default()
+                    .buffer_offset(staging_offset)
                     .image_subresource(mip_layers(0))
                     .image_extent(extent)],
             );
@@ -334,16 +354,12 @@ impl Textures {
                 vk::AccessFlags2::SHADER_SAMPLED_READ,
             ],
         );
-        self.uploads.push((slot, staging));
         Ok(texture)
     }
 
     pub(crate) fn destroy(&mut self, gpu: &Gpu) {
         for texture in self.textures.values() {
             texture.destroy(gpu);
-        }
-        for (_, buffer) in &mut self.uploads {
-            buffer.destroy(gpu);
         }
         unsafe { gpu.device.destroy_sampler(self.sampler, None) };
     }
@@ -406,17 +422,19 @@ fn copy_into(
             )
         };
     };
+    let (src_stage, src_access) = if from == vk::ImageLayout::UNDEFINED {
+        (vk::PipelineStageFlags2::NONE, vk::AccessFlags2::NONE)
+    } else {
+        (
+            vk::PipelineStageFlags2::FRAGMENT_SHADER,
+            vk::AccessFlags2::SHADER_SAMPLED_READ,
+        )
+    };
     barrier(
         from,
         vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-        [
-            vk::PipelineStageFlags2::FRAGMENT_SHADER,
-            vk::PipelineStageFlags2::COPY,
-        ],
-        [
-            vk::AccessFlags2::SHADER_SAMPLED_READ,
-            vk::AccessFlags2::TRANSFER_WRITE,
-        ],
+        [src_stage, vk::PipelineStageFlags2::COPY],
+        [src_access, vk::AccessFlags2::TRANSFER_WRITE],
     );
     unsafe {
         device.cmd_copy_buffer_to_image(

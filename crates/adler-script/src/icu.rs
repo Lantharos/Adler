@@ -17,9 +17,19 @@ pub(crate) fn use_system_data() {
         return;
     }
     let data = unsafe { libc::dlsym(library, DATA_SYMBOL.as_ptr()) };
+    if data.is_null() {
+        eprintln!(
+            "adler: {} doesn't expose {}",
+            DATA_LIBRARY.to_string_lossy(),
+            DATA_SYMBOL.to_string_lossy()
+        );
+        unsafe { libc::dlclose(library) };
+        return;
+    }
     let mut status = 0;
     unsafe { udata_setCommonData_78(data, &mut status) };
     if status > 0 {
         eprintln!("adler: ICU refused the system's locale data (error {status})");
+        unsafe { libc::dlclose(library) };
     }
 }

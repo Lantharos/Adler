@@ -11,7 +11,7 @@ use crate::draw::Draw;
 use crate::frame::Frame;
 use crate::gpu::Gpu;
 use crate::pipelines::Pipelines;
-use crate::present::{Format, NewTarget, Surface, WarmTargets};
+use crate::present::{Format, NewTarget, Surface, Target, WarmTargets};
 use crate::textures::Textures;
 
 const FRAMES_IN_FLIGHT: usize = 2;
@@ -37,6 +37,7 @@ pub struct Renderer {
     new_targets: Vec<NewTarget>,
     warm: WarmTargets,
     retired: Vec<u32>,
+    retiring: Vec<Target>,
 }
 
 impl Renderer {
@@ -62,7 +63,28 @@ impl Renderer {
             new_targets: Vec::new(),
             warm: WarmTargets::default(),
             retired: Vec::new(),
+            retiring: Vec::new(),
         })
+    }
+
+    fn reap_retiring(&mut self) {
+        let gpu = &self.gpu;
+        self.retiring.retain_mut(|target| {
+            if target.is_free(gpu).unwrap_or(false) {
+                target.destroy(gpu);
+                false
+            } else {
+                true
+            }
+        });
+    }
+
+    fn retire(&mut self, targets: Vec<Target>) {
+        for target in targets {
+            self.retired.push(target.id);
+            self.retiring.push(target);
+        }
+        self.reap_retiring();
     }
 
     pub fn add_surface(&mut self, surface: u32, size: (u32, u32)) {
@@ -72,20 +94,21 @@ impl Renderer {
     pub fn remove_surface(&mut self, surface: u32, reusable: bool) -> Result<(), Error> {
         if let Some(removed) = self.surfaces.remove(&surface) {
             self.warm
-                .release(removed, reusable, &self.gpu, &mut self.retired)?;
+                .release(removed, reusable, &mut self.retired, &mut self.retiring);
+            self.reap_retiring();
         }
         Ok(())
     }
 
     pub fn resize(&mut self, surface: u32, size: (u32, u32)) -> Result<(), Error> {
-        let retired = pool(&mut self.surfaces, surface).resize(&self.gpu, size)?;
-        self.retired.extend(retired);
+        let retired = pool(&mut self.surfaces, surface).resize(size);
+        self.retire(retired);
         Ok(())
     }
 
     pub fn reserve(&mut self, surface: u32, size: (u32, u32)) -> Result<(), Error> {
-        let retired = pool(&mut self.surfaces, surface).reserve(&self.gpu, size)?;
-        self.retired.extend(retired);
+        let retired = pool(&mut self.surfaces, surface).reserve(size);
+        self.retire(retired);
         Ok(())
     }
 
@@ -161,13 +184,15 @@ impl Renderer {
         region: Region,
         clear: [f32; 4],
     ) -> Result<(), Error> {
-        let device = &self.gpu.device;
         let frame = &mut self.frames[self.current];
         unsafe {
-            device.wait_for_fences(&[frame.fence], true, u64::MAX)?;
-            device.reset_fences(&[frame.fence])?;
+            self.gpu
+                .device
+                .wait_for_fences(&[frame.fence], true, u64::MAX)?;
+            self.gpu.device.reset_fences(&[frame.fence])?;
         }
-        self.textures.frame_reused(&self.gpu, self.current);
+        self.reap_retiring();
+        let frame = &mut self.frames[self.current];
         frame
             .quads
             .write(&self.gpu, bytemuck::cast_slice(&list.quads))?;
@@ -179,7 +204,7 @@ impl Renderer {
             .write(&self.gpu, bytemuck::cast_slice(&list.images))?;
         frame.begin(&self.gpu)?;
         self.textures
-            .prepare(&self.gpu, frame.cmd, self.current, &list.textures)?;
+            .prepare(&self.gpu, frame.cmd, &mut frame.upload, &list.textures)?;
         self.textures
             .paint(&self.gpu, frame.cmd, &mut frame.canvas, &list.canvases)?;
         self.atlas
@@ -204,8 +229,8 @@ impl Renderer {
             .stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)];
         let commands = [vk::CommandBufferSubmitInfo::default().command_buffer(frame.cmd)];
         unsafe {
-            device.end_command_buffer(frame.cmd)?;
-            device.queue_submit2(
+            self.gpu.device.end_command_buffer(frame.cmd)?;
+            self.gpu.device.queue_submit2(
                 self.gpu.queue,
                 &[vk::SubmitInfo2::default()
                     .command_buffer_infos(&commands)
@@ -242,6 +267,9 @@ impl Drop for Renderer {
             }
             for surface in self.surfaces.values_mut() {
                 surface.destroy(gpu);
+            }
+            for target in &mut self.retiring {
+                target.destroy(gpu);
             }
             self.warm.destroy(gpu);
             self.atlas.destroy(gpu);

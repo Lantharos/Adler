@@ -1,5 +1,7 @@
 use std::io::Write;
 use std::os::fd::AsFd;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use rustix::fs::{MemfdFlags, memfd_create};
 use wayland_client::protocol::wl_data_device_manager::DndAction;
@@ -15,6 +17,9 @@ use crate::surface::pane::Globals;
 
 const URI_LIST: &str = "text/uri-list";
 const ICON_SIZE: i32 = 48;
+const MAX_SEND_THREADS: usize = 8;
+
+static ACTIVE_SENDS: AtomicUsize = AtomicUsize::new(0);
 
 pub struct DragIcon<'a> {
     pub width: u32,
@@ -38,7 +43,7 @@ impl Drop for Icon {
 
 pub(crate) struct Given {
     source: wl_data_source::WlDataSource,
-    uris: Vec<u8>,
+    uris: Arc<[u8]>,
     _icon: Option<Icon>,
 }
 
@@ -81,14 +86,23 @@ impl Giving<'_> {
                 .flat_map(|uri| [uri.as_bytes(), b"\r\n"])
                 .flatten()
                 .copied()
-                .collect(),
+                .collect::<Vec<_>>()
+                .into(),
             _icon: icon,
         }
     }
 
     fn icon(&self, icon: &DragIcon<'_>, qh: &QueueHandle<State>) -> Option<Icon> {
-        let stride = icon.width as i32 * 4;
-        let len = stride * icon.height as i32;
+        if icon.width == 0 || icon.height == 0 {
+            return None;
+        }
+        let width = i32::try_from(icon.width).ok()?;
+        let height = i32::try_from(icon.height).ok()?;
+        let stride = width.checked_mul(4)?;
+        let len = stride.checked_mul(height)?;
+        if icon.premultiplied_rgba.len() != len as usize {
+            return None;
+        }
         let memory = memfd_create("adler-drag-icon", MemfdFlags::CLOEXEC).ok()?;
         let argb: Vec<u8> = icon
             .premultiplied_rgba
@@ -101,23 +115,15 @@ impl Giving<'_> {
             .write_all(&argb)
             .ok()?;
         let pool = self.shm.create_pool(memory.as_fd(), len, qh, ());
-        let buffer = pool.create_buffer(
-            0,
-            icon.width as i32,
-            icon.height as i32,
-            stride,
-            wl_shm::Format::Argb8888,
-            qh,
-            (),
-        );
+        let buffer = pool.create_buffer(0, width, height, stride, wl_shm::Format::Argb8888, qh, ());
         pool.destroy();
         let surface = self.globals.compositor.create_surface(qh, ());
         let viewport = self.globals.viewporter.get_viewport(&surface, qh, ());
-        let (width, height) = fit(icon.width, icon.height);
-        viewport.set_destination(width, height);
+        let (dest_w, dest_h) = fit(icon.width, icon.height);
+        viewport.set_destination(dest_w, dest_h);
         surface.attach(Some(&buffer), 0, 0);
-        surface.offset(-width / 2, -height / 2);
-        surface.damage_buffer(0, 0, icon.width as i32, icon.height as i32);
+        surface.offset(-dest_w / 2, -dest_h / 2);
+        surface.damage_buffer(0, 0, width, height);
         surface.commit();
         Some(Icon {
             surface,
@@ -148,7 +154,16 @@ impl Dispatch<wl_data_source::WlDataSource, ()> for State {
         match event {
             wl_data_source::Event::Send { mime_type, fd } if mime_type == URI_LIST => {
                 if let Some(given) = &state.given {
-                    let _ = std::fs::File::from(fd).write_all(&given.uris);
+                    let prev = ACTIVE_SENDS.fetch_add(1, Ordering::AcqRel);
+                    if prev < MAX_SEND_THREADS {
+                        let uris = given.uris.clone();
+                        std::thread::spawn(move || {
+                            let _ = std::fs::File::from(fd).write_all(&uris);
+                            ACTIVE_SENDS.fetch_sub(1, Ordering::Release);
+                        });
+                    } else {
+                        ACTIVE_SENDS.fetch_sub(1, Ordering::Release);
+                    }
                 }
             }
             wl_data_source::Event::Cancelled | wl_data_source::Event::DndFinished => {

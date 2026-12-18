@@ -1,5 +1,7 @@
 use std::time::{Duration, Instant};
 
+const MAX_DELAY_MS: f64 = 365.0 * 24.0 * 60.0 * 60.0 * 1000.0;
+
 #[derive(Default)]
 pub(crate) struct Timers {
     next: u32,
@@ -8,9 +10,16 @@ pub(crate) struct Timers {
 
 impl Timers {
     pub(crate) fn add(&mut self, milliseconds: f64) -> u32 {
-        self.next += 1;
-        let delay = Duration::from_secs_f64(milliseconds.max(0.0) / 1000.0);
-        self.pending.push((Instant::now() + delay, self.next));
+        self.next = self.next.wrapping_add(1).max(1);
+        let clamped = if milliseconds.is_finite() {
+            milliseconds.clamp(0.0, MAX_DELAY_MS)
+        } else {
+            0.0
+        };
+        let delay = Duration::try_from_secs_f64(clamped / 1000.0).unwrap_or(Duration::ZERO);
+        if let Some(at) = Instant::now().checked_add(delay) {
+            self.pending.push((at, self.next));
+        }
         self.next
     }
 

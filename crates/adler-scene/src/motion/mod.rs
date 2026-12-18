@@ -142,7 +142,9 @@ impl Motions {
     pub(crate) fn place(&mut self, key: &str, position: (f32, f32), fade_in: bool) -> Pose {
         let generation = self.generation;
         let now = self.now;
-        let place = self.places.entry(key.to_owned()).or_insert_with(|| {
+        let place = if let Some(place) = self.places.get_mut(key) {
+            place
+        } else {
             let from = if fade_in {
                 Pose::REST.transparent()
             } else {
@@ -150,8 +152,10 @@ impl Motions {
             };
             let mut slide = Animated::at(from, Phase::Rest);
             slide.aim(Pose::REST, Spring::QUICK, Duration::ZERO, now);
-            Place { position, slide }
-        });
+            self.places
+                .entry(key.to_owned())
+                .or_insert(Place { position, slide })
+        };
         if self.still {
             place.position = position;
             place.slide = Animated::at(Pose::REST, Phase::Rest);
@@ -180,10 +184,13 @@ impl Motions {
             return target;
         }
         let (generation, now) = (self.generation, self.now);
-        let morph = self
-            .morphs
-            .entry(key.to_owned())
-            .or_insert_with(|| Morph::at(holder, target));
+        let morph = if let Some(morph) = self.morphs.get_mut(key) {
+            morph
+        } else {
+            self.morphs
+                .entry(key.to_owned())
+                .or_insert_with(|| Morph::at(holder, target))
+        };
         morph.seen = generation;
         morph.advance(holder, target, spring, now)
     }

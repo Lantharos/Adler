@@ -1,5 +1,6 @@
 use std::io::Write;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, event_created_child};
@@ -11,6 +12,9 @@ use wayland_protocols::ext::data_control::v1::client::{
 };
 
 use crate::state::State;
+
+const MAX_CLIPBOARD_WRITERS: usize = 8;
+static ACTIVE_WRITERS: AtomicUsize = AtomicUsize::new(0);
 
 pub(crate) struct Clipboard {
     manager: ExtDataControlManagerV1,
@@ -127,8 +131,16 @@ impl Dispatch<ExtDataControlSourceV1, ()> for State {
             ext_data_control_source_v1::Event::Send { mime_type, fd }
                 if mime_type == copied.mime =>
             {
-                let bytes = copied.bytes.clone();
-                std::thread::spawn(move || std::fs::File::from(fd).write_all(&bytes));
+                let prev = ACTIVE_WRITERS.fetch_add(1, Ordering::AcqRel);
+                if prev < MAX_CLIPBOARD_WRITERS {
+                    let bytes = copied.bytes.clone();
+                    std::thread::spawn(move || {
+                        let _ = std::fs::File::from(fd).write_all(&bytes);
+                        ACTIVE_WRITERS.fetch_sub(1, Ordering::Release);
+                    });
+                } else {
+                    ACTIVE_WRITERS.fetch_sub(1, Ordering::Release);
+                }
             }
             ext_data_control_source_v1::Event::Cancelled => clipboard.copied = None,
             _ => {}

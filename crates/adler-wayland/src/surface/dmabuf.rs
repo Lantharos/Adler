@@ -8,6 +8,7 @@ use wayland_protocols::wp::linux_dmabuf::zv1::client::{
 use crate::state::State;
 
 const TABLE_ENTRY_BYTES: usize = 16;
+const MAX_TABLE_BYTES: usize = 16 * 1024 * 1024;
 
 pub(crate) struct DmabufFormats {
     pub(crate) main_device: u64,
@@ -26,6 +27,15 @@ pub(crate) struct FeedbackBuilder {
 impl FeedbackBuilder {
     fn read_table(&mut self, fd: OwnedFd, size: u32) {
         let size = size as usize;
+        if size == 0 || size > MAX_TABLE_BYTES {
+            return;
+        }
+        let Ok(stat) = rustix::fs::fstat(&fd) else {
+            return;
+        };
+        if stat.st_size < 0 || (stat.st_size as u64) < size as u64 {
+            return;
+        }
         let Ok(mapped) = (unsafe {
             rustix::mm::mmap(
                 std::ptr::null_mut(),

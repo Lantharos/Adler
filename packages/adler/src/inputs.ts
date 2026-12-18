@@ -38,8 +38,10 @@ const modifierListeners = new Set<(modifiers: Modifiers) => void>();
 
 adler.inputSourcesEvent = (sources, current, listed) =>
   setSources({ sources, current, properties: nested(listed) });
-adler.modifiersEvent = (shift, ctrl, alt, logo) =>
-  modifierListeners.forEach((listener) => listener({ shift, ctrl, alt, logo }));
+adler.modifiersEvent = (shift, ctrl, alt, logo) => {
+  const value = { shift, ctrl, alt, logo };
+  for (const listener of [...modifierListeners]) if (modifierListeners.has(listener)) listener(value);
+};
 
 export const inputSources = sources;
 
@@ -55,9 +57,10 @@ function nested(listed: ListedProperty[]): InputProperty[] {
   const roots: InputProperty[] = [];
   const parents: InputProperty[][] = [roots];
   for (const { depth, ...item } of listed) {
+    const clamped = Math.min(Math.max(0, depth), parents.length - 1);
     const property: InputProperty = { ...item, children: [] };
-    parents[depth]!.push(property);
-    parents[depth + 1] = property.children;
+    parents[clamped]!.push(property);
+    parents[clamped + 1] = property.children;
   }
   return roots;
 }

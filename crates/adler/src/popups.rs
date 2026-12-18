@@ -27,7 +27,13 @@ impl App {
             .collect();
         while !waiting.is_empty() {
             let before = waiting.len();
-            waiting.retain(|popup| !self.place(*popup).is_ok_and(|placed| placed));
+            let mut remaining = Vec::with_capacity(waiting.len());
+            for popup in waiting {
+                if !self.place(popup)? {
+                    remaining.push(popup);
+                }
+            }
+            waiting = remaining;
             if waiting.len() == before {
                 break;
             }

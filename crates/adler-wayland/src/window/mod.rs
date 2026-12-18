@@ -123,7 +123,7 @@ impl Window {
         };
 
         let main = Pane::new(&shared, SurfaceId::MAIN, options.role.glass(), &qh);
-        shared.dmabuf.get_surface_feedback(&main.surface, &qh, ());
+        let feedback = shared.dmabuf.get_surface_feedback(&main.surface, &qh, ());
         let mut state = State::new(cursor_shapes);
         state.outputs.colors = globals.bind(&qh, 1..=1, ()).ok();
         for global in globals.contents().clone_list() {
@@ -201,6 +201,7 @@ impl Window {
             queue.blocking_dispatch(&mut state)?;
         }
         let formats = state.formats.take().expect("the loop waited for formats");
+        feedback.destroy();
         let reveal = (role.lock().is_some() || role.layer_shell().is_some())
             .then(|| globals.bind(&qh, 1..=3, ()).ok())
             .flatten();
@@ -369,6 +370,12 @@ impl Window {
             self.state.surface_ids.remove(&pane.object());
             self.state.panes.remove(&id);
             self.state.glass_materials.remove(&id);
+            if self.state.pointer_surface == id {
+                self.state.pointer_surface = SurfaceId::MAIN;
+            }
+            if self.state.keyboard_surface == Some(id) {
+                self.state.keyboard_surface = None;
+            }
             pane.destroy();
         }
     }
@@ -382,7 +389,14 @@ impl Window {
             && ready.is_empty()
             && !due
         {
-            self.connection.flush()?;
+            let mut want_write = false;
+            match self.connection.flush() {
+                Ok(()) => {}
+                Err(WaylandError::Io(error)) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    want_write = true;
+                }
+                Err(error) => return Err(error.into()),
+            }
             if let Some(guard) = self.queue.prepare_read() {
                 let wake_at = [self.state.keyboard.next_repeat(), wake.deadline]
                     .into_iter()
@@ -397,12 +411,25 @@ impl Window {
                 });
                 let connection = guard.connection_fd();
                 let dropped = self.state.drops.as_ref().and_then(Drops::pipe);
-                let mut fds: Vec<PollFd> = std::iter::once(&connection)
-                    .chain(&dropped)
-                    .chain(&wake.fds)
-                    .map(|fd| PollFd::new(fd, PollFlags::IN))
-                    .collect();
-                poll(&mut fds, timeout.as_ref())?;
+                let conn_flags = if want_write {
+                    PollFlags::IN | PollFlags::OUT
+                } else {
+                    PollFlags::IN
+                };
+                let mut fds: Vec<PollFd> =
+                    Vec::with_capacity(1 + usize::from(dropped.is_some()) + wake.fds.len());
+                fds.push(PollFd::new(&connection, conn_flags));
+                if let Some(dropped) = &dropped {
+                    fds.push(PollFd::new(dropped, PollFlags::IN));
+                }
+                for fd in &wake.fds {
+                    fds.push(PollFd::new(fd, PollFlags::IN));
+                }
+                match poll(&mut fds, timeout.as_ref()) {
+                    Ok(_) => {}
+                    Err(rustix::io::Errno::INTR) => continue,
+                    Err(error) => return Err(error.into()),
+                }
                 let first_wake = 1 + usize::from(dropped.is_some());
                 let receiving = dropped.is_some() && !fds[1].revents().is_empty();
                 ready.extend(
@@ -412,7 +439,10 @@ impl Window {
                         .filter(|(_, fd)| !fd.revents().is_empty())
                         .map(|(index, _)| index),
                 );
-                if !fds[0].revents().is_empty() {
+                if fds[0].revents().contains(PollFlags::IN)
+                    || fds[0].revents().contains(PollFlags::HUP)
+                    || fds[0].revents().contains(PollFlags::ERR)
+                {
                     match guard.read() {
                         Ok(_) => {}
                         Err(WaylandError::Io(error))

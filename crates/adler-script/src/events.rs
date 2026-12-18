@@ -52,20 +52,47 @@ impl Script {
     }
 
     pub fn inked(&mut self, node: Node, inked: &Inked) -> Result<(), Error> {
+        let Some(&node_id) = self.ids.get(&node) else {
+            return Ok(());
+        };
         match inked {
             Inked::Drawn(id, samples) => {
-                let numbers: Vec<f32> = std::iter::once(*id as f32)
-                    .chain(
-                        samples
-                            .iter()
-                            .flat_map(|sample| [sample.x, sample.y, sample.pressure]),
-                    )
-                    .collect();
-                self.dispatch(node, "inkdrawn", &numbers)
+                let count = samples.len() * 3;
+                let mut bytes = Vec::with_capacity(count * 4);
+                for sample in samples {
+                    bytes.extend_from_slice(&sample.x.to_ne_bytes());
+                    bytes.extend_from_slice(&sample.y.to_ne_bytes());
+                    bytes.extend_from_slice(&sample.pressure.to_ne_bytes());
+                }
+                let stroke_id = *id;
+                self.call("inkDrawn", |scope| {
+                    let store = v8::ArrayBuffer::new_backing_store_from_vec(bytes).make_shared();
+                    let buffer = v8::ArrayBuffer::with_backing_store(scope, &store);
+                    let array = v8::Float32Array::new(scope, buffer, 0, count)
+                        .expect("backing store matches float count");
+                    vec![
+                        v8::Integer::new_from_unsigned(scope, node_id).into(),
+                        v8::Integer::new_from_unsigned(scope, stroke_id).into(),
+                        array.into(),
+                    ]
+                })
             }
             Inked::Erased(ids) => {
-                let numbers: Vec<f32> = ids.iter().map(|&id| id as f32).collect();
-                self.dispatch(node, "inkerased", &numbers)
+                let count = ids.len();
+                let mut bytes = Vec::with_capacity(count * 4);
+                for &id in ids {
+                    bytes.extend_from_slice(&id.to_ne_bytes());
+                }
+                self.call("inkErased", |scope| {
+                    let store = v8::ArrayBuffer::new_backing_store_from_vec(bytes).make_shared();
+                    let buffer = v8::ArrayBuffer::with_backing_store(scope, &store);
+                    let array = v8::Uint32Array::new(scope, buffer, 0, count)
+                        .expect("backing store matches u32 count");
+                    vec![
+                        v8::Integer::new_from_unsigned(scope, node_id).into(),
+                        array.into(),
+                    ]
+                })
             }
         }
     }

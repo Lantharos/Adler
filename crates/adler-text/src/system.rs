@@ -21,6 +21,9 @@ pub enum TextAlign {
 
 const TABULAR: &str = "\"tnum\" on";
 const PLAIN_CODE: &str = "\"calt\" off, \"liga\" off";
+const TABULAR_CODE: &str = "\"tnum\" on, \"calt\" off, \"liga\" off";
+const MAX_INTERNED_FAMILIES: usize = 256;
+const MAX_FAMILY_NAME_LEN: usize = 128;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FontFamily {
@@ -51,6 +54,9 @@ pub fn family(name: &str) -> &'static str {
         .expect("no thread panics while naming a family");
     if let Some(known) = names.iter().find(|known| **known == name) {
         return known;
+    }
+    if names.len() >= MAX_INTERNED_FAMILIES || name.len() > MAX_FAMILY_NAME_LEN {
+        return "";
     }
     let kept: &'static str = Box::leak(name.into());
     names.push(kept);
@@ -89,10 +95,13 @@ impl Default for TextSystem {
 
 impl TextSystem {
     pub fn layout(&mut self, text: &str, style: TextStyle) -> TextLayout {
+        let layout = self.shape(text, style);
+        let unconstrained_width = layout.width();
         TextLayout {
-            layout: self.shape(text, style),
+            layout,
             ellipsis: style.truncate.then(|| self.shape(ELLIPSIS, style)),
             max_width: None,
+            unconstrained_width,
         }
     }
 
@@ -120,11 +129,17 @@ impl TextSystem {
                 height,
             )));
         }
-        if style.tabular {
-            builder.push_default(StyleProperty::FontFeatures(TABULAR.into()));
-        }
-        if style.family == FontFamily::Mono {
-            builder.push_default(StyleProperty::FontFeatures(PLAIN_CODE.into()));
+        match (style.tabular, style.family == FontFamily::Mono) {
+            (true, true) => {
+                builder.push_default(StyleProperty::FontFeatures(TABULAR_CODE.into()));
+            }
+            (true, false) => {
+                builder.push_default(StyleProperty::FontFeatures(TABULAR.into()));
+            }
+            (false, true) => {
+                builder.push_default(StyleProperty::FontFeatures(PLAIN_CODE.into()));
+            }
+            (false, false) => {}
         }
         let mut layout = builder.build(text);
         let alignment = match style.align {
@@ -148,6 +163,7 @@ pub struct TextLayout {
     layout: Layout<()>,
     ellipsis: Option<Layout<()>>,
     max_width: Option<f32>,
+    unconstrained_width: f32,
 }
 
 impl TextLayout {
@@ -175,9 +191,14 @@ impl TextLayout {
 
     pub fn fit(&mut self, max_width: Option<f32>) {
         if self.max_width != max_width {
+            let prev = self.max_width;
             self.max_width = max_width;
             if self.ellipsis.is_none() {
-                self.layout.break_all_lines(max_width);
+                let both_fit = prev.is_none_or(|width| width >= self.unconstrained_width)
+                    && max_width.is_none_or(|width| width >= self.unconstrained_width);
+                if !both_fit {
+                    self.layout.break_all_lines(max_width);
+                }
             }
         }
     }

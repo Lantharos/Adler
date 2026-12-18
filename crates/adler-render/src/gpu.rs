@@ -50,7 +50,6 @@ impl Gpu {
             .queue_family_index(family)
             .queue_priorities(&priorities)];
         let extensions = DEVICE_EXTENSIONS.map(CStr::as_ptr);
-        let mut features12 = vk::PhysicalDeviceVulkan12Features::default().timeline_semaphore(true);
         let mut features13 = vk::PhysicalDeviceVulkan13Features::default()
             .dynamic_rendering(true)
             .synchronization2(true);
@@ -61,7 +60,6 @@ impl Gpu {
                 &vk::DeviceCreateInfo::default()
                     .queue_create_infos(&queues)
                     .enabled_extension_names(&extensions)
-                    .push(&mut features12)
                     .push(&mut features13)
                     .push(&mut features14),
                 None,
@@ -136,8 +134,9 @@ fn pick_device(
             .iter()
             .position(|family| family.queue_flags.contains(vk::QueueFlags::GRAPHICS))
         {
-            let name = unsafe { CStr::from_ptr(properties.device_name.as_ptr()) };
-            eprintln!("adler: rendering on {}", name.to_string_lossy());
+            if let Ok(name) = properties.device_name_as_c_str() {
+                eprintln!("adler: rendering on {}", name.to_string_lossy());
+            }
             return Ok((physical, family as u32, render_minor));
         }
     }

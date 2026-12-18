@@ -16,32 +16,48 @@ fn turned(rect: vec4<f32>, corner: vec2<f32>, turn: vec2<f32>) -> vec2<f32> {
     return rect.xy + rect.zw * 0.5 + spun;
 }
 
-fn squircle_distance(p: vec2<f32>, half_size: vec2<f32>, radius: f32) -> f32 {
+fn squircle_params(half_size: vec2<f32>, radius: f32) -> vec2<f32> {
     let limit = min(half_size.x, half_size.y);
     let reach = min(radius * CORNER_REACH, limit);
+    if reach <= 0.0 {
+        return vec2<f32>(0.0, 2.0);
+    }
+    let circle = min(radius, limit);
+    let n = log(0.5) / log(1.0 - CORNER_CUT * circle / reach);
+    return vec2<f32>(reach, n);
+}
+
+fn squircle_distance_fast(p: vec2<f32>, half_size: vec2<f32>, params: vec2<f32>) -> f32 {
+    let reach = params.x;
     let q = abs(p) - half_size + reach;
     if reach <= 0.0 || q.x <= 0.0 || q.y <= 0.0 {
         let edge = q - reach;
         return max(edge.x, edge.y);
     }
-    let circle = min(radius, limit);
-    let n = log(0.5) / log(1.0 - CORNER_CUT * circle / reach);
+    let n = params.y;
     let o = q / reach;
     let l = pow(pow(o.x, n) + pow(o.y, n), 1.0 / n);
     let slope = pow(o / l, vec2<f32>(n - 1.0));
     return (l - 1.0) * reach / length(slope);
 }
 
-fn clip_coverage(pixel: vec2<f32>) -> f32 {
+fn clip_squircle_params() -> vec2<f32> {
     let radius = frame.clip_shape.x;
     if radius <= 0.0 {
+        return vec2<f32>(0.0, 2.0);
+    }
+    return squircle_params(frame.clip_rect.zw * 0.5, radius);
+}
+
+fn clip_coverage_fast(pixel: vec2<f32>, clip_params: vec2<f32>) -> f32 {
+    if clip_params.x <= 0.0 {
         return 1.0;
     }
     let half_size = frame.clip_rect.zw * 0.5;
     let offset = pixel - frame.clip_rect.xy - half_size;
     let turn = frame.clip_shape.zw;
     let local = vec2<f32>(turn.x * offset.x + turn.y * offset.y, turn.x * offset.y - turn.y * offset.x);
-    return clamp(0.5 - squircle_distance(local, half_size, radius), 0.0, 1.0);
+    return clamp(0.5 - squircle_distance_fast(local, half_size, clip_params), 0.0, 1.0);
 }
 
 const MOST_SHADOW_TAPS: i32 = 4;

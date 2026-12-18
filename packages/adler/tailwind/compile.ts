@@ -32,12 +32,47 @@ const sides = { t: [0], r: [1], b: [2], l: [3], x: [1, 3], y: [0, 2], "": [0, 1,
 const textAligns: Record<string, "start" | "center" | "end"> = { left: "start", start: "start", center: "center", right: "end", end: "end" };
 const variants = { hover: "hover", active: "pressed", "group-hover": "groupHover", "group-active": "groupPressed", starting: "starting" } as const;
 const insetSides = { inset: [0, 1, 2, 3], "inset-x": [1, 3], "inset-y": [0, 2], top: [0], right: [1], bottom: [2], left: [3] } as const;
+const dimensionNames = { w: "width", h: "height", "min-w": "minWidth", "min-h": "minHeight", "max-w": "maxWidth", "max-h": "maxHeight" } as const;
+const fixed: Record<string, Style> = {
+  flex: { display: "flex" },
+  grid: { display: "grid" },
+  hidden: { display: "none" },
+  "flex-row": { direction: "row" },
+  "flex-col": { direction: "column" },
+  "flex-wrap": { wrap: true },
+  grow: { grow: 1 },
+  "grow-0": { grow: 0 },
+  "shrink-0": { shrink: 0 },
+  border: { borderWidth: 1 },
+  glass: { glass: true },
+  lens: { lens: true },
+  group: { group: true },
+  absolute: { position: "absolute" },
+  relative: { position: "relative" },
+  "ease-release": { settle: "release" },
+  "ease-thrown": { settle: "thrown" },
+  "ease-arrive": { settle: "arrive" },
+  "ease-follow": { settle: "follow" },
+  "ease-smooth": { settle: "smooth" },
+  truncate: { truncate: true },
+  "tabular-nums": { tabular: true },
+  "font-sans": { family: "sans" },
+  "font-mono": { family: "mono" },
+  "font-emoji": { family: "emoji" },
+  "overflow-hidden": { clip: true },
+};
+const baseColors: Record<string, Color> = { transparent: "#00000000", white: "#ffffff", black: "#000000" };
 
 export function compileClasses(classes: string, theme: Theme): Style {
   const style: Style = {};
   for (const name of classes.split(/\s+/).filter(Boolean)) {
-    const [variant, utility] = name.includes(":") ? name.split(":", 2) as [string, string] : ["", name];
-    if (variant in variants) {
+    const colon = name.indexOf(":");
+    if (colon >= 0 && name.indexOf(":", colon + 1) >= 0) {
+      throw new Error(`Adler doesn't know the variant in "${name}"`);
+    }
+    const variant = colon >= 0 ? name.slice(0, colon) : "";
+    const utility = colon >= 0 ? name.slice(colon + 1) : name;
+    if (Object.hasOwn(variants, variant)) {
       applySurface((style[variants[variant as keyof typeof variants]] ??= {}), utility, theme, name);
     } else if (variant === "") {
       apply(style, utility, theme, name);
@@ -57,6 +92,13 @@ function applySurface(surface: Surface, utility: string, theme: Theme, name: str
   else throw new Error(`"${name}" can only change colors, transforms or opacity`);
 }
 
+function finiteNumber(value: string, name: string): number {
+  if (value === "") throw new Error(`"${name}" needs a number`);
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) throw new Error(`"${name}" needs a number`);
+  return parsed;
+}
+
 function applyMotion(surface: Surface, utility: string, name: string): boolean {
   if (utility === "squeeze") {
     surface.squeeze = true;
@@ -73,54 +115,26 @@ function applyMotion(surface: Surface, utility: string, name: string): boolean {
       surface.y = sign * length(value, name);
       return true;
     case "scale":
-      surface.scale = value.startsWith("[") ? arbitrary(value, name) : Number(value) / 100;
+      surface.scale = value.startsWith("[") ? arbitrary(value, name) : finiteNumber(value, name) / 100;
       return true;
     case "rotate":
       surface.rotate = sign * degrees(value, name);
       return true;
     case "opacity":
-      surface.opacity = value.startsWith("[") ? arbitrary(value, name) : Number(value) / 100;
+      surface.opacity = value.startsWith("[") ? arbitrary(value, name) : finiteNumber(value, name) / 100;
       return true;
   }
   return false;
 }
 
 function apply(style: Style, utility: string, theme: Theme, name: string) {
-  const fixed: Record<string, Style> = {
-    flex: { display: "flex" },
-    grid: { display: "grid" },
-    hidden: { display: "none" },
-    "flex-row": { direction: "row" },
-    "flex-col": { direction: "column" },
-    "flex-wrap": { wrap: true },
-    grow: { grow: 1 },
-    "grow-0": { grow: 0 },
-    "shrink-0": { shrink: 0 },
-    border: { borderWidth: 1 },
-    glass: { glass: true },
-    lens: { lens: true },
-    group: { group: true },
-    absolute: { position: "absolute" },
-    relative: { position: "relative" },
-    "ease-release": { settle: "release" },
-    "ease-thrown": { settle: "thrown" },
-    "ease-arrive": { settle: "arrive" },
-    "ease-follow": { settle: "follow" },
-    "ease-smooth": { settle: "smooth" },
-    truncate: { truncate: true },
-    "tabular-nums": { tabular: true },
-    "font-sans": { family: "sans" },
-    "font-mono": { family: "mono" },
-    "font-emoji": { family: "emoji" },
-    "overflow-hidden": { clip: true },
-  };
-  if (utility in fixed) {
+  if (Object.hasOwn(fixed, utility)) {
     Object.assign(style, fixed[utility]);
     return;
   }
   if (applyMotion(style, utility, name)) return;
   const [prefix, value] = split(utility);
-  if (prefix in insetSides) {
+  if (Object.hasOwn(insetSides, prefix)) {
     const box = (style.inset ??= [null, null, null, null]);
     for (const side of insetSides[prefix as keyof typeof insetSides]) box[side] = length(value, name);
     return;
@@ -129,12 +143,12 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
   if (spacing) {
     const key = spacing[1] === "p" ? "padding" : "margin";
     const box = (style[key] ??= [0, 0, 0, 0]);
-    for (const side of sides[spacing[2] as keyof typeof sides]) box[side] = length(value, name) as number;
+    for (const side of sides[spacing[2] as keyof typeof sides]) box[side] = length(value, name);
     return;
   }
   switch (prefix) {
     case "gap":
-      style.gap = length(value, name) as number;
+      style.gap = length(value, name);
       return;
     case "w":
     case "h":
@@ -142,7 +156,7 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
     case "min-h":
     case "max-w":
     case "max-h":
-      style[dimension(prefix)] = size(value, name);
+      style[dimensionNames[prefix]] = size(value, name);
       return;
     case "size":
       style.width = style.height = size(value, name);
@@ -157,7 +171,7 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
       style.origin = origin(value, name);
       return;
     case "delay":
-      style.delay = value.startsWith("[") ? milliseconds(value, name) : Number(value);
+      style.delay = value.startsWith("[") ? milliseconds(value, name) : finiteNumber(value, name);
       return;
     case "rounded":
       style.radius = value.startsWith("[") ? arbitrary(value, name) : lookup(radii, value, name);
@@ -169,12 +183,14 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
       style.tint = color(value, theme, name);
       return;
     case "font":
-      if (value.startsWith("[")) style.fontFamily = value.slice(1, -1).replaceAll("_", " ");
-      else style.fontWeight = lookup(fontWeights, value, name);
+      if (value.startsWith("[")) {
+        if (!value.endsWith("]") || value.length <= 2) throw new Error(`"${name}" needs a font family`);
+        style.fontFamily = value.slice(1, -1).replaceAll("_", " ");
+      } else style.fontWeight = lookup(fontWeights, value, name);
       return;
     case "text":
-      if (value in textAligns) style.textAlign = textAligns[value];
-      else if (value in fontSizes) style.fontSize = fontSizes[value];
+      if (Object.hasOwn(textAligns, value)) style.textAlign = textAligns[value];
+      else if (Object.hasOwn(fontSizes, value)) style.fontSize = fontSizes[value];
       else if (/^\[\d+(\.\d+)?px\]$/.test(value)) style.fontSize = arbitrary(value, name);
       else style.color = color(value, theme, name);
       return;
@@ -200,16 +216,15 @@ function split(utility: string): [string, string] {
   return known ? [known[1]!, known[2] ?? ""] : [utility, ""];
 }
 
-function dimension(prefix: string): "width" | "height" | "minWidth" | "minHeight" | "maxWidth" | "maxHeight" {
-  const names = { w: "width", h: "height", "min-w": "minWidth", "min-h": "minHeight", "max-w": "maxWidth", "max-h": "maxHeight" } as const;
-  return names[prefix as keyof typeof names];
-}
-
 function size(value: string, name: string): Length {
   if (value === "full") return "100%";
   if (value === "auto") return "auto";
   const fraction = /^(\d+)\/(\d+)$/.exec(value);
-  if (fraction) return `${(Number(fraction[1]) / Number(fraction[2])) * 100}%`;
+  if (fraction) {
+    const denominator = Number(fraction[2]);
+    if (denominator === 0) throw new Error(`"${name}" divides by zero`);
+    return `${(Number(fraction[1]) / denominator) * 100}%`;
+  }
   return length(value, name);
 }
 
@@ -217,7 +232,7 @@ function length(value: string, name: string): number {
   if (value.startsWith("[")) return arbitrary(value, name);
   if (value === "px") return 1;
   const steps = Number(value);
-  if (value === "" || Number.isNaN(steps)) throw new Error(`"${name}" needs a size`);
+  if (value === "" || !Number.isFinite(steps)) throw new Error(`"${name}" needs a size`);
   return steps * 4;
 }
 
@@ -254,8 +269,15 @@ function origin(value: string, name: string): [number, number] {
 
 function color(value: string, theme: Theme, name: string): Color {
   const [base, opacity] = value.split("/") as [string, string | undefined];
-  const named: Record<string, Color> = { transparent: "#00000000", white: "#ffffff", black: "#000000", ...theme.colors };
-  const found = base.startsWith("[#") ? base.slice(1, -1) : named[base];
+  let found: Color | undefined;
+  if (base.startsWith("[#")) {
+    if (!base.endsWith("]")) throw new Error(`"${name}" names no color`);
+    found = base.slice(1, -1);
+  } else if (theme.colors && Object.hasOwn(theme.colors, base)) {
+    found = theme.colors[base];
+  } else if (Object.hasOwn(baseColors, base)) {
+    found = baseColors[base];
+  }
   if (found === undefined) throw new Error(`"${name}" names no color`);
   if (typeof found === "string") return withOpacity(found, opacity, name);
   return { light: withOpacity(found.light, opacity, name), dark: withOpacity(found.dark, opacity, name) };
@@ -264,7 +286,9 @@ function color(value: string, theme: Theme, name: string): Color {
 function withOpacity(hex: string, opacity: string | undefined, name: string): string {
   if (!/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(hex)) throw new Error(`"${name}" names no color`);
   if (opacity === undefined) return hex;
-  const alpha = Math.round((Number(opacity) / 100) * 255).toString(16).padStart(2, "0");
+  const percent = finiteNumber(opacity, name);
+  if (percent < 0 || percent > 100) throw new Error(`"${name}" opacity must be between 0 and 100`);
+  const alpha = Math.round((percent / 100) * 255).toString(16).padStart(2, "0");
   return expand(hex).slice(0, 7) + alpha;
 }
 
@@ -273,6 +297,6 @@ function expand(hex: string): string {
 }
 
 function lookup<T>(table: Record<string, T>, value: string, name: string): T {
-  if (!(value in table)) throw new Error(`Adler doesn't know the class "${name}"`);
+  if (!Object.hasOwn(table, value)) throw new Error(`Adler doesn't know the class "${name}"`);
   return table[value]!;
 }

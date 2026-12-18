@@ -1,4 +1,6 @@
 use std::collections::HashMap;
+use std::fs::File;
+use std::io::Read;
 
 use adler_scene::taffy::prelude::*;
 use adler_scene::{Node, Scene, Visual};
@@ -14,6 +16,7 @@ use crate::feed::{Feed, Update};
 use crate::{App, AppOptions, Error, Event};
 
 const LAYOUT_ROUNDS: usize = 3;
+const MAX_COPY_FILE_BYTES: u64 = 64 * 1024 * 1024;
 
 pub fn run_script(
     options: AppOptions,
@@ -40,6 +43,7 @@ pub fn run_script(
     script.apply(&mut scene);
     let mut app = App::with_text(options, scene, script.fonts())?;
     let mut placed = HashMap::new();
+    let mut last_launching: Option<Vec<String>> = None;
     loop {
         let watched: Vec<usize> = (0..feeds.len())
             .filter(|&index| feeds[index].fd().is_some())
@@ -54,7 +58,7 @@ pub fn run_script(
         for event in events {
             match event {
                 Event::Toplevels => {
-                    relist(&app, &mut script)?;
+                    relist(&app, &mut script, &mut last_launching)?;
                     for app_id in app.window_mut().take_lost() {
                         let token = app.window_mut().activation_token(Some(&app_id));
                         script.launch(&app_id, None, &[], token.as_deref());
@@ -217,7 +221,7 @@ pub fn run_script(
                 }
                 Request::ForgetImage(source) => script.forget_image(&source),
                 Request::CopyFile(path, mime) => {
-                    if let Ok(bytes) = std::fs::read(&path) {
+                    if let Some(bytes) = read_copy_file(&path) {
                         window.copy(&mime, bytes);
                     }
                 }
@@ -264,7 +268,7 @@ pub fn run_script(
                     exclusive_zone: size.exclusive_zone,
                     margin: size.margin,
                 })),
-                Request::RelistToplevels => relist(&app, &mut script)?,
+                Request::RelistToplevels => relist(&app, &mut script, &mut last_launching)?,
                 Request::Post(topic, json) => {
                     for feed in &mut feeds {
                         if feed.receive_with_activation(&topic, &json, &mut || {
@@ -321,10 +325,31 @@ fn phase_name(phase: ShortcutPhase) -> &'static str {
     }
 }
 
-fn relist(app: &App, script: &mut Script) -> Result<(), Error> {
+fn read_copy_file(path: &str) -> Option<Vec<u8>> {
+    let file = File::open(path).ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_COPY_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    (bytes.len() as u64 <= MAX_COPY_FILE_BYTES).then_some(bytes)
+}
+
+fn relist(
+    app: &App,
+    script: &mut Script,
+    last_launching: &mut Option<Vec<String>>,
+) -> Result<(), Error> {
     let listed = app.window().toplevels();
     script.toplevels(&toplevels(&listed))?;
-    script.launching(&app.window().launching())
+    let launching = app.window().launching();
+    if last_launching.as_deref() != Some(launching.as_slice()) {
+        script.launching(&launching)?;
+        *last_launching = Some(launching);
+    }
+    Ok(())
 }
 
 fn emit(script: &mut Script, updates: Vec<Update>) -> Result<(), Error> {

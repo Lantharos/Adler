@@ -26,15 +26,31 @@ pub struct ScriptKey<'a> {
     pub pressed: bool,
 }
 
+const MAX_HEAP_BYTES: usize = 512 * 1024 * 1024;
+
 pub struct Script {
     isolate: v8::OwnedIsolate,
     context: v8::Global<v8::Context>,
+    adler: v8::Global<v8::Object>,
+    callbacks: HashMap<&'static str, v8::Global<v8::Function>>,
     nodes: HashMap<u32, Node>,
     pub(crate) ids: HashMap<Node, u32>,
     images: Images,
     represented: HashMap<u32, Node>,
     popups: HashMap<u32, PopupPlacement>,
     detached: HashMap<u32, Detached>,
+}
+
+extern "C" fn on_promise_reject(message: v8::PromiseRejectMessage) {
+    if message.get_event() != v8::PromiseRejectEvent::PromiseRejectWithNoHandler {
+        return;
+    }
+    v8::callback_scope!(unsafe let scope, &message);
+    let reason = message.get_value().map_or_else(
+        || "unknown rejection".to_owned(),
+        |value| value.to_rust_string_lossy(scope),
+    );
+    eprintln!("adler: unhandled promise rejection: {reason}");
 }
 
 impl Script {
@@ -45,24 +61,31 @@ impl Script {
             v8::V8::initialize_platform(v8::new_default_platform(0, false).make_shared());
             v8::V8::initialize();
         });
-        let mut isolate = v8::Isolate::new(v8::CreateParams::default());
+        let mut isolate =
+            v8::Isolate::new(v8::CreateParams::default().heap_limits(0, MAX_HEAP_BYTES));
         isolate.set_microtasks_policy(v8::MicrotasksPolicy::Explicit);
+        isolate.set_promise_reject_callback(on_promise_reject);
         isolate.set_slot(Pending::default());
         isolate.set_slot(Requests::default());
         isolate.set_slot(Apps::default());
         isolate.set_slot(Timers::default());
         isolate.set_slot(natives::Quit::default());
         isolate.set_slot(natives::Fonts::default());
-        let context = {
+        let (context, adler) = {
             v8::scope!(let scope, &mut isolate);
             let context = v8::Context::new(scope, Default::default());
             let scope = &mut v8::ContextScope::new(scope, context);
-            natives::install(scope, context, feeds);
-            v8::Global::new(scope, context)
+            let adler = natives::install(scope, context, feeds);
+            (
+                v8::Global::new(scope, context),
+                v8::Global::new(scope, adler),
+            )
         };
         let mut script = Self {
             isolate,
             context,
+            adler,
+            callbacks: HashMap::new(),
             nodes: HashMap::new(),
             ids: HashMap::new(),
             images: Images::default(),
@@ -117,9 +140,18 @@ impl Script {
 
     pub fn toplevels(&mut self, toplevels: &[Toplevel]) -> Result<(), Error> {
         let apps = self.isolate.get_slot_mut::<Apps>().expect("set at startup");
-        let infos: Vec<_> = toplevels
+        let infos: Vec<(String, String)> = toplevels
             .iter()
-            .map(|toplevel| apps.info(toplevel.app_id).clone())
+            .map(|toplevel| {
+                let info = apps.info(toplevel.app_id);
+                let icon = info
+                    .icon
+                    .as_deref()
+                    .and_then(|icon| icon.to_str())
+                    .unwrap_or_default()
+                    .to_owned();
+                (info.name.clone(), icon)
+            })
             .collect();
         self.images.forget_window_icons(toplevels);
         let window_icons: Vec<String> = toplevels
@@ -131,7 +163,7 @@ impl Script {
                 .iter()
                 .zip(&infos)
                 .zip(&window_icons)
-                .map(|((toplevel, info), window_icon)| {
+                .map(|((toplevel, (app_name, app_icon)), window_icon)| {
                     let object = v8::Object::new(scope);
                     let set =
                         |scope: &mut v8::PinScope, name: &str, value: v8::Local<v8::Value>| {
@@ -150,13 +182,12 @@ impl Script {
                         None => v8::null(scope).into(),
                     };
                     set(scope, "pid", pid);
-                    let icon = info.icon.as_deref().and_then(|icon| icon.to_str());
                     for (field, value) in [
                         ("identifier", toplevel.identifier),
                         ("title", toplevel.title),
                         ("appId", toplevel.app_id),
-                        ("name", info.name.as_str()),
-                        ("icon", icon.unwrap_or_default()),
+                        ("name", app_name.as_str()),
+                        ("icon", app_icon.as_str()),
                         ("windowIcon", window_icon.as_str()),
                     ] {
                         let value = v8::String::new(scope, value)
@@ -256,8 +287,7 @@ impl Script {
     pub fn emit(&mut self, topic: &str, json: &str) -> Result<(), Error> {
         self.call("emit", |scope| {
             let topic = v8::String::new(scope, topic).expect("topics are short");
-            let json = v8::String::new(scope, json).expect("feeds are small");
-            let value = v8::json::parse(scope, json).unwrap_or_else(|| v8::null(scope).into());
+            let value = parse_json_or_null(scope, json);
             vec![topic.into(), value]
         })
     }
@@ -320,7 +350,10 @@ impl Script {
     }
 
     pub fn open(&mut self, uri: &str, token: Option<&str>) {
-        adler_apps::spawn(&["gio".into(), "open".into(), uri.into()], token);
+        adler_apps::spawn(
+            &["gio".into(), "open".into(), "--".into(), uri.into()],
+            token,
+        );
     }
 
     pub fn image(&mut self, source: &str) -> Option<Image> {
@@ -357,40 +390,61 @@ impl Script {
                     self.ids.insert(node, id);
                 }
                 Op::Style(id, props) => {
-                    let node = self.nodes[&id];
+                    let Some(&node) = self.nodes.get(&id) else {
+                        continue;
+                    };
                     scene.set_layout(node, props.layout);
                     scene.set_visual(node, props.visual);
                     scene.set_states(node, props.variants);
                     scene.set_motion(node, props.motion);
                     scene.set_typography(node, props.typography);
                 }
-                Op::Text(id, content) => scene.set_text(self.nodes[&id], &content),
+                Op::Text(id, content) => {
+                    if let Some(&node) = self.nodes.get(&id) {
+                        scene.set_text(node, &content);
+                    }
+                }
                 Op::Append(parent, child) | Op::Insert(parent, child, _)
                     if self.detached.contains_key(&child) =>
                 {
-                    let node = self.nodes[&child];
-                    self.detached[&child].attach(scene, node);
-                    scene.set_surface_owner(node, self.nodes[&parent]);
+                    if let (Some(&node), Some(&owner)) =
+                        (self.nodes.get(&child), self.nodes.get(&parent))
+                    {
+                        self.detached[&child].attach(scene, node);
+                        scene.set_surface_owner(node, owner);
+                    }
                 }
-                Op::Append(parent, child) => match self.popups.get(&child) {
-                    Some(&placement) => {
-                        scene.add_popup(self.nodes[&child], self.nodes[&parent], placement)
+                Op::Append(parent, child) => {
+                    let (Some(&parent_node), Some(&child_node)) =
+                        (self.nodes.get(&parent), self.nodes.get(&child))
+                    else {
+                        continue;
+                    };
+                    match self.popups.get(&child) {
+                        Some(&placement) => scene.add_popup(child_node, parent_node, placement),
+                        None => scene.append(parent_node, child_node),
                     }
-                    None => scene.append(self.nodes[&parent], self.nodes[&child]),
-                },
-                Op::Insert(parent, child, before) => match self.popups.get(&child) {
-                    Some(&placement) => {
-                        scene.add_popup(self.nodes[&child], self.nodes[&parent], placement)
+                }
+                Op::Insert(parent, child, before) => {
+                    let (Some(&parent_node), Some(&child_node)) =
+                        (self.nodes.get(&parent), self.nodes.get(&child))
+                    else {
+                        continue;
+                    };
+                    match self.popups.get(&child) {
+                        Some(&placement) => scene.add_popup(child_node, parent_node, placement),
+                        None => {
+                            if let Some(&before_node) = self.nodes.get(&before) {
+                                scene.insert_before(parent_node, child_node, before_node);
+                            }
+                        }
                     }
-                    None => scene.insert_before(
-                        self.nodes[&parent],
-                        self.nodes[&child],
-                        self.nodes[&before],
-                    ),
-                },
+                }
                 Op::Popup(id, placement) => {
-                    if self.popups.insert(id, placement).is_some() {
-                        scene.update_popup(self.nodes[&id], placement);
+                    if self.popups.insert(id, placement).is_some()
+                        && let Some(&node) = self.nodes.get(&id)
+                    {
+                        scene.update_popup(node, placement);
                     }
                 }
                 Op::Decoration(id, toplevel) => {
@@ -398,8 +452,9 @@ impl Script {
                 }
                 Op::Sheet(id, toplevel, top) => {
                     self.detached.insert(id, Detached::Sheet(toplevel, top));
-                    let node = self.nodes[&id];
-                    if scene.holds_sheet(node) {
+                    if let Some(&node) = self.nodes.get(&id)
+                        && scene.holds_sheet(node)
+                    {
                         scene.add_sheet(node, toplevel, top);
                     }
                 }
@@ -408,15 +463,17 @@ impl Script {
                 }
                 Op::Layer(id, placement) => {
                     self.detached.insert(id, Detached::Layer(placement));
-                    let node = self.nodes[&id];
-                    if scene.holds_layer(node) {
+                    if let Some(&node) = self.nodes.get(&id)
+                        && scene.holds_layer(node)
+                    {
                         scene.place_layer(node, placement);
                     }
                 }
                 Op::Remove(id) => {
-                    let node = self.nodes[&id];
+                    let Some(&node) = self.nodes.get(&id) else {
+                        continue;
+                    };
                     let removed = scene.remove(node);
-                    self.represented.retain(|_, shown| !removed.contains(shown));
                     for node in removed {
                         if let Some(id) = self.ids.remove(&node) {
                             self.nodes.remove(&id);
@@ -424,21 +481,48 @@ impl Script {
                             self.detached.remove(&id);
                         }
                     }
+                    self.represented
+                        .retain(|_, shown| self.ids.contains_key(shown));
                 }
                 Op::Mount(id) if self.detached.contains_key(&id) => {
-                    self.detached[&id].attach(scene, self.nodes[&id]);
+                    if let Some(&node) = self.nodes.get(&id) {
+                        self.detached[&id].attach(scene, node);
+                    }
                 }
-                Op::Mount(id) => scene.append(scene.root(), self.nodes[&id]),
-                Op::Listen(id, listen) => scene.listen(self.nodes[&id], listen),
+                Op::Mount(id) => {
+                    if let Some(&node) = self.nodes.get(&id) {
+                        scene.append(scene.root(), node);
+                    }
+                }
+                Op::Listen(id, listen) => {
+                    if let Some(&node) = self.nodes.get(&id) {
+                        scene.listen(node, listen);
+                    }
+                }
                 Op::Image(id, source, fit, tint) => {
-                    self.images
-                        .apply(scene, self.nodes[&id], &source, fit, tint)
+                    if let Some(&node) = self.nodes.get(&id) {
+                        self.images.apply(scene, node, &source, fit, tint);
+                    }
                 }
-                Op::Preview(id, toplevel) => scene.set_preview(self.nodes[&id], toplevel),
-                Op::Ink(id, tool) => scene.set_ink(self.nodes[&id], tool),
-                Op::ShowInk(id, strokes, shown) => scene.show_ink(self.nodes[&id], &strokes, shown),
+                Op::Preview(id, toplevel) => {
+                    if let Some(&node) = self.nodes.get(&id) {
+                        scene.set_preview(node, toplevel);
+                    }
+                }
+                Op::Ink(id, tool) => {
+                    if let Some(&node) = self.nodes.get(&id) {
+                        scene.set_ink(node, tool);
+                    }
+                }
+                Op::ShowInk(id, strokes, shown) => {
+                    if let Some(&node) = self.nodes.get(&id) {
+                        scene.show_ink(node, &strokes, shown);
+                    }
+                }
                 Op::Represent(id, toplevel) => {
-                    self.represented.insert(toplevel, self.nodes[&id]);
+                    if let Some(&node) = self.nodes.get(&id) {
+                        self.represented.insert(toplevel, node);
+                    }
                 }
             }
         }
@@ -451,48 +535,58 @@ impl Script {
         v8::tc_scope!(let scope, scope);
         let code = v8::String::new(scope, source).ok_or("the script is too large")?;
         let ran = v8::Script::compile(scope, code, None).and_then(|script| script.run(scope));
-        if ran.is_none() {
+        if ran.is_none() || scope.has_caught() {
             return Err(exception(scope).into());
         }
         scope.perform_microtask_checkpoint();
+        if scope.has_caught() {
+            return Err(exception(scope).into());
+        }
         Ok(())
     }
 
     pub(crate) fn call(
         &mut self,
-        name: &str,
+        name: &'static str,
         arguments: impl for<'s> FnOnce(&mut v8::PinScope<'s, '_>) -> Vec<v8::Local<'s, v8::Value>>,
     ) -> Result<(), Error> {
         v8::scope!(let scope, &mut self.isolate);
         let context = v8::Local::new(scope, &self.context);
         let scope = &mut v8::ContextScope::new(scope, context);
         v8::tc_scope!(let scope, scope);
-        let adler = global_adler(scope, context);
-        let key = v8::String::new(scope, name).expect("short");
-        let function = adler
-            .get(scope, key.into())
-            .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-            .ok_or("the script never loaded Adler's runtime")?;
+        let adler = v8::Local::new(scope, &self.adler);
+        let function = if let Some(cached) = self.callbacks.get(name) {
+            v8::Local::new(scope, cached)
+        } else {
+            let key = v8::String::new(scope, name).expect("short");
+            let function = adler
+                .get(scope, key.into())
+                .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+                .ok_or("the script never loaded Adler's runtime")?;
+            self.callbacks
+                .insert(name, v8::Global::new(scope, function));
+            function
+        };
         let arguments = arguments(scope);
         let called = function.call(scope, adler.into(), &arguments);
-        scope.perform_microtask_checkpoint();
-        match called {
-            Some(_) if !scope.has_caught() => Ok(()),
-            _ => Err(exception(scope).into()),
+        if called.is_none() || scope.has_caught() {
+            return Err(exception(scope).into());
         }
+        scope.perform_microtask_checkpoint();
+        if scope.has_caught() {
+            return Err(exception(scope).into());
+        }
+        Ok(())
     }
 }
 
-fn global_adler<'s>(
+pub(crate) fn parse_json_or_null<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    context: v8::Local<v8::Context>,
-) -> v8::Local<'s, v8::Object> {
-    let key = v8::String::new(scope, "adler").expect("short");
-    context
-        .global(scope)
-        .get(scope, key.into())
-        .and_then(|value| value.to_object(scope))
-        .expect("installed at startup")
+    json: &str,
+) -> v8::Local<'s, v8::Value> {
+    v8::tc_scope!(let tc, scope);
+    let parsed = v8::String::new(tc, json).and_then(|text| v8::json::parse(tc, text));
+    parsed.unwrap_or_else(|| v8::null(tc).into())
 }
 
 fn exception(scope: &mut v8::PinnedRef<'_, v8::TryCatch<'_, '_, v8::HandleScope<'_>>>) -> String {

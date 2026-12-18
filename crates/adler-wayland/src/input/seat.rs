@@ -23,16 +23,43 @@ impl Dispatch<wl_seat::WlSeat, ()> for State {
         else {
             return;
         };
-        if capabilities.contains(wl_seat::Capability::Pointer) && state.pointer.is_none() {
-            let pointer = seat.get_pointer(qh, ());
-            state.cursor_device = Some(state.cursor_shapes.get_pointer(&pointer, qh, ()));
-            state.pointer = Some(pointer);
+        if capabilities.contains(wl_seat::Capability::Pointer) {
+            if state.pointer.is_none() {
+                let pointer = seat.get_pointer(qh, ());
+                state.cursor_device = Some(state.cursor_shapes.get_pointer(&pointer, qh, ()));
+                state.pointer = Some(pointer);
+            }
+        } else {
+            if let Some(device) = state.cursor_device.take() {
+                device.destroy();
+            }
+            if let Some(pointer) = state.pointer.take()
+                && pointer.version() >= 3
+            {
+                pointer.release();
+            }
+            state.enter_serial = None;
         }
-        if capabilities.contains(wl_seat::Capability::Touch) && state.touch.is_none() {
-            state.touch = Some(seat.get_touch(qh, ()));
+        if capabilities.contains(wl_seat::Capability::Touch) {
+            if state.touch.is_none() {
+                state.touch = Some(seat.get_touch(qh, ()));
+            }
+        } else if let Some(touch) = state.touch.take() {
+            if touch.version() >= 3 {
+                touch.release();
+            }
+            state.touch_point = None;
         }
-        if capabilities.contains(wl_seat::Capability::Keyboard) && state.keyboard_proxy.is_none() {
-            state.keyboard_proxy = Some(seat.get_keyboard(qh, ()));
+        if capabilities.contains(wl_seat::Capability::Keyboard) {
+            if state.keyboard_proxy.is_none() {
+                state.keyboard_proxy = Some(seat.get_keyboard(qh, ()));
+            }
+        } else if let Some(keyboard) = state.keyboard_proxy.take() {
+            if keyboard.version() >= 3 {
+                keyboard.release();
+            }
+            state.keyboard.stop_repeat();
+            state.keyboard_surface = None;
         }
     }
 }
@@ -231,6 +258,7 @@ impl State {
             .tablets
             .as_ref()
             .and_then(|tablets| tablets.near.as_ref())
+            && self.cursor != CursorShape::Hidden
         {
             device.set_shape(*serial, wayland_shape(self.cursor));
         }

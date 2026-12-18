@@ -17,6 +17,8 @@ use crate::surface::pane::SurfaceId;
 
 const URI_LIST: &str = "text/uri-list";
 const READ_CHUNK: usize = 16 * 1024;
+const MAX_DROP_BYTES: usize = 4 * 1024 * 1024;
+const MAX_OFFERED: usize = 64;
 
 struct Hovering {
     offer: wl_data_offer::WlDataOffer,
@@ -79,10 +81,17 @@ impl Drops {
             return;
         };
         let mut chunk = [0; READ_CHUNK];
+        let mut overflow = false;
         loop {
             match rustix::io::read(&receiving.pipe, &mut chunk) {
                 Ok(0) => break,
-                Ok(read) => receiving.data.extend_from_slice(&chunk[..read]),
+                Ok(read) => {
+                    if receiving.data.len() + read > MAX_DROP_BYTES {
+                        overflow = true;
+                        break;
+                    }
+                    receiving.data.extend_from_slice(&chunk[..read]);
+                }
                 Err(Errno::AGAIN) => return,
                 Err(_) => break,
             }
@@ -92,6 +101,9 @@ impl Drops {
             receiving.offer.finish();
         }
         self.forget(&receiving.offer);
+        if overflow {
+            return;
+        }
         let uris = String::from_utf8_lossy(&receiving.data)
             .lines()
             .map(str::trim)
@@ -187,6 +199,16 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for State {
         };
         match event {
             wl_data_device::Event::DataOffer { id } => {
+                if drops.offered.len() >= MAX_OFFERED {
+                    let keep_hover = drops.hovering.as_ref().map(|h| h.offer.id());
+                    let keep_recv = drops.receiving.as_ref().map(|r| r.offer.id());
+                    let keep_sel = drops.selection.as_ref().map(|s| s.id());
+                    drops.offered.retain(|key, _| {
+                        Some(key) == keep_hover.as_ref()
+                            || Some(key) == keep_recv.as_ref()
+                            || Some(key) == keep_sel.as_ref()
+                    });
+                }
                 drops.offered.insert(id.id(), Vec::new());
             }
             wl_data_device::Event::Enter {

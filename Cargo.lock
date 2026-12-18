@@ -16,6 +16,9 @@ dependencies = [
 [[package]]
 name = "adler-apps"
 version = "0.1.0"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "adler-render"

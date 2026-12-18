@@ -35,9 +35,16 @@ impl Default for Keyboard {
     }
 }
 
+const MAX_KEYMAP_BYTES: usize = 8 * 1024 * 1024;
+const MIN_REPEAT_INTERVAL: Duration = Duration::from_millis(1);
+
 impl Keyboard {
     pub(crate) fn set_keymap(&mut self, fd: OwnedFd, size: u32) {
-        let mut bytes = vec![0; size as usize];
+        let size = size as usize;
+        if size == 0 || size > MAX_KEYMAP_BYTES {
+            return;
+        }
+        let mut bytes = vec![0; size];
         if File::from(fd).read_exact_at(&mut bytes, 0).is_err() {
             return;
         }
@@ -60,7 +67,8 @@ impl Keyboard {
 
     pub(crate) fn set_repeat(&mut self, rate: i32, delay: i32) {
         self.delay = Duration::from_millis(delay.max(0) as u64);
-        self.interval = (rate > 0).then(|| Duration::from_secs(1) / rate as u32);
+        self.interval =
+            (rate > 0).then(|| (Duration::from_secs(1) / rate as u32).max(MIN_REPEAT_INTERVAL));
     }
 
     pub(crate) fn key(&mut self, code: u32, pressed: bool, events: &mut Vec<InputEvent>) {
@@ -102,15 +110,17 @@ impl Keyboard {
         let (Some(interval), Some(repeat)) = (self.interval, self.repeat.as_mut()) else {
             return;
         };
-        let mut due = 0;
-        while repeat.next <= now {
-            repeat.next += interval;
-            due += 1;
+        if repeat.next > now {
+            return;
         }
+        let elapsed = now.saturating_duration_since(repeat.next);
+        let step_nanos = interval.as_nanos().max(1);
+        let steps = (elapsed.as_nanos() / step_nanos)
+            .saturating_add(1)
+            .min(u128::from(u32::MAX)) as u32;
+        repeat.next += interval.saturating_mul(steps);
         let keycode = repeat.keycode;
-        if due > 0 {
-            events.extend(self.lookup(keycode, true).map(InputEvent::KeyPressed));
-        }
+        events.extend(self.lookup(keycode, true).map(InputEvent::KeyPressed));
     }
 
     fn lookup(&self, keycode: Keycode, repeat: bool) -> impl Iterator<Item = Key> + '_ {

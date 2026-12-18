@@ -34,78 +34,149 @@ pub(crate) fn decode<'s>(
     batch: v8::Local<'s, v8::Array>,
     ops: &mut Vec<Op>,
 ) {
-    let items: Vec<_> = (0..batch.length())
-        .map(|index| batch.get_index(scope, index).expect("ops are dense"))
-        .collect();
-    let mut items = items.into_iter();
-    while let Some(code) = items.next() {
-        let mut next = || items.next().expect("every op carries its arguments");
-        let code = number(scope, code);
-        let first = number(scope, next());
-        ops.push(match code {
+    let len = batch.length();
+    let mut index = 0u32;
+    let next =
+        |scope: &mut v8::PinScope<'s, '_>, index: &mut u32| -> Option<v8::Local<'s, v8::Value>> {
+            if *index >= len {
+                return None;
+            }
+            let value = batch.get_index(scope, *index);
+            *index += 1;
+            value
+        };
+    while let Some(code_val) = next(scope, &mut index) {
+        let Some(code) = code_val.uint32_value(scope) else {
+            break;
+        };
+        let Some(first) = next(scope, &mut index).and_then(|v| v.uint32_value(scope)) else {
+            break;
+        };
+        let op = match code {
             0 => Op::Create(first),
-            1 => Op::Style(first, Box::new(Props::decode(scope, next()))),
-            2 => Op::Text(first, next().to_rust_string_lossy(scope)),
-            3 => Op::Append(first, number(scope, next())),
+            1 => {
+                let Some(style) = next(scope, &mut index) else {
+                    break;
+                };
+                Op::Style(first, Box::new(Props::decode(scope, style)))
+            }
+            2 => {
+                let Some(text) = next(scope, &mut index) else {
+                    break;
+                };
+                Op::Text(first, text.to_rust_string_lossy(scope))
+            }
+            3 => {
+                let Some(child) = next(scope, &mut index).and_then(|v| v.uint32_value(scope))
+                else {
+                    break;
+                };
+                Op::Append(first, child)
+            }
             4 => {
-                let child = number(scope, next());
-                Op::Insert(first, child, number(scope, next()))
+                let Some(child) = next(scope, &mut index).and_then(|v| v.uint32_value(scope))
+                else {
+                    break;
+                };
+                let Some(before) = next(scope, &mut index).and_then(|v| v.uint32_value(scope))
+                else {
+                    break;
+                };
+                Op::Insert(first, child, before)
             }
             5 => Op::Remove(first),
             6 => Op::Mount(first),
-            7 => Op::Listen(
-                first,
-                match next().to_rust_string_lossy(scope).as_str() {
-                    "drag" => Listen::Drag,
-                    "scroll" => Listen::Scroll,
-                    "menu" => Listen::Menu,
-                    "middleclick" => Listen::MiddleClick,
-                    "move" => Listen::Move,
-                    "hover" => Listen::Hover,
-                    "layout" => Listen::Layout,
-                    "files" => Listen::Files,
-                    "givefiles" => Listen::GiveFiles,
-                    _ => Listen::Click,
-                },
-            ),
+            7 => {
+                let Some(kind) = next(scope, &mut index) else {
+                    break;
+                };
+                Op::Listen(
+                    first,
+                    match kind.to_rust_string_lossy(scope).as_str() {
+                        "drag" => Listen::Drag,
+                        "scroll" => Listen::Scroll,
+                        "menu" => Listen::Menu,
+                        "middleclick" => Listen::MiddleClick,
+                        "move" => Listen::Move,
+                        "hover" => Listen::Hover,
+                        "layout" => Listen::Layout,
+                        "files" => Listen::Files,
+                        "givefiles" => Listen::GiveFiles,
+                        _ => Listen::Click,
+                    },
+                )
+            }
             8 => {
-                let source = next().to_rust_string_lossy(scope);
-                let fit = match next().to_rust_string_lossy(scope).as_str() {
+                let Some(source) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(fit) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(tint) = next(scope, &mut index) else {
+                    break;
+                };
+                let source = source.to_rust_string_lossy(scope);
+                let fit = match fit.to_rust_string_lossy(scope).as_str() {
                     "contain" => Fit::Contain,
                     _ => Fit::Cover,
                 };
-                let tint = parse_color(&next().to_rust_string_lossy(scope));
+                let tint = parse_color(&tint.to_rust_string_lossy(scope));
                 Op::Image(first, source, fit, tint)
             }
-            9 => Op::Represent(first, number(scope, next())),
+            9 => {
+                let Some(toplevel) = next(scope, &mut index).and_then(|v| v.uint32_value(scope))
+                else {
+                    break;
+                };
+                Op::Represent(first, toplevel)
+            }
             10 => {
-                let side = match next().to_rust_string_lossy(scope).as_str() {
+                let Some(side) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(align) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(gap) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(overlap) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(shift) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(from_center) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(grab) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(fluid) = next(scope, &mut index) else {
+                    break;
+                };
+                let side = match side.to_rust_string_lossy(scope).as_str() {
                     "top" => Side::Top,
                     "left" => Side::Left,
                     "right" => Side::Right,
                     _ => Side::Bottom,
                 };
-                let align = match next().to_rust_string_lossy(scope).as_str() {
+                let align = match align.to_rust_string_lossy(scope).as_str() {
                     "start" => Align::Start,
                     "end" => Align::End,
                     _ => Align::Center,
                 };
-                let gap = next().number_value(scope).unwrap_or_default() as f32;
-                let overlap = next().number_value(scope).unwrap_or_default() as f32;
-                let shift = next().number_value(scope).unwrap_or_default() as f32;
-                let from_center = next().boolean_value(scope);
-                let grab = next().boolean_value(scope);
-                let fluid = next();
                 Op::Popup(
                     first,
                     PopupPlacement {
                         side,
                         align,
-                        gap,
-                        overlap,
-                        shift,
-                        from_center,
-                        grab,
+                        gap: gap.number_value(scope).unwrap_or_default() as f32,
+                        overlap: overlap.number_value(scope).unwrap_or_default() as f32,
+                        shift: shift.number_value(scope).unwrap_or_default() as f32,
+                        from_center: from_center.boolean_value(scope),
+                        grab: grab.boolean_value(scope),
                         fluid: if fluid.is_number() {
                             Some(FluidTarget::Track(
                                 fluid.number_value(scope).unwrap_or_default() as f32,
@@ -122,24 +193,86 @@ pub(crate) fn decode<'s>(
                     },
                 )
             }
-            11 => Op::Decoration(first, number(scope, next())),
-            12 => Op::Cover(first, number(scope, next())),
-            15 => Op::Sheet(first, number(scope, next()), number(scope, next())),
-            13 => Op::Preview(first, number(scope, next())),
+            11 => {
+                let Some(toplevel) = next(scope, &mut index).and_then(|v| v.uint32_value(scope))
+                else {
+                    break;
+                };
+                Op::Decoration(first, toplevel)
+            }
+            12 => {
+                let Some(output) = next(scope, &mut index).and_then(|v| v.uint32_value(scope))
+                else {
+                    break;
+                };
+                Op::Cover(first, output)
+            }
+            15 => {
+                let Some(toplevel) = next(scope, &mut index).and_then(|v| v.uint32_value(scope))
+                else {
+                    break;
+                };
+                let Some(top) = next(scope, &mut index).and_then(|v| v.uint32_value(scope)) else {
+                    break;
+                };
+                Op::Sheet(first, toplevel, top)
+            }
+            13 => {
+                let Some(toplevel) = next(scope, &mut index).and_then(|v| v.uint32_value(scope))
+                else {
+                    break;
+                };
+                Op::Preview(first, toplevel)
+            }
             14 => {
-                let output = next().int32_value(scope).unwrap_or(-1);
-                let level = match next().to_rust_string_lossy(scope).as_str() {
+                let Some(output) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(level) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(edges) = next(scope, &mut index).and_then(|v| v.uint32_value(scope))
+                else {
+                    break;
+                };
+                let Some(w) = next(scope, &mut index).and_then(|v| v.uint32_value(scope)) else {
+                    break;
+                };
+                let Some(h) = next(scope, &mut index).and_then(|v| v.uint32_value(scope)) else {
+                    break;
+                };
+                let Some(exclusive_zone) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(m0) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(m1) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(m2) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(m3) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(input) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(keyboard) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(over_lock) = next(scope, &mut index) else {
+                    break;
+                };
+                let output = output.int32_value(scope).unwrap_or(-1);
+                let level = match level.to_rust_string_lossy(scope).as_str() {
                     "background" => Level::Background,
                     "bottom" => Level::Bottom,
                     "overlay" => Level::Overlay,
                     _ => Level::Top,
                 };
-                let edges = number(scope, next());
-                let size = (number(scope, next()), number(scope, next()));
-                let exclusive_zone = next().int32_value(scope).unwrap_or_default();
-                let margin = [(); 4].map(|()| next().int32_value(scope).unwrap_or_default());
-                let input = next().boolean_value(scope);
-                let keyboard = match next().to_rust_string_lossy(scope).as_str() {
+                let keyboard = match keyboard.to_rust_string_lossy(scope).as_str() {
                     "exclusive" => LayerKeyboard::Exclusive,
                     "onDemand" => LayerKeyboard::OnDemand,
                     _ => LayerKeyboard::None,
@@ -150,56 +283,73 @@ pub(crate) fn decode<'s>(
                         output: u32::try_from(output).ok(),
                         level,
                         anchor: [1, 8, 2, 4].map(|bit| edges & bit != 0),
-                        size,
-                        exclusive_zone,
-                        margin,
-                        input,
+                        size: (w, h),
+                        exclusive_zone: exclusive_zone.int32_value(scope).unwrap_or_default(),
+                        margin: [m0, m1, m2, m3].map(|m| m.int32_value(scope).unwrap_or_default()),
+                        input: input.boolean_value(scope),
                         keyboard,
-                        over_lock: next().boolean_value(scope),
+                        over_lock: over_lock.boolean_value(scope),
                     },
                 )
             }
             16 => {
-                let kind = next().to_rust_string_lossy(scope);
-                let color = parse_color(&next().to_rust_string_lossy(scope)).unwrap_or_default();
-                let width = next().number_value(scope).unwrap_or_default() as f32;
-                let opacity = next().number_value(scope).unwrap_or(1.0) as f32;
-                let pressure = next().boolean_value(scope);
-                let beneath = next().boolean_value(scope);
-                let erase_radius = next().number_value(scope).unwrap_or_default() as f32;
+                let Some(kind) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(color) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(width) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(opacity) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(pressure) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(beneath) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(erase_radius) = next(scope, &mut index) else {
+                    break;
+                };
+                let kind = kind.to_rust_string_lossy(scope);
+                let color = parse_color(&color.to_rust_string_lossy(scope)).unwrap_or_default();
                 let pen = (kind == "pen").then_some(InkStyle {
                     color,
-                    width,
-                    pressure,
-                    opacity,
+                    width: width.number_value(scope).unwrap_or_default() as f32,
+                    pressure: pressure.boolean_value(scope),
+                    opacity: opacity.number_value(scope).unwrap_or(1.0) as f32,
                 });
                 Op::Ink(
                     first,
                     (kind != "none").then_some(InkTool {
                         pen,
-                        beneath,
-                        erase_radius,
+                        beneath: beneath.boolean_value(scope),
+                        erase_radius: erase_radius.number_value(scope).unwrap_or_default() as f32,
                     }),
                 )
             }
             17 => {
-                let shown = next().boolean_value(scope);
-                let list = v8::Local::<v8::Array>::try_from(next()).expect("strokes are a list");
+                let Some(shown) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(list_val) = next(scope, &mut index) else {
+                    break;
+                };
+                let Ok(list) = v8::Local::<v8::Array>::try_from(list_val) else {
+                    continue;
+                };
                 let strokes = (0..list.length())
-                    .filter_map(|index| {
-                        let value = list.get_index(scope, index)?;
-                        value.uint32_value(scope)
-                    })
+                    .filter_map(|i| list.get_index(scope, i)?.uint32_value(scope))
                     .collect();
-                Op::ShowInk(first, strokes, shown)
+                Op::ShowInk(first, strokes, shown.boolean_value(scope))
             }
-            unknown => panic!("Adler's script host sent op {unknown}"),
-        });
+            _ => break,
+        };
+        ops.push(op);
     }
-}
-
-fn number(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> u32 {
-    value.uint32_value(scope).expect("node ids are numbers")
 }
 
 #[derive(Clone, Copy)]

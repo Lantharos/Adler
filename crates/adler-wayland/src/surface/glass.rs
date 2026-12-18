@@ -124,23 +124,21 @@ impl Glass {
             return changed;
         }
         self.areas = areas.to_vec();
-        let (outlines, panes): (Vec<GlassArea>, Vec<GlassArea>) =
-            areas.iter().partition(|area| area.shade.is_some());
         if let Some(glass) = &self.glass {
-            glass.set_corners(corners(&panes));
-            glass.set_outlines(shaded(&outlines));
+            glass.set_corners(corners(areas));
+            glass.set_outlines(shaded(areas));
             glass.set_scheme(match areas.iter().find_map(|area| area.scheme) {
                 Some(GlassScheme::Light) => kestrel_glass_v1::Scheme::Light,
                 Some(GlassScheme::Dark) => kestrel_glass_v1::Scheme::Dark,
                 None => kestrel_glass_v1::Scheme::User,
             });
         }
-        if panes.is_empty() {
+        if !areas.iter().any(|area| area.shade.is_none()) {
             self.effect.set_blur_region(None);
             return true;
         }
         let region = compositor.create_region(qh, ());
-        for area in &panes {
+        for area in areas.iter().filter(|area| area.shade.is_none()) {
             let [x, y, width, height] = area.rect;
             region.add(x, y, width, height);
         }
@@ -153,7 +151,7 @@ impl Glass {
 fn corners(areas: &[GlassArea]) -> Vec<u8> {
     areas
         .iter()
-        .filter(|area| area.radius > 0)
+        .filter(|area| area.shade.is_none() && area.radius > 0)
         .flat_map(|area| {
             let [x, y, width, height] = area.rect;
             let shape = kestrel_glass_v1::CornerShape::Squircle as i32;

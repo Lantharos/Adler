@@ -1,4 +1,6 @@
-use taffy::{NodeId, Style};
+use std::collections::HashSet;
+
+use taffy::{NodeId, Style, TraversePartialTree};
 
 use crate::element::ElementText;
 use crate::scene::{NodeData, Text};
@@ -69,12 +71,19 @@ impl Scene {
     }
 
     pub fn insert_before(&mut self, parent: Node, child: Node, before: Node) {
+        if child == before {
+            return;
+        }
+        if let Some(previous) = self.tree.parent(child.0) {
+            let _ = self.tree.remove_child(previous, child.0);
+            if previous != parent.0 {
+                self.touch_layout(previous);
+            }
+        }
         let index = self
             .tree
-            .children(parent.0)
-            .expect("parent belongs to this scene")
-            .iter()
-            .position(|&sibling| sibling == before.0)
+            .child_ids(parent.0)
+            .position(|sibling| sibling == before.0)
             .expect("the anchor is a child of this parent");
         self.tree
             .insert_child_at_index(parent.0, index, child.0)
@@ -89,28 +98,30 @@ impl Scene {
         let mut doomed = vec![node.0];
         let mut next = 0;
         while let Some(&id) = doomed.get(next) {
-            doomed.extend(self.tree.children(id).expect("node belongs to this scene"));
+            doomed.extend(self.tree.child_ids(id));
             doomed.extend(self.owned_by(id));
             next += 1;
         }
-        self.roots.retain(|id, _| !doomed.contains(id));
+        let gone_set: HashSet<NodeId> = doomed.iter().copied().collect();
+        self.roots.retain(|id, _| !gone_set.contains(id));
         for &id in doomed.iter().rev() {
             self.tree.remove(id).expect("node belongs to this scene");
         }
-        self.text_nodes.retain(|id| !doomed.contains(id));
-        self.layout_listeners.retain(|id| !doomed.contains(id));
-        self.reported.retain(|id, _| !doomed.contains(id));
-        self.ink_nodes.retain(|id| !doomed.contains(id));
-        self.inking = gone(self.inking, &doomed);
+        self.text_nodes.retain(|id| !gone_set.contains(id));
+        self.layout_listeners.retain(|id| !gone_set.contains(id));
+        self.reported.retain(|id, _| !gone_set.contains(id));
+        self.ink_nodes.retain(|id| !gone_set.contains(id));
+        self.inking = gone(self.inking, &gone_set);
+        self.file_target = gone(self.file_target, &gone_set);
         if self
             .drag
             .as_ref()
-            .is_some_and(|drag| doomed.contains(&drag.node))
+            .is_some_and(|drag| gone_set.contains(&drag.node))
         {
             self.drag = None;
         }
-        self.hovered = gone(self.hovered, &doomed);
-        self.pressed = gone(self.pressed, &doomed);
+        self.hovered = gone(self.hovered, &gone_set);
+        self.pressed = gone(self.pressed, &gone_set);
         doomed.into_iter().map(Node).collect()
     }
 
@@ -171,6 +182,6 @@ impl Scene {
     }
 }
 
-fn gone(slot: Option<NodeId>, doomed: &[NodeId]) -> Option<NodeId> {
+fn gone(slot: Option<NodeId>, doomed: &HashSet<NodeId>) -> Option<NodeId> {
     slot.filter(|id| !doomed.contains(id))
 }

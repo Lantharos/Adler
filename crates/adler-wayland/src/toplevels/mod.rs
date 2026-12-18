@@ -55,16 +55,30 @@ pub struct WindowIcon {
     pub images: Vec<IconImage>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+const MAX_ICON_SIZE: u32 = 1024;
+
+#[derive(Clone, Debug, Eq)]
 pub struct IconImage {
     pub size: u32,
     pub scale: i32,
     pub pixels: Arc<[u8]>,
 }
 
+impl PartialEq for IconImage {
+    fn eq(&self, other: &Self) -> bool {
+        self.size == other.size
+            && self.scale == other.scale
+            && (Arc::ptr_eq(&self.pixels, &other.pixels) || self.pixels == other.pixels)
+    }
+}
+
 impl IconImage {
     fn read(file: File, size: u32, scale: i32) -> Option<Self> {
-        let mut pixels = vec![0; size as usize * size as usize * 4];
+        if size == 0 || size > MAX_ICON_SIZE {
+            return None;
+        }
+        let len = (size as usize).checked_mul(size as usize)?.checked_mul(4)?;
+        let mut pixels = vec![0; len];
         file.read_exact_at(&mut pixels, 0).ok()?;
         for pixel in pixels.as_chunks_mut::<4>().0 {
             pixel.swap(0, 2);

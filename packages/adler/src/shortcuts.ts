@@ -26,7 +26,8 @@ adler.shortcutEvent = (id, phase, output, serial) => {
   if (phase === "pressed") on?.pressed?.(output, () => adler.consumeHeld(id, serial));
   else on?.[phase]?.();
 };
-adler.lockKeys = (capsLock, numLock) => setLocks({ capsLock, numLock });
+adler.lockKeys = (capsLock, numLock) =>
+  setLocks((previous) => (previous?.capsLock === capsLock && previous?.numLock === numLock ? previous : { capsLock, numLock }));
 
 export const lockKeys = locks;
 

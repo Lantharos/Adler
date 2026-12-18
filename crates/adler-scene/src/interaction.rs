@@ -1,4 +1,4 @@
-use taffy::NodeId;
+use taffy::{NodeId, TraversePartialTree};
 
 use crate::motion::{Affine, Motions, Phase};
 use crate::{Listen, Motion, Node, Scene, Variants, Visual};
@@ -53,7 +53,7 @@ impl Scene {
 
     pub fn listen(&mut self, node: Node, listen: Listen) {
         self.data_mut(node).states.listens.add(listen);
-        if listen == Listen::Layout {
+        if listen == Listen::Layout && !self.layout_listeners.contains(&node.0) {
             self.layout_listeners.push(node.0);
         }
     }
@@ -164,11 +164,12 @@ impl Scene {
         if !inside {
             return None;
         }
-        let children = self.tree.children(id).ok()?;
-        children
-            .iter()
+        (0..self.tree.child_count(id))
             .rev()
-            .find_map(|&child| self.hit(motions, child, affine, (x, y), point))
+            .find_map(|index| {
+                let child = self.tree.get_child_id(id, index);
+                self.hit(motions, child, affine, (x, y), point)
+            })
             .or_else(|| {
                 let data = self.tree.get_node_context(id)?;
                 (data.states.hit_testable() || self.inks_at(id)).then_some(id)

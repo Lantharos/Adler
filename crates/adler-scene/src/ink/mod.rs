@@ -267,10 +267,11 @@ impl Scene {
             let Some([x, y, width, height]) = self.rect(Node(id)) else {
                 continue;
             };
-            let size = (
-                ((x + width) * scale).round() as u32 - (x * scale).round() as u32,
-                ((y + height) * scale).round() as u32 - (y * scale).round() as u32,
-            );
+            let left = (x * scale).round().max(0.0) as u32;
+            let top = (y * scale).round().max(0.0) as u32;
+            let right = ((x + width) * scale).round().max(0.0) as u32;
+            let bottom = ((y + height) * scale).round().max(0.0) as u32;
+            let size = (right.saturating_sub(left), bottom.saturating_sub(top));
             if let Some(ink) = &mut self.data_mut(Node(id)).ink {
                 ink.prepare(size, scale);
             }

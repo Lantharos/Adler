@@ -217,12 +217,17 @@ function popup(props: PopupProps): AdlerNode {
   else place(fluid);
   if (overlap) {
     const edge = { top: 2, bottom: 0, left: 1, right: 3 }[side];
-    applyStyle(id, { style: () => {
-      const style = { ...props.classes, ...(typeof props.style === "function" ? props.style() : props.style) };
-      const padding: NonNullable<Style["padding"]> = style.padding ? [...style.padding] : [0, 0, 0, 0];
+    const pad = (base: Style): Style => {
+      const padding: NonNullable<Style["padding"]> = base.padding ? [...base.padding] : [0, 0, 0, 0];
       padding[edge]! += gap + overlap;
-      return { ...style, padding };
-    } });
+      return { ...base, padding };
+    };
+    const own = props.style;
+    if (typeof own === "function") {
+      applyStyle(id, { style: () => pad({ ...props.classes, ...own() }) });
+    } else {
+      applyStyle(id, { style: pad({ ...props.classes, ...own }) });
+    }
   } else applyStyle(id, props);
   if (onClose) host.handle(id, "close", onClose);
   adopt(id, children);
@@ -242,10 +247,8 @@ function decoration(props: DecorationProps): AdlerNode {
 function sheet(props: SheetProps): AdlerNode {
   const id = host.create();
   const { toplevel, top = 0, onKey, onColor, children } = props;
-  if (typeof top === "function") {
-    host.sheet(id, toplevel, untrack(top));
-    createEffect(() => host.sheet(id, toplevel, top()));
-  } else host.sheet(id, toplevel, top);
+  if (typeof top === "function") createEffect(() => host.sheet(id, toplevel, top()));
+  else host.sheet(id, toplevel, top);
   if (onKey) host.onSurfaceKey(id, onKey);
   if (onColor) host.handle(id, "color", (red, green, blue) => onColor([red, green, blue]));
   applyStyle(id, props);
@@ -265,10 +268,8 @@ function cover(props: CoverProps): AdlerNode {
 function layer(props: LayerProps): AdlerNode {
   const id = host.create();
   const { place, children } = props;
-  if (typeof place === "function") {
-    host.layer(id, untrack(place));
-    createEffect(() => host.layer(id, place()));
-  } else host.layer(id, place);
+  if (typeof place === "function") createEffect(() => host.layer(id, place()));
+  else host.layer(id, place);
   if (props.onKey) host.onSurfaceKey(id, props.onKey);
   applyStyle(id, props);
   adopt(id, children);
@@ -302,13 +303,15 @@ function ink(props: InkProps): AdlerNode {
   if (typeof tool === "function") createEffect(() => host.ink(id, tool(), eraser));
   else host.ink(id, tool, eraser);
   if (onDrawn) {
-    host.handle(id, "inkdrawn", (stroke, ...numbers) => {
+    host.onInkDrawn(id, (stroke, numbers) => {
       const samples: InkSample[] = [];
-      for (let index = 0; index < numbers.length; index += 3) samples.push({ x: numbers[index]!, y: numbers[index + 1]!, pressure: numbers[index + 2]! });
-      onDrawn(stroke!, samples);
+      for (let index = 0; index + 2 < numbers.length; index += 3) {
+        samples.push({ x: numbers[index]!, y: numbers[index + 1]!, pressure: numbers[index + 2]! });
+      }
+      onDrawn(stroke, samples);
     });
   }
-  if (onErased) host.handle(id, "inkerased", (...strokes) => onErased(strokes));
+  if (onErased) host.onInkErased(id, (strokes) => onErased(Array.from(strokes)));
   return { id };
 }
 
@@ -335,13 +338,23 @@ function region(parent: number, read: () => Child) {
       return;
     }
     const next = nodes(value);
-    const kept = new Set(next.filter((child) => current.includes(child)));
-    current.filter((child) => !kept.has(child)).forEach(host.remove);
-    next.forEach((child, index) => {
-      if (kept.has(child)) return;
-      const before = next.slice(index + 1).find((later) => kept.has(later)) ?? end;
-      host.insert(parent, child, before);
-    });
+    const nextSet = new Set(next);
+    const keptOrder: number[] = [];
+    for (const child of current) {
+      if (nextSet.has(child)) keptOrder.push(child);
+      else host.remove(child);
+    }
+    let anchor = end;
+    let keptCursor = keptOrder.length - 1;
+    for (let index = next.length - 1; index >= 0; index--) {
+      const child = next[index]!;
+      if (keptCursor >= 0 && keptOrder[keptCursor] === child) {
+        keptCursor--;
+      } else {
+        host.insert(parent, child, anchor);
+      }
+      anchor = child;
+    }
     current = next;
     textNode = isText(value) ? current[0]! : null;
   });

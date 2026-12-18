@@ -7,6 +7,8 @@ use adler_scene::{
     Transform, Typography, Variants, Visual, family,
 };
 
+const MAX_DELAY_MS: f32 = 3_600_000.0;
+
 pub(crate) struct Props {
     pub(crate) layout: Style,
     pub(crate) visual: Visual,
@@ -20,318 +22,530 @@ enum Length {
     Percent(f32),
 }
 
-struct Reader<'a, 's, 'i> {
-    scope: &'a mut v8::PinScope<'s, 'i>,
-    object: v8::Local<'s, v8::Object>,
+impl Default for Props {
+    fn default() -> Self {
+        Self {
+            layout: Style {
+                display: Display::Flex,
+                flex_direction: FlexDirection::Row,
+                flex_wrap: FlexWrap::NoWrap,
+                position: Position::Relative,
+                flex_grow: 0.0,
+                flex_shrink: 1.0,
+                ..Default::default()
+            },
+            visual: Visual::default(),
+            variants: Variants::default(),
+            motion: Motion::default(),
+            typography: Typography::default(),
+        }
+    }
 }
 
 impl Props {
     pub(crate) fn decode(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Self {
-        let object = value.to_object(scope).expect("styles are objects");
-        let mut read = Reader { scope, object };
-        let mut layout = Style {
-            display: match read.string("display").as_deref() {
-                Some("grid") => Display::Grid,
-                Some("none") => Display::None,
-                _ => Display::Flex,
-            },
-            flex_direction: match read.string("direction").as_deref() {
-                Some("column") => FlexDirection::Column,
-                _ => FlexDirection::Row,
-            },
-            flex_wrap: if read.boolean("wrap") {
-                FlexWrap::Wrap
-            } else {
-                FlexWrap::NoWrap
-            },
-            position: match read.string("position").as_deref() {
-                Some("absolute") => Position::Absolute,
-                _ => Position::Relative,
-            },
-            flex_grow: read.number("grow").unwrap_or(0.0),
-            flex_shrink: read.number("shrink").unwrap_or(1.0),
-            align_items: read
-                .string("align")
-                .map_or(AlignItems::default(), |value| align(&value)),
-            justify_content: read
-                .string("justify")
-                .map_or(JustifyContent::default(), |value| justify(&value)),
-            ..Default::default()
+        let Some(object) = value.to_object(scope) else {
+            return Self::default();
         };
-        if read.boolean("clip") {
-            layout.overflow = Point {
-                x: Overflow::Hidden,
-                y: Overflow::Hidden,
-            };
-        }
-        let gap = read.number("gap").unwrap_or(0.0);
-        layout.gap = Size {
-            width: length(gap),
-            height: length(gap),
+        let Some(names) = object.get_own_property_names(scope, v8::GetPropertyNamesArgs::default())
+        else {
+            return Self::default();
         };
-        if let Some([top, right, bottom, left]) = read.box_sides("padding") {
-            layout.padding = Rect {
-                top: length(top),
-                right: length(right),
-                bottom: length(bottom),
-                left: length(left),
-            };
-        }
-        if let Some([top, right, bottom, left]) = read.box_sides("margin") {
-            layout.margin = Rect {
-                top: margin(top),
-                right: margin(right),
-                bottom: margin(bottom),
-                left: margin(left),
-            };
-        }
-        if let Some([top, right, bottom, left]) = read.inset() {
-            layout.inset = Rect {
-                top,
-                right,
-                bottom,
-                left,
-            };
-        }
-        layout.size = Size {
-            width: read.dimension("width"),
-            height: read.dimension("height"),
-        };
-        layout.min_size = Size {
-            width: read.bound("minWidth"),
-            height: read.bound("minHeight"),
-        };
-        layout.max_size = Size {
-            width: read.bound("maxWidth"),
-            height: read.bound("maxHeight"),
-        };
+        let mut props = Self::default();
+        let mut spring = Spring::SNAPPY;
+        let mut settle_duration: Option<f32> = None;
+        let mut hover = None;
+        let mut pressed = None;
+        let mut group_hover = None;
+        let mut group_pressed = None;
+        let mut starting = None;
 
-        let border_width = read.number("borderWidth").unwrap_or(0.0);
-        layout.border = Rect {
-            top: length(border_width),
-            right: length(border_width),
-            bottom: length(border_width),
-            left: length(border_width),
-        };
-        let visual = Visual {
-            background: read.color("background").unwrap_or_default(),
-            border: Border {
-                width: border_width,
-                color: read.color("borderColor").unwrap_or_default(),
-            },
-            radius: read.number("radius").unwrap_or(0.0),
-            glass: read.boolean("glass"),
-            glass_shade: read.number("glassShade"),
-            glass_scheme: match read.string("glassScheme").as_deref() {
-                Some("light") => Some(GlassScheme::Light),
-                Some("dark") => Some(GlassScheme::Dark),
-                _ => None,
-            },
-            lens: read.boolean("lens"),
-            tint: read.color("tint"),
-            shadow: read.shadow("boxShadow"),
-            ..Visual::default()
-        };
-        let visual = read.moved(visual);
-        let variants = Variants {
-            hover: read.surface("hover", visual),
-            pressed: read.surface("pressed", visual),
-            group_hover: read.surface("groupHover", visual),
-            group_pressed: read.surface("groupPressed", visual),
-            starting: read.surface("starting", visual),
-            group: read.boolean("group"),
-        };
-        let origin = read.box_sides::<2>("origin").unwrap_or([0.5, 0.5]);
-        let spring = match read.string("settle").as_deref() {
-            Some("release") => Spring::RELEASE,
-            Some("thrown") => Spring::THROWN,
-            Some("arrive") => Spring::ARRIVE,
-            Some("follow") => Spring::FOLLOW,
-            Some("smooth") => Spring::SMOOTH,
-            _ => Spring::SNAPPY,
-        };
-        let motion = Motion {
-            origin,
-            delay: Duration::from_secs_f32(read.number("delay").unwrap_or(0.0).max(0.0) / 1000.0),
-            settle: Spring {
-                duration: read
-                    .number("settleDuration")
-                    .map_or(spring.duration, |duration| duration.max(0.0) / 1000.0),
-                ..spring
-            },
-            layout_id: read.string("layoutId"),
-            morph: match read.string("morph").as_deref() {
-                Some("top") => Some(MorphEdge::Top),
-                Some("bottom") => Some(MorphEdge::Bottom),
-                _ => None,
-            },
-        };
-        let typography = read.typography();
-        Self {
-            layout,
-            visual,
-            variants,
-            motion,
-            typography,
+        for index in 0..names.length() {
+            let Some(key_val) = names.get_index(scope, index) else {
+                continue;
+            };
+            let Some(val) = object.get(scope, key_val).filter(|v| !v.is_undefined()) else {
+                continue;
+            };
+            let key = key_val.to_rust_string_lossy(scope);
+            match key.as_str() {
+                "display" => {
+                    props.layout.display = match val.to_rust_string_lossy(scope).as_str() {
+                        "grid" => Display::Grid,
+                        "none" => Display::None,
+                        _ => Display::Flex,
+                    };
+                }
+                "direction" => {
+                    props.layout.flex_direction = match val.to_rust_string_lossy(scope).as_str() {
+                        "column" => FlexDirection::Column,
+                        _ => FlexDirection::Row,
+                    };
+                }
+                "wrap" => {
+                    props.layout.flex_wrap = if val.is_true() {
+                        FlexWrap::Wrap
+                    } else {
+                        FlexWrap::NoWrap
+                    };
+                }
+                "position" => {
+                    props.layout.position = match val.to_rust_string_lossy(scope).as_str() {
+                        "absolute" => Position::Absolute,
+                        _ => Position::Relative,
+                    };
+                }
+                "grow" => {
+                    if let Some(n) = as_number(scope, val) {
+                        props.layout.flex_grow = n;
+                    }
+                }
+                "shrink" => {
+                    if let Some(n) = as_number(scope, val) {
+                        props.layout.flex_shrink = n;
+                    }
+                }
+                "align" => {
+                    if val.is_string() {
+                        props.layout.align_items = align(&val.to_rust_string_lossy(scope));
+                    }
+                }
+                "justify" => {
+                    if val.is_string() {
+                        props.layout.justify_content = justify(&val.to_rust_string_lossy(scope));
+                    }
+                }
+                "clip" => {
+                    if val.is_true() {
+                        props.layout.overflow = Point {
+                            x: Overflow::Hidden,
+                            y: Overflow::Hidden,
+                        };
+                    }
+                }
+                "gap" => {
+                    if let Some(gap) = as_number(scope, val) {
+                        props.layout.gap = Size {
+                            width: length(gap),
+                            height: length(gap),
+                        };
+                    }
+                }
+                "padding" => {
+                    if let Some([top, right, bottom, left]) = as_sides::<4>(scope, val) {
+                        props.layout.padding = Rect {
+                            top: length(top),
+                            right: length(right),
+                            bottom: length(bottom),
+                            left: length(left),
+                        };
+                    }
+                }
+                "margin" => {
+                    if let Some([top, right, bottom, left]) = as_sides::<4>(scope, val) {
+                        props.layout.margin = Rect {
+                            top: margin(top),
+                            right: margin(right),
+                            bottom: margin(bottom),
+                            left: margin(left),
+                        };
+                    }
+                }
+                "inset" => {
+                    if let Some([top, right, bottom, left]) = as_inset(scope, val) {
+                        props.layout.inset = Rect {
+                            top,
+                            right,
+                            bottom,
+                            left,
+                        };
+                    }
+                }
+                "width" => props.layout.size.width = as_dimension(scope, val),
+                "height" => props.layout.size.height = as_dimension(scope, val),
+                "minWidth" => props.layout.min_size.width = as_bound(scope, val),
+                "minHeight" => props.layout.min_size.height = as_bound(scope, val),
+                "maxWidth" => props.layout.max_size.width = as_bound(scope, val),
+                "maxHeight" => props.layout.max_size.height = as_bound(scope, val),
+                "borderWidth" => {
+                    if let Some(width) = as_number(scope, val) {
+                        props.layout.border = Rect {
+                            top: length(width),
+                            right: length(width),
+                            bottom: length(width),
+                            left: length(width),
+                        };
+                        props.visual.border.width = width;
+                    }
+                }
+                "background" => {
+                    if let Some(color) = as_color(scope, val) {
+                        props.visual.background = color;
+                    }
+                }
+                "borderColor" => {
+                    if let Some(color) = as_color(scope, val) {
+                        props.visual.border.color = color;
+                    }
+                }
+                "radius" => {
+                    if let Some(radius) = as_number(scope, val) {
+                        props.visual.radius = radius;
+                    }
+                }
+                "glass" => props.visual.glass = val.is_true(),
+                "glassShade" => props.visual.glass_shade = as_number(scope, val),
+                "glassScheme" => {
+                    if val.is_string() {
+                        props.visual.glass_scheme = match val.to_rust_string_lossy(scope).as_str() {
+                            "light" => Some(GlassScheme::Light),
+                            "dark" => Some(GlassScheme::Dark),
+                            _ => None,
+                        };
+                    }
+                }
+                "lens" => props.visual.lens = val.is_true(),
+                "tint" => props.visual.tint = as_color(scope, val),
+                "boxShadow" => props.visual.shadow = as_shadow(scope, val),
+                "x" => {
+                    if let Some(n) = as_number(scope, val) {
+                        props.visual.transform.x = n;
+                    }
+                }
+                "y" => {
+                    if let Some(n) = as_number(scope, val) {
+                        props.visual.transform.y = n;
+                    }
+                }
+                "scale" => {
+                    if let Some(n) = as_number(scope, val) {
+                        props.visual.transform.scale = n;
+                    }
+                }
+                "rotate" => {
+                    if let Some(n) = as_number(scope, val) {
+                        props.visual.transform.rotate = n;
+                    }
+                }
+                "opacity" => {
+                    if let Some(n) = as_number(scope, val) {
+                        props.visual.opacity = n;
+                    }
+                }
+                "squeeze" => props.visual.squeeze = val.is_true(),
+                "hover" => hover = val.to_object(scope),
+                "pressed" => pressed = val.to_object(scope),
+                "groupHover" => group_hover = val.to_object(scope),
+                "groupPressed" => group_pressed = val.to_object(scope),
+                "starting" => starting = val.to_object(scope),
+                "group" => props.variants.group = val.is_true(),
+                "origin" => {
+                    if let Some(origin) = as_sides::<2>(scope, val) {
+                        props.motion.origin = origin;
+                    }
+                }
+                "delay" => {
+                    if let Some(ms) = as_number(scope, val)
+                        && ms.is_finite()
+                    {
+                        props.motion.delay =
+                            Duration::from_secs_f32(ms.clamp(0.0, MAX_DELAY_MS) / 1000.0);
+                    }
+                }
+                "settle" => {
+                    if val.is_string() {
+                        spring = match val.to_rust_string_lossy(scope).as_str() {
+                            "release" => Spring::RELEASE,
+                            "thrown" => Spring::THROWN,
+                            "arrive" => Spring::ARRIVE,
+                            "follow" => Spring::FOLLOW,
+                            "smooth" => Spring::SMOOTH,
+                            _ => Spring::SNAPPY,
+                        };
+                    }
+                }
+                "settleDuration" => {
+                    settle_duration = as_number(scope, val)
+                        .filter(|duration| duration.is_finite())
+                        .map(|duration| duration.clamp(0.0, MAX_DELAY_MS) / 1000.0);
+                }
+                "layoutId" => {
+                    if val.is_string() {
+                        props.motion.layout_id = Some(val.to_rust_string_lossy(scope));
+                    }
+                }
+                "morph" => {
+                    if val.is_string() {
+                        props.motion.morph = match val.to_rust_string_lossy(scope).as_str() {
+                            "top" => Some(MorphEdge::Top),
+                            "bottom" => Some(MorphEdge::Bottom),
+                            _ => None,
+                        };
+                    }
+                }
+                other => apply_typography_field(scope, &mut props.typography, other, val),
+            }
         }
+
+        props.motion.settle = Spring {
+            duration: settle_duration.unwrap_or(spring.duration),
+            ..spring
+        };
+        let base = props.visual;
+        props.variants.hover = hover.map(|obj| decode_surface(scope, obj, base));
+        props.variants.pressed = pressed.map(|obj| decode_surface(scope, obj, base));
+        props.variants.group_hover = group_hover.map(|obj| decode_surface(scope, obj, base));
+        props.variants.group_pressed = group_pressed.map(|obj| decode_surface(scope, obj, base));
+        props.variants.starting = starting.map(|obj| decode_surface(scope, obj, base));
+        props
     }
 
     pub(crate) fn typography(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Typography {
-        let object = value.to_object(scope).expect("styles are objects");
-        Reader { scope, object }.typography()
+        let Some(object) = value.to_object(scope) else {
+            return Typography::default();
+        };
+        let Some(names) = object.get_own_property_names(scope, v8::GetPropertyNamesArgs::default())
+        else {
+            return Typography::default();
+        };
+        let mut typography = Typography::default();
+        for index in 0..names.length() {
+            let Some(key_val) = names.get_index(scope, index) else {
+                continue;
+            };
+            let Some(val) = object.get(scope, key_val).filter(|v| !v.is_undefined()) else {
+                continue;
+            };
+            let key = key_val.to_rust_string_lossy(scope);
+            apply_typography_field(scope, &mut typography, &key, val);
+        }
+        typography
     }
 }
 
-impl<'s> Reader<'_, 's, '_> {
-    fn typography(&mut self) -> Typography {
-        Typography {
-            named_family: self.string("fontFamily").map(|name| family(&name)),
-            size: self.number("fontSize"),
-            weight: self.number("fontWeight"),
-            align: self.string("textAlign").map(|align| match align.as_str() {
+fn apply_typography_field(
+    scope: &mut v8::PinScope,
+    typography: &mut Typography,
+    key: &str,
+    val: v8::Local<v8::Value>,
+) {
+    match key {
+        "fontFamily" if val.is_string() => {
+            let name = val.to_rust_string_lossy(scope);
+            let interned = family(&name);
+            if !interned.is_empty() {
+                typography.named_family = Some(interned);
+            }
+        }
+        "fontSize" => typography.size = as_number(scope, val),
+        "fontWeight" => typography.weight = as_number(scope, val),
+        "textAlign" if val.is_string() => {
+            typography.align = Some(match val.to_rust_string_lossy(scope).as_str() {
                 "center" => TextAlign::Center,
                 "end" => TextAlign::End,
                 _ => TextAlign::Start,
-            }),
-            color: self.color("color"),
-            truncate: self.boolean("truncate").then_some(true),
-            tracking: self.number("tracking"),
-            line_height: self.number("lineHeight"),
-            tabular: self.boolean("tabular").then_some(true),
-            family: self.string("family").and_then(|name| match name.as_str() {
+            });
+        }
+        "color" => typography.color = as_color(scope, val),
+        "truncate" if val.is_boolean() => typography.truncate = Some(val.is_true()),
+        "tracking" => typography.tracking = as_number(scope, val),
+        "lineHeight" => typography.line_height = as_number(scope, val),
+        "tabular" if val.is_boolean() => typography.tabular = Some(val.is_true()),
+        "family" if val.is_string() => {
+            typography.family = match val.to_rust_string_lossy(scope).as_str() {
                 "sans" => Some(FontFamily::Sans),
                 "mono" => Some(FontFamily::Mono),
                 "emoji" => Some(FontFamily::Emoji),
                 _ => None,
-            }),
-            text_shadow: self.shadow("textShadow"),
-            icon_shadow: self.shadow("iconShadow"),
+            };
         }
+        "textShadow" => typography.text_shadow = as_shadow(scope, val),
+        "iconShadow" => typography.icon_shadow = as_shadow(scope, val),
+        _ => {}
     }
+}
 
-    fn get(&mut self, key: &str) -> Option<v8::Local<'s, v8::Value>> {
-        let key = v8::String::new(self.scope, key).expect("keys are short");
-        self.object
-            .get(self.scope, key.into())
-            .filter(|value| !value.is_undefined())
-    }
-
-    fn number(&mut self, key: &str) -> Option<f32> {
-        let value = self.get(key)?;
-        value
-            .is_number()
-            .then(|| value.number_value(self.scope).expect("checked number") as f32)
-    }
-
-    fn boolean(&mut self, key: &str) -> bool {
-        self.get(key).is_some_and(|value| value.is_true())
-    }
-
-    fn string(&mut self, key: &str) -> Option<String> {
-        let value = self.get(key)?;
-        value
-            .is_string()
-            .then(|| value.to_rust_string_lossy(self.scope))
-    }
-
-    fn color(&mut self, key: &str) -> Option<Color> {
-        self.string(key).and_then(|hex| parse_color(&hex))
-    }
-
-    fn dimension(&mut self, key: &str) -> Dimension {
-        match self.length(key) {
-            Some(Length::Pixels(pixels)) => Dimension::length(pixels),
-            Some(Length::Percent(percent)) => Dimension::percent(percent),
-            None => Dimension::auto(),
-        }
-    }
-
-    fn bound(&mut self, key: &str) -> LengthPercentageAuto {
-        match self.length(key) {
-            Some(Length::Pixels(pixels)) => LengthPercentageAuto::length(pixels),
-            Some(Length::Percent(percent)) => LengthPercentageAuto::percent(percent),
-            None => LengthPercentageAuto::auto(),
-        }
-    }
-
-    fn length(&mut self, key: &str) -> Option<Length> {
-        let value = self.get(key)?;
-        if value.is_number() {
-            return Some(Length::Pixels(value.number_value(self.scope)? as f32));
-        }
-        let text = value.to_rust_string_lossy(self.scope);
-        let percent = text.strip_suffix('%')?.parse::<f32>().ok()?;
-        Some(Length::Percent(percent / 100.0))
-    }
-
-    fn box_sides<const N: usize>(&mut self, key: &str) -> Option<[f32; N]> {
-        let array = v8::Local::<v8::Array>::try_from(self.get(key)?).ok()?;
-        let mut sides = [0.0; N];
-        for (index, side) in sides.iter_mut().enumerate() {
-            let value = array.get_index(self.scope, index as u32)?;
-            *side = value.number_value(self.scope)? as f32;
-        }
-        Some(sides)
-    }
-
-    fn inset(&mut self) -> Option<[LengthPercentageAuto; 4]> {
-        let array = v8::Local::<v8::Array>::try_from(self.get("inset")?).ok()?;
-        let mut sides = [LengthPercentageAuto::auto(); 4];
-        for (index, side) in sides.iter_mut().enumerate() {
-            let value = array.get_index(self.scope, index as u32)?;
-            if value.is_number() {
-                *side = margin(value.number_value(self.scope)? as f32);
+fn decode_surface(scope: &mut v8::PinScope, object: v8::Local<v8::Object>, base: Visual) -> Visual {
+    let mut visual = Visual {
+        border: Border { ..base.border },
+        transform: Transform { ..base.transform },
+        ..base
+    };
+    let Some(names) = object.get_own_property_names(scope, v8::GetPropertyNamesArgs::default())
+    else {
+        return visual;
+    };
+    for index in 0..names.length() {
+        let Some(key_val) = names.get_index(scope, index) else {
+            continue;
+        };
+        let Some(val) = object.get(scope, key_val).filter(|v| !v.is_undefined()) else {
+            continue;
+        };
+        let key = key_val.to_rust_string_lossy(scope);
+        match key.as_str() {
+            "background" => {
+                if let Some(color) = as_color(scope, val) {
+                    visual.background = color;
+                }
             }
-        }
-        Some(sides)
-    }
-
-    fn shadow(&mut self, key: &str) -> Option<Shadow> {
-        let object = self.get(key)?.to_object(self.scope)?;
-        let mut nested = Reader {
-            scope: self.scope,
-            object,
-        };
-        Some(Shadow {
-            x: nested.number("x").unwrap_or(0.0),
-            y: nested.number("y").unwrap_or(0.0),
-            blur: nested.number("blur").unwrap_or(0.0).max(0.0),
-            spread: nested.number("spread").unwrap_or(0.0).max(0.0),
-            color: nested.color("color")?,
-        })
-    }
-
-    fn surface(&mut self, key: &str, base: Visual) -> Option<Visual> {
-        let object = self.get(key)?.to_object(self.scope)?;
-        let mut nested = Reader {
-            scope: self.scope,
-            object,
-        };
-        let visual = Visual {
-            background: nested.color("background").unwrap_or(base.background),
-            border: Border {
-                color: nested.color("borderColor").unwrap_or(base.border.color),
-                ..base.border
-            },
-            tint: nested.color("tint").or(base.tint),
-            ..base
-        };
-        Some(nested.moved(visual))
-    }
-
-    fn moved(&mut self, base: Visual) -> Visual {
-        Visual {
-            transform: Transform {
-                x: self.number("x").unwrap_or(base.transform.x),
-                y: self.number("y").unwrap_or(base.transform.y),
-                scale: self.number("scale").unwrap_or(base.transform.scale),
-                rotate: self.number("rotate").unwrap_or(base.transform.rotate),
-            },
-            opacity: self.number("opacity").unwrap_or(base.opacity),
-            squeeze: self.boolean("squeeze") || base.squeeze,
-            ..base
+            "borderColor" => {
+                if let Some(color) = as_color(scope, val) {
+                    visual.border.color = color;
+                }
+            }
+            "tint" => {
+                if let Some(color) = as_color(scope, val) {
+                    visual.tint = Some(color);
+                }
+            }
+            "x" => {
+                if let Some(n) = as_number(scope, val) {
+                    visual.transform.x = n;
+                }
+            }
+            "y" => {
+                if let Some(n) = as_number(scope, val) {
+                    visual.transform.y = n;
+                }
+            }
+            "scale" => {
+                if let Some(n) = as_number(scope, val) {
+                    visual.transform.scale = n;
+                }
+            }
+            "rotate" => {
+                if let Some(n) = as_number(scope, val) {
+                    visual.transform.rotate = n;
+                }
+            }
+            "opacity" => {
+                if let Some(n) = as_number(scope, val) {
+                    visual.opacity = n;
+                }
+            }
+            "squeeze" => visual.squeeze = val.is_true() || base.squeeze,
+            _ => {}
         }
     }
+    visual
+}
+
+fn as_number(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Option<f32> {
+    value
+        .is_number()
+        .then(|| value.number_value(scope))
+        .flatten()
+        .map(|n| n as f32)
+}
+
+fn as_color(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Option<Color> {
+    value
+        .is_string()
+        .then(|| parse_color(&value.to_rust_string_lossy(scope)))
+        .flatten()
+}
+
+fn as_length(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Option<Length> {
+    if value.is_number() {
+        return Some(Length::Pixels(value.number_value(scope)? as f32));
+    }
+    let text = value.to_rust_string_lossy(scope);
+    let percent = text.strip_suffix('%')?.parse::<f32>().ok()?;
+    Some(Length::Percent(percent / 100.0))
+}
+
+fn as_dimension(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Dimension {
+    match as_length(scope, value) {
+        Some(Length::Pixels(pixels)) => Dimension::length(pixels),
+        Some(Length::Percent(percent)) => Dimension::percent(percent),
+        None => Dimension::auto(),
+    }
+}
+
+fn as_bound(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> LengthPercentageAuto {
+    match as_length(scope, value) {
+        Some(Length::Pixels(pixels)) => LengthPercentageAuto::length(pixels),
+        Some(Length::Percent(percent)) => LengthPercentageAuto::percent(percent),
+        None => LengthPercentageAuto::auto(),
+    }
+}
+
+fn as_sides<const N: usize>(
+    scope: &mut v8::PinScope,
+    value: v8::Local<v8::Value>,
+) -> Option<[f32; N]> {
+    let array = v8::Local::<v8::Array>::try_from(value).ok()?;
+    let mut sides = [0.0; N];
+    for (index, side) in sides.iter_mut().enumerate() {
+        let entry = array.get_index(scope, index as u32)?;
+        *side = entry.number_value(scope)? as f32;
+    }
+    Some(sides)
+}
+
+fn as_inset(
+    scope: &mut v8::PinScope,
+    value: v8::Local<v8::Value>,
+) -> Option<[LengthPercentageAuto; 4]> {
+    let array = v8::Local::<v8::Array>::try_from(value).ok()?;
+    let mut sides = [LengthPercentageAuto::auto(); 4];
+    for (index, side) in sides.iter_mut().enumerate() {
+        let entry = array.get_index(scope, index as u32)?;
+        if entry.is_number() {
+            *side = margin(entry.number_value(scope)? as f32);
+        }
+    }
+    Some(sides)
+}
+
+fn as_shadow(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Option<Shadow> {
+    let object = value.to_object(scope)?;
+    let names = object.get_own_property_names(scope, v8::GetPropertyNamesArgs::default())?;
+    let mut x = 0.0f32;
+    let mut y = 0.0f32;
+    let mut blur = 0.0f32;
+    let mut spread = 0.0f32;
+    let mut color = None;
+    for index in 0..names.length() {
+        let Some(key_val) = names.get_index(scope, index) else {
+            continue;
+        };
+        let Some(val) = object.get(scope, key_val).filter(|v| !v.is_undefined()) else {
+            continue;
+        };
+        match key_val.to_rust_string_lossy(scope).as_str() {
+            "x" => {
+                if let Some(n) = as_number(scope, val) {
+                    x = n;
+                }
+            }
+            "y" => {
+                if let Some(n) = as_number(scope, val) {
+                    y = n;
+                }
+            }
+            "blur" => {
+                if let Some(n) = as_number(scope, val) {
+                    blur = n.max(0.0);
+                }
+            }
+            "spread" => {
+                if let Some(n) = as_number(scope, val) {
+                    spread = n.max(0.0);
+                }
+            }
+            "color" => color = as_color(scope, val),
+            _ => {}
+        }
+    }
+    Some(Shadow {
+        x,
+        y,
+        blur,
+        spread,
+        color: color?,
+    })
 }
 
 fn length(value: f32) -> LengthPercentage {
@@ -365,18 +579,37 @@ fn justify(value: &str) -> JustifyContent {
     }
 }
 
+fn hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn hex_byte(hi: u8, lo: u8) -> Option<u8> {
+    Some((hex_nibble(hi)? << 4) | hex_nibble(lo)?)
+}
+
 pub(crate) fn parse_color(hex: &str) -> Option<Color> {
-    let digits = hex.strip_prefix('#')?;
-    let expanded: String = match digits.len() {
-        3 => digits
-            .chars()
-            .flat_map(|digit| [digit, digit])
-            .chain("ff".chars())
-            .collect(),
-        6 => format!("{digits}ff"),
-        8 => digits.to_owned(),
+    let bytes = hex.strip_prefix('#')?.as_bytes();
+    let (r, g, b, a) = match *bytes {
+        [r, g, b] => (hex_byte(r, r)?, hex_byte(g, g)?, hex_byte(b, b)?, 0xff),
+        [r0, r1, g0, g1, b0, b1] => (
+            hex_byte(r0, r1)?,
+            hex_byte(g0, g1)?,
+            hex_byte(b0, b1)?,
+            0xff,
+        ),
+        [r0, r1, g0, g1, b0, b1, a0, a1] => (
+            hex_byte(r0, r1)?,
+            hex_byte(g0, g1)?,
+            hex_byte(b0, b1)?,
+            hex_byte(a0, a1)?,
+        ),
         _ => return None,
     };
-    let value = u32::from_str_radix(&expanded, 16).ok()?;
-    Some(Color::hex(value >> 8).with_alpha((value & 0xff) as f32 / 255.0))
+    let rgb = (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b);
+    Some(Color::hex(rgb).with_alpha(f32::from(a) / 255.0))
 }

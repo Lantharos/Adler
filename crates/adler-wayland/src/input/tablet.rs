@@ -128,7 +128,16 @@ impl Dispatch<ZwpTabletToolV2, ()> for State {
                 stroke.pressure = pressure as f32 / FULL_PRESSURE;
             }
             zwp_tablet_tool_v2::Event::Removed => {
-                tablets.tools.remove(&tool.id());
+                if let Some(removed) = tablets.tools.remove(&tool.id()) {
+                    if tablets
+                        .near
+                        .as_ref()
+                        .is_some_and(|(cursor, _)| *cursor == removed.cursor)
+                    {
+                        tablets.near = None;
+                    }
+                    removed.cursor.destroy();
+                }
                 tool.destroy();
             }
             zwp_tablet_tool_v2::Event::Frame { .. } => {

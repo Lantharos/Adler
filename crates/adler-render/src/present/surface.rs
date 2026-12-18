@@ -29,33 +29,35 @@ impl Surface {
         Region::new(0, 0, self.size.0 as i32, self.size.1 as i32)
     }
 
-    pub(crate) fn resize(&mut self, gpu: &Gpu, size: (u32, u32)) -> Result<Vec<u32>, Error> {
+    pub(crate) fn resize(&mut self, size: (u32, u32)) -> Vec<Target> {
         if self.size == size {
-            return Ok(Vec::new());
+            return Vec::new();
         }
         self.size = size;
         self.resized = true;
-        self.reserve(gpu, size)
+        self.reserve(size)
     }
 
-    pub(crate) fn reserve(&mut self, gpu: &Gpu, size: (u32, u32)) -> Result<Vec<u32>, Error> {
+    pub(crate) fn reserve(&mut self, size: (u32, u32)) -> Vec<Target> {
         if size.0 <= self.capacity.0 && size.1 <= self.capacity.1 {
-            return Ok(Vec::new());
+            return Vec::new();
         }
-        unsafe { gpu.device.device_wait_idle()? };
-        self.capacity = (self.capacity.0.max(size.0), self.capacity.1.max(size.1));
+        let grow = |current: u32, wanted: u32| {
+            if wanted <= current {
+                current
+            } else {
+                wanted.next_multiple_of(64)
+            }
+        };
+        self.capacity = (grow(self.capacity.0, size.0), grow(self.capacity.1, size.1));
         self.resized = true;
-        Ok(self.destroy(gpu))
+        std::mem::take(&mut self.targets)
     }
 
-    pub(crate) fn destroy(&mut self, gpu: &Gpu) -> Vec<u32> {
-        self.targets
-            .drain(..)
-            .map(|mut target| {
-                target.destroy(gpu);
-                target.id
-            })
-            .collect()
+    pub(crate) fn destroy(&mut self, gpu: &Gpu) {
+        for mut target in self.targets.drain(..) {
+            target.destroy(gpu);
+        }
     }
 
     pub(crate) fn free_target(

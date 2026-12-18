@@ -1,7 +1,6 @@
 use std::collections::VecDeque;
 
-use super::Surface;
-use crate::Error;
+use super::{Surface, Target};
 use crate::gpu::Gpu;
 
 const MAX_BYTES: u64 = 32 * 1024 * 1024;
@@ -32,31 +31,31 @@ impl WarmTargets {
 
     pub(crate) fn release(
         &mut self,
-        mut surface: Surface,
+        surface: Surface,
         reusable: bool,
-        gpu: &Gpu,
         retired: &mut Vec<u32>,
-    ) -> Result<(), Error> {
+        retiring: &mut Vec<Target>,
+    ) {
         if surface.targets.is_empty() {
-            return Ok(());
+            return;
         }
         if !reusable || bytes(&surface) > MAX_BYTES {
-            unsafe { gpu.device.device_wait_idle()? };
-            retired.extend(surface.destroy(gpu));
-            return Ok(());
+            for target in surface.targets {
+                retired.push(target.id);
+                retiring.push(target);
+            }
+            return;
         }
         self.pools.push_back(surface);
         let mut used: u64 = self.pools.iter().map(bytes).sum();
-        if self.pools.len() <= MAX_POOLS && used <= MAX_BYTES {
-            return Ok(());
-        }
-        unsafe { gpu.device.device_wait_idle()? };
         while self.pools.len() > MAX_POOLS || used > MAX_BYTES {
-            let mut old = self.pools.pop_front().expect("over budget");
+            let old = self.pools.pop_front().expect("over budget");
             used -= bytes(&old);
-            retired.extend(old.destroy(gpu));
+            for target in old.targets {
+                retired.push(target.id);
+                retiring.push(target);
+            }
         }
-        Ok(())
     }
 
     pub(crate) fn destroy(&mut self, gpu: &Gpu) {

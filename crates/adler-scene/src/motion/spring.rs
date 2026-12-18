@@ -41,14 +41,19 @@ impl Spring {
     };
 
     pub(crate) fn state(self, offset: f32, velocity: f32, seconds: f32) -> (f32, f32) {
-        if self.duration <= 0.0 {
+        if !self.duration.is_finite() || self.duration <= 0.0 || !seconds.is_finite() {
             return (0.0, 0.0);
         }
-        let omega = TAU / self.duration;
-        let zeta = if self.bounce >= 0.0 {
-            1.0 - self.bounce
+        let bounce = if self.bounce.is_finite() {
+            self.bounce.clamp(-0.999, 0.999)
         } else {
-            1.0 / (1.0 + self.bounce)
+            0.0
+        };
+        let omega = TAU / self.duration;
+        let zeta = if bounce >= 0.0 {
+            1.0 - bounce
+        } else {
+            1.0 / (1.0 + bounce)
         };
         if zeta < 1.0 - 1e-6 {
             let damped = omega * (1.0 - zeta * zeta).sqrt();

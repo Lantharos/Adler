@@ -59,7 +59,10 @@ impl Buffers {
         );
         params.destroy();
         let timeline = globals.syncobj.import_timeline(timeline.as_fd(), qh, ());
-        self.buffers.insert(id, Buffer { buffer, timeline });
+        if let Some(previous) = self.buffers.insert(id, Buffer { buffer, timeline }) {
+            previous.buffer.destroy();
+            previous.timeline.destroy();
+        }
     }
 
     pub(crate) fn remove(&mut self, id: u32) {

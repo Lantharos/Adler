@@ -5,4 +5,4 @@ mod system;
 
 pub use atlas::{AtlasGlyph, ColorGlyph, DirtyRect, GlyphAtlas, Rasterized};
 pub use ink::Ink;
-pub use system::{FontFamily, TextAlign, TextLayout, TextStyle, TextSystem, family};
+pub use system::{FontFamily, PlacedGlyph, TextAlign, TextLayout, TextStyle, TextSystem, family};

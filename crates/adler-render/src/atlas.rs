@@ -38,28 +38,49 @@ impl AtlasTexture {
             )?
         };
         let requirements = unsafe { device.get_image_memory_requirements(image) };
-        let memory = unsafe {
+        let memory_type = match gpu.memory_type(requirements, vk::MemoryPropertyFlags::DEVICE_LOCAL)
+        {
+            Ok(memory_type) => memory_type,
+            Err(error) => {
+                unsafe { device.destroy_image(image, None) };
+                return Err(error);
+            }
+        };
+        let memory = match unsafe {
             device.allocate_memory(
                 &vk::MemoryAllocateInfo::default()
                     .allocation_size(requirements.size)
-                    .memory_type_index(
-                        gpu.memory_type(requirements, vk::MemoryPropertyFlags::DEVICE_LOCAL)?,
-                    ),
+                    .memory_type_index(memory_type),
                 None,
-            )?
+            )
+        } {
+            Ok(memory) => memory,
+            Err(error) => {
+                unsafe { device.destroy_image(image, None) };
+                return Err(error.into());
+            }
         };
-        unsafe { device.bind_image_memory(image, memory, 0)? };
-        let view = unsafe {
-            device.create_image_view(
-                &vk::ImageViewCreateInfo::default()
-                    .image(image)
-                    .view_type(vk::ImageViewType::TYPE_2D)
-                    .format(vk::Format::R8_UNORM)
-                    .subresource_range(color_range()),
-                None,
-            )?
-        };
-        let sampler = unsafe {
+        let view =
+            match unsafe { device.bind_image_memory(image, memory, 0) }.and_then(|()| unsafe {
+                device.create_image_view(
+                    &vk::ImageViewCreateInfo::default()
+                        .image(image)
+                        .view_type(vk::ImageViewType::TYPE_2D)
+                        .format(vk::Format::R8_UNORM)
+                        .subresource_range(color_range()),
+                    None,
+                )
+            }) {
+                Ok(view) => view,
+                Err(error) => {
+                    unsafe {
+                        device.destroy_image(image, None);
+                        device.free_memory(memory, None);
+                    }
+                    return Err(error.into());
+                }
+            };
+        let sampler = match unsafe {
             device.create_sampler(
                 &vk::SamplerCreateInfo::default()
                     .mag_filter(vk::Filter::NEAREST)
@@ -67,7 +88,17 @@ impl AtlasTexture {
                     .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
                     .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE),
                 None,
-            )?
+            )
+        } {
+            Ok(sampler) => sampler,
+            Err(error) => {
+                unsafe {
+                    device.destroy_image_view(view, None);
+                    device.destroy_image(image, None);
+                    device.free_memory(memory, None);
+                }
+                return Err(error.into());
+            }
         };
         Ok(Self {
             image,
@@ -86,23 +117,31 @@ impl AtlasTexture {
         staging: &mut HostBuffer,
         atlas: &mut GlyphAtlas,
     ) -> Result<(), Error> {
-        let dirty = atlas.take_dirty();
+        let dirty = atlas.dirty();
         if self.ready && dirty.is_none() {
             return Ok(());
         }
+        if let Some(rect) = dirty {
+            staging.reserve(gpu, u64::from(rect.width) * u64::from(rect.height))?;
+        }
+        let dirty = atlas.take_dirty();
         let from = if self.ready {
-            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
+            (
+                vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                vk::PipelineStageFlags2::FRAGMENT_SHADER,
+                vk::AccessFlags2::SHADER_SAMPLED_READ,
+            )
         } else {
-            vk::ImageLayout::UNDEFINED
+            (
+                vk::ImageLayout::UNDEFINED,
+                vk::PipelineStageFlags2::NONE,
+                vk::AccessFlags2::NONE,
+            )
         };
         self.transition(
             gpu,
             cmd,
-            (
-                from,
-                vk::PipelineStageFlags2::FRAGMENT_SHADER,
-                vk::AccessFlags2::SHADER_SAMPLED_READ,
-            ),
+            from,
             (
                 vk::ImageLayout::TRANSFER_DST_OPTIMAL,
                 vk::PipelineStageFlags2::COPY,
@@ -110,7 +149,6 @@ impl AtlasTexture {
             ),
         );
         if let Some(rect) = dirty {
-            staging.reserve(gpu, u64::from(rect.width) * u64::from(rect.height))?;
             let pixels = atlas.pixels();
             let width = rect.width as usize;
             for row in 0..rect.height as usize {

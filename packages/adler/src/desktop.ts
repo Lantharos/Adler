@@ -14,12 +14,15 @@ const feeds = new Map<string, [Accessor<unknown>, Setter<unknown>]>();
 
 adler.toplevels = setList;
 adler.launching = setStarting;
-adler.screen = (width, height) => setScreenSize({ width, height });
+adler.screen = (width, height) =>
+  setScreenSize((previous) => (previous.width === width && previous.height === height ? previous : { width, height }));
 adler.outputs = setOutputs;
 adler.displaysEvent = setDisplaysAwake;
-adler.workspacesEvent = (count, active) => setWorkspaces({ count, active });
+adler.workspacesEvent = (count, active) =>
+  setWorkspaces((previous) => (previous.count === count && previous.active === active ? previous : { count, active }));
 adler.workspacePointedEvent = (active, count) => {
-  for (const listener of pointedListeners) listener({ count, active });
+  const value = { count, active };
+  for (const listener of [...pointedListeners]) if (pointedListeners.has(listener)) listener(value);
 };
 adler.emit = (topic, value) => channel(topic)[1](value);
 

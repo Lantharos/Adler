@@ -1,5 +1,7 @@
 use std::env;
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use super::entry::{Entry, data_home, entries};
@@ -21,13 +23,23 @@ pub(crate) fn game_id(app_id: &str) -> Option<&str> {
         .filter(|id| !id.is_empty() && *id != "0" && id.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
-pub(crate) fn launcher(dirs: &[PathBuf], game: &str, shown: bool) -> Option<Entry> {
-    entries(dirs)
-        .into_iter()
-        .map(|(_, entry)| entry)
-        .find(|entry| {
-            entry.shown == shown && entry.exec.as_deref().and_then(launched_game) == Some(game)
-        })
+pub(crate) fn launchers(dirs: &[PathBuf], game: &str) -> (Option<Entry>, Option<Entry>) {
+    let mut shown = None;
+    let mut hidden = None;
+    for (_, entry) in entries(dirs) {
+        if entry.exec.as_deref().and_then(launched_game) != Some(game) {
+            continue;
+        }
+        if entry.shown {
+            if shown.is_none() {
+                shown = Some(entry);
+                break;
+            }
+        } else if hidden.is_none() {
+            hidden = Some(entry);
+        }
+    }
+    (shown, hidden)
 }
 
 pub(crate) fn describe(game: &str) -> Option<Entry> {
@@ -37,12 +49,27 @@ pub(crate) fn describe(game: &str) -> Option<Entry> {
         .join("applications")
         .join(format!("{STEAM_CLASS}{game}.desktop"));
     if fs::read_to_string(&file).ok().as_deref() != Some(text.as_str()) {
-        let written = fs::create_dir_all(file.parent()?).and_then(|()| fs::write(&file, &text));
+        let dir = file.parent()?;
+        let staging = dir.join(format!(".{STEAM_CLASS}{game}.{}.tmp", std::process::id()));
+        let written = fs::create_dir_all(dir)
+            .and_then(|()| {
+                OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .mode(0o600)
+                    .open(&staging)
+            })
+            .and_then(|mut tmp| tmp.write_all(text.as_bytes()))
+            .and_then(|()| fs::rename(&staging, &file));
         if let Err(error) = written {
+            let _ = fs::remove_file(&staging);
             eprintln!("adler: couldn't describe Steam game {game}: {error}");
         }
     }
-    Some(Entry::parse(&text))
+    Some(Entry {
+        file: Some(file),
+        ..Entry::parse(&text)
+    })
 }
 
 fn launched_game(exec: &str) -> Option<&str> {
@@ -165,47 +192,50 @@ fn listed(folder: &Path) -> Vec<String> {
 }
 
 fn vdf_values(text: &str, key: &str) -> Vec<String> {
-    let strings = quoted(text);
-    strings
-        .windows(2)
-        .filter(|pair| {
-            pair[0].text.eq_ignore_ascii_case(key)
-                && text[pair[0].end..pair[1].start].trim().is_empty()
-        })
-        .map(|pair| pair[1].text.clone())
-        .collect()
-}
-
-struct Quoted {
-    text: String,
-    start: usize,
-    end: usize,
-}
-
-fn quoted(text: &str) -> Vec<Quoted> {
     let mut found = Vec::new();
-    let mut characters = text.char_indices();
-    while let Some((start, character)) = characters.next() {
-        if character != '"' {
-            continue;
-        }
-        let mut value = String::new();
-        let mut end = text.len();
-        while let Some((index, character)) = characters.next() {
-            match character {
-                '\\' => value.extend(characters.next().map(|(_, escaped)| escaped)),
-                '"' => {
-                    end = index + 1;
-                    break;
-                }
-                _ => value.push(character),
+    let mut chars = text.chars().peekable();
+    let mut pending_key: Option<String> = None;
+    let mut depth = 0usize;
+    while let Some(character) = chars.next() {
+        match character {
+            '{' => {
+                pending_key = None;
+                depth += 1;
             }
+            '}' => {
+                pending_key = None;
+                depth = depth.saturating_sub(1);
+            }
+            '/' if chars.peek() == Some(&'/') => {
+                for comment in chars.by_ref() {
+                    if comment == '\n' {
+                        break;
+                    }
+                }
+            }
+            '"' => {
+                let mut value = String::new();
+                while let Some(next) = chars.next() {
+                    match next {
+                        '\\' => {
+                            if let Some(escaped) = chars.next() {
+                                value.push(escaped);
+                            }
+                        }
+                        '"' => break,
+                        _ => value.push(next),
+                    }
+                }
+                if let Some(entry_key) = pending_key.take() {
+                    if entry_key.eq_ignore_ascii_case(key) && depth <= 2 {
+                        found.push(value);
+                    }
+                } else {
+                    pending_key = Some(value);
+                }
+            }
+            _ => {}
         }
-        found.push(Quoted {
-            text: value,
-            start,
-            end,
-        });
     }
     found
 }

@@ -1,6 +1,7 @@
 use skrifa::color::{Brush, ColorPainter, ColorStop, CompositeMode, Extend, Transform};
 use skrifa::instance::{LocationRef, NormalizedCoord, Size};
 use skrifa::outline::{DrawSettings, OutlinePen};
+use skrifa::raw::TableProvider;
 use skrifa::raw::types::BoundingBox;
 use skrifa::{FontRef, GlyphId, MetadataProvider};
 use tiny_skia::{
@@ -9,6 +10,13 @@ use tiny_skia::{
 };
 
 const FOREGROUND: u16 = 0xffff;
+const MAX_GLYPH_DIM: u32 = 1024;
+
+pub(crate) fn has_color_table(data: &[u8], index: u32) -> bool {
+    FontRef::from_index(data, index)
+        .ok()
+        .is_some_and(|font| font.colr().is_ok())
+}
 
 pub(crate) struct Painted {
     pub(crate) pixels: Vec<u8>,
@@ -25,6 +33,9 @@ pub(crate) fn paint(
     glyph: u32,
     size: f32,
 ) -> Option<Painted> {
+    if !size.is_finite() || size <= 0.0 {
+        return None;
+    }
     let font = FontRef::from_index(data, index).ok()?;
     let glyph_id = GlyphId::new(glyph);
     let color = font.color_glyphs().get(glyph_id)?;
@@ -38,9 +49,14 @@ pub(crate) fn paint(
         .unwrap_or_else(|| em_box(&font, location, size));
     let left = bounds.x_min.floor() as i32;
     let top = bounds.y_max.ceil() as i32;
-    let width = (bounds.x_max.ceil() as i32 - left).max(1) as u32;
-    let height = (top - bounds.y_min.floor() as i32).max(1) as u32;
+    let right = bounds.x_max.ceil() as i32;
+    let bottom = bounds.y_min.floor() as i32;
+    let width = (i64::from(right) - i64::from(left)).clamp(1, i64::from(MAX_GLYPH_DIM)) as u32;
+    let height = (i64::from(top) - i64::from(bottom)).clamp(1, i64::from(MAX_GLYPH_DIM)) as u32;
     let upem = font.metrics(Size::unscaled(), location).units_per_em as f32;
+    if upem <= 0.0 {
+        return None;
+    }
     let scale = size / upem;
     let mut painter = Painter {
         font: &font,
@@ -166,7 +182,9 @@ impl ColorPainter for Painter<'_> {
     }
 
     fn pop_transform(&mut self) {
-        self.transforms.pop();
+        if self.transforms.len() > 1 {
+            self.transforms.pop();
+        }
     }
 
     fn push_clip_glyph(&mut self, glyph_id: GlyphId) {
@@ -246,14 +264,14 @@ impl ColorPainter for Painter<'_> {
             anti_alias: true,
             ..Paint::default()
         };
-        let clip = self.clips.last().cloned().flatten();
+        let clip = self.clips.last().and_then(Option::as_ref);
         let layer = self.layers.last_mut().expect("the base layer stays");
         layer.fill_path(
             &rect,
             &paint,
             FillRule::Winding,
             tiny_skia::Transform::identity(),
-            clip.as_ref(),
+            clip,
         );
     }
 

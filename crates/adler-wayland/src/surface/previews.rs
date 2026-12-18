@@ -70,6 +70,15 @@ impl Previews {
         sources: PreviewSources<'_>,
         qh: &QueueHandle<State>,
     ) {
+        if self.0.len() == areas.len()
+            && self
+                .0
+                .iter()
+                .zip(areas)
+                .all(|(shown, area)| shown.area == *area)
+        {
+            return;
+        }
         let wanted = |toplevel: u32| {
             areas
                 .iter()

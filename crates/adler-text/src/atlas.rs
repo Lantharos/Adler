@@ -12,8 +12,10 @@ use swash::scale::{Render, ScaleContext, Source, StrikeWith};
 use swash::zeno::{Format, Vector};
 
 const SUBPIXEL_STEPS: f32 = 4.0;
+const SIZE_STEPS: f32 = 4.0;
 const PADDING: u32 = 1;
 const COLOR_IDS: u64 = 1 << 63;
+const MAX_COLOR_GLYPHS: usize = 512;
 const SOURCES: [Source; 2] = [Source::ColorBitmap(StrikeWith::BestFit), Source::Outline];
 
 static NEXT_COLOR: AtomicU64 = AtomicU64::new(0);
@@ -97,32 +99,69 @@ pub struct GlyphAtlas {
     pixels: Vec<u8>,
     shelves: Vec<Shelf>,
     glyphs: HashMap<GlyphKey, Option<Rasterized>>,
+    has_color: HashMap<(u64, u32), bool>,
+    color_glyphs: usize,
     dirty: Option<DirtyRect>,
+    needs_reset: bool,
+    epoch: u64,
     scaler: ScaleContext,
 }
 
 impl GlyphAtlas {
     pub fn new(size: u32) -> Self {
+        let len = usize::try_from(u64::from(size) * u64::from(size)).expect("atlas fits in memory");
         Self {
             size,
-            pixels: vec![0; (size * size) as usize],
+            pixels: vec![0; len],
             shelves: Vec::new(),
             glyphs: HashMap::new(),
+            has_color: HashMap::new(),
+            color_glyphs: 0,
             dirty: None,
+            needs_reset: false,
+            epoch: 0,
             scaler: ScaleContext::new(),
         }
-    }
-
-    pub fn size(&self) -> u32 {
-        self.size
     }
 
     pub fn pixels(&self) -> &[u8] {
         &self.pixels
     }
 
+    pub fn dirty(&self) -> Option<DirtyRect> {
+        self.dirty
+    }
+
     pub fn take_dirty(&mut self) -> Option<DirtyRect> {
         self.dirty.take()
+    }
+
+    pub fn epoch(&self) -> u64 {
+        self.epoch
+    }
+
+    pub fn maintain(&mut self) {
+        if !self.needs_reset && self.color_glyphs <= MAX_COLOR_GLYPHS {
+            return;
+        }
+        if self.needs_reset {
+            self.pixels.fill(0);
+            self.shelves.clear();
+            self.glyphs.clear();
+            self.color_glyphs = 0;
+            self.needs_reset = false;
+            self.dirty = Some(DirtyRect {
+                x: 0,
+                y: 0,
+                width: self.size,
+                height: self.size,
+            });
+            self.epoch += 1;
+            return;
+        }
+        self.glyphs
+            .retain(|_, glyph| !matches!(glyph, Some(Rasterized::Color(_))));
+        self.color_glyphs = 0;
     }
 
     pub(crate) fn glyph(
@@ -133,21 +172,42 @@ impl GlyphAtlas {
         size: f32,
         offset: f32,
     ) -> Option<Rasterized> {
-        let subpixel = (offset * SUBPIXEL_STEPS).floor().min(SUBPIXEL_STEPS - 1.0) as u8;
+        if !size.is_finite() || size <= 0.0 {
+            return None;
+        }
+        let quantized = (size * SIZE_STEPS).round().clamp(1.0, u32::MAX as f32) as u32;
+        let render_size = quantized as f32 / SIZE_STEPS;
+        let subpixel = (offset * SUBPIXEL_STEPS)
+            .floor()
+            .clamp(0.0, SUBPIXEL_STEPS - 1.0) as u8;
         let key = GlyphKey {
             font: font.data.id(),
             index: font.index,
             coords: hash_coords(coords),
             glyph,
-            size: size.to_bits(),
+            size: quantized,
             subpixel,
         };
         if let Some(found) = self.glyphs.get(&key) {
             return found.clone();
         }
-        let placed = self.rasterize(font, coords, glyph, size, subpixel);
-        self.glyphs.insert(key, placed.clone());
-        placed
+        match self.rasterize(font, coords, glyph, render_size, subpixel) {
+            RasterizeOutcome::Placed(placed) => {
+                if matches!(placed, Rasterized::Color(_)) {
+                    self.color_glyphs += 1;
+                }
+                self.glyphs.insert(key, Some(placed.clone()));
+                Some(placed)
+            }
+            RasterizeOutcome::Empty => {
+                self.glyphs.insert(key, None);
+                None
+            }
+            RasterizeOutcome::Full => {
+                self.needs_reset = true;
+                None
+            }
+        }
     }
 
     fn rasterize(
@@ -157,11 +217,20 @@ impl GlyphAtlas {
         glyph: u32,
         size: f32,
         subpixel: u8,
-    ) -> Option<Rasterized> {
-        if let Some(painted) = color::paint(font.data.as_ref(), font.index, coords, glyph, size) {
-            return Some(Rasterized::Color(painted_glyph(painted)));
+    ) -> RasterizeOutcome {
+        let font_key = (font.data.id(), font.index);
+        let has_color = *self
+            .has_color
+            .entry(font_key)
+            .or_insert_with(|| color::has_color_table(font.data.as_ref(), font.index));
+        if has_color
+            && let Some(painted) = color::paint(font.data.as_ref(), font.index, coords, glyph, size)
+        {
+            return RasterizeOutcome::Placed(Rasterized::Color(painted_glyph(painted)));
         }
-        let font_ref = FontRef::from_index(font.data.as_ref(), font.index as usize)?;
+        let Some(font_ref) = FontRef::from_index(font.data.as_ref(), font.index as usize) else {
+            return RasterizeOutcome::Empty;
+        };
         let mut scaler = self
             .scaler
             .builder(font_ref)
@@ -169,19 +238,24 @@ impl GlyphAtlas {
             .hint(false)
             .normalized_coords(coords)
             .build();
-        let image = Render::new(&SOURCES)
+        let Some(image) = Render::new(&SOURCES)
             .format(Format::Alpha)
             .offset(Vector::new(f32::from(subpixel) / SUBPIXEL_STEPS, 0.0))
-            .render(&mut scaler, glyph as u16)?;
+            .render(&mut scaler, glyph as u16)
+        else {
+            return RasterizeOutcome::Empty;
+        };
         let (width, height) = (image.placement.width, image.placement.height);
         if width == 0 || height == 0 {
-            return None;
+            return RasterizeOutcome::Empty;
         }
         if image.content == Content::Color {
             let scale = size / strike_size(&font_ref, size);
-            return Some(Rasterized::Color(color_glyph(image, scale)));
+            return RasterizeOutcome::Placed(Rasterized::Color(color_glyph(image, scale)));
         }
-        let (u, v) = self.allocate(width, height)?;
+        let Some((u, v)) = self.allocate(width, height) else {
+            return RasterizeOutcome::Full;
+        };
         for row in 0..height {
             let source = (row * width) as usize;
             let target = ((v + row) * self.size + u) as usize;
@@ -195,7 +269,7 @@ impl GlyphAtlas {
             height,
         };
         self.dirty = Some(self.dirty.map_or(rect, |dirty| dirty.union(rect)));
-        Some(Rasterized::Mask(AtlasGlyph {
+        RasterizeOutcome::Placed(Rasterized::Mask(AtlasGlyph {
             u,
             v,
             width,
@@ -206,12 +280,21 @@ impl GlyphAtlas {
     }
 
     fn allocate(&mut self, width: u32, height: u32) -> Option<(u32, u32)> {
-        let padded = (width + PADDING, height + PADDING);
+        let padded = (width.checked_add(PADDING)?, height.checked_add(PADDING)?);
         let size = self.size;
+        let max_shelf_height = padded.1.saturating_mul(2);
         if let Some(shelf) = self
             .shelves
             .iter_mut()
-            .find(|shelf| shelf.height >= padded.1 && shelf.cursor + padded.0 <= size)
+            .filter(|shelf| {
+                shelf.height >= padded.1
+                    && shelf.height <= max_shelf_height
+                    && shelf
+                        .cursor
+                        .checked_add(padded.0)
+                        .is_some_and(|end| end <= size)
+            })
+            .min_by_key(|shelf| shelf.height)
         {
             let at = (shelf.cursor, shelf.y);
             shelf.cursor += padded.0;
@@ -220,8 +303,8 @@ impl GlyphAtlas {
         let y = self
             .shelves
             .last()
-            .map_or(0, |shelf| shelf.y + shelf.height);
-        if y + padded.1 > size || padded.0 > size {
+            .map_or(0, |shelf| shelf.y.saturating_add(shelf.height));
+        if y.checked_add(padded.1).is_none_or(|end| end > size) || padded.0 > size {
             return None;
         }
         self.shelves.push(Shelf {
@@ -233,14 +316,24 @@ impl GlyphAtlas {
     }
 }
 
+enum RasterizeOutcome {
+    Placed(Rasterized),
+    Empty,
+    Full,
+}
+
 fn strike_size(font: &FontRef<'_>, size: f32) -> f32 {
-    let sizes = font.color_strikes().map(|strike| f32::from(strike.ppem()));
-    let (larger, smaller): (Vec<f32>, Vec<f32>) = sizes.partition(|&ppem| ppem >= size);
-    larger
-        .into_iter()
-        .reduce(f32::min)
-        .or_else(|| smaller.into_iter().reduce(f32::max))
-        .unwrap_or(size)
+    let mut larger: Option<f32> = None;
+    let mut smaller: Option<f32> = None;
+    for strike in font.color_strikes() {
+        let ppem = f32::from(strike.ppem());
+        if ppem >= size {
+            larger = Some(larger.map_or(ppem, |best| best.min(ppem)));
+        } else {
+            smaller = Some(smaller.map_or(ppem, |best| best.max(ppem)));
+        }
+    }
+    larger.or(smaller).unwrap_or(size)
 }
 
 fn painted_glyph(painted: color::Painted) -> ColorGlyph {

@@ -28,21 +28,43 @@ impl HostBuffer {
             )?
         };
         let requirements = unsafe { device.get_buffer_memory_requirements(buffer) };
-        let memory_type = gpu.memory_type(
+        let memory_type = match gpu.memory_type(
             requirements,
             vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
-        )?;
-        let memory = unsafe {
+        ) {
+            Ok(memory_type) => memory_type,
+            Err(error) => {
+                unsafe { device.destroy_buffer(buffer, None) };
+                return Err(error);
+            }
+        };
+        let memory = match unsafe {
             device.allocate_memory(
                 &vk::MemoryAllocateInfo::default()
                     .allocation_size(requirements.size)
                     .memory_type_index(memory_type),
                 None,
-            )?
+            )
+        } {
+            Ok(memory) => memory,
+            Err(error) => {
+                unsafe { device.destroy_buffer(buffer, None) };
+                return Err(error.into());
+            }
         };
-        unsafe { device.bind_buffer_memory(buffer, memory, 0)? };
         let mapped =
-            unsafe { device.map_memory(memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty())? };
+            match unsafe { device.bind_buffer_memory(buffer, memory, 0) }.and_then(|()| unsafe {
+                device.map_memory(memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty())
+            }) {
+                Ok(mapped) => mapped,
+                Err(error) => {
+                    unsafe {
+                        device.destroy_buffer(buffer, None);
+                        device.free_memory(memory, None);
+                    }
+                    return Err(error.into());
+                }
+            };
         Ok(Self {
             buffer,
             memory,
@@ -54,9 +76,12 @@ impl HostBuffer {
 
     pub(crate) fn reserve(&mut self, gpu: &Gpu, needed: u64) -> Result<(), Error> {
         if needed > self.capacity {
-            let usage = self.usage;
+            let next = needed
+                .checked_next_power_of_two()
+                .ok_or("host buffer size overflow")?;
+            let replacement = Self::new(gpu, next, self.usage)?;
             self.destroy(gpu);
-            *self = Self::new(gpu, needed.next_power_of_two(), usage)?;
+            *self = replacement;
         }
         Ok(())
     }

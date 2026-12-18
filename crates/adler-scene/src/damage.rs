@@ -16,6 +16,7 @@ struct Painted {
 pub(crate) struct DamageTracker {
     painted: HashMap<NodeId, Painted>,
     generation: u64,
+    atlas_epoch: u64,
 }
 
 pub(crate) struct NodeMark {
@@ -26,7 +27,11 @@ pub(crate) struct NodeMark {
 }
 
 impl DamageTracker {
-    pub(crate) fn begin(&mut self) {
+    pub(crate) fn begin(&mut self, atlas_epoch: u64) {
+        if self.atlas_epoch != atlas_epoch {
+            self.atlas_epoch = atlas_epoch;
+            self.painted.clear();
+        }
         self.generation += 1;
     }
 
@@ -51,13 +56,18 @@ impl DamageTracker {
         bytemuck::cast_slice::<_, u8>(quads).hash(&mut hasher);
         bytemuck::cast_slice::<_, u8>(glyphs).hash(&mut hasher);
         bytemuck::cast_slice::<_, u8>(images).hash(&mut hasher);
-        for batch in list
-            .batches
-            .get(mark.batches.saturating_sub(1)..)
-            .unwrap_or_default()
-        {
-            if let BatchKind::Image(id) = batch.kind {
-                id.hash(&mut hasher);
+        if !images.is_empty() {
+            let start_image = mark.images as u32;
+            for batch in list
+                .batches
+                .get(mark.batches.saturating_sub(1)..)
+                .unwrap_or_default()
+            {
+                if let BatchKind::Image(id) = batch.kind
+                    && batch.start + batch.count > start_image
+                {
+                    id.hash(&mut hasher);
+                }
             }
         }
         list.clip.hash(&mut hasher);

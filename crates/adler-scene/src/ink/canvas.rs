@@ -8,6 +8,7 @@ use crate::ink::stroke::{Area, Stroke};
 
 struct Pixels {
     pixmap: Pixmap,
+    scratch: Vec<u8>,
     changed: Region,
 }
 
@@ -27,6 +28,7 @@ impl Canvas {
             height,
             pixels: Arc::new(Mutex::new(Pixels {
                 pixmap: Pixmap::new(width, height)?,
+                scratch: Vec::new(),
                 changed: Region::default(),
             })),
         })
@@ -52,12 +54,13 @@ impl Canvas {
         }
         let stride = self.width as usize * 4;
         let (left, right) = (changed.x0 as usize * 4, changed.x1 as usize * 4);
-        let bytes = pixels.pixmap.data()
-            [changed.y0 as usize * stride..changed.y1 as usize * stride]
+        let row_bytes = right - left;
+        let mut bytes = Vec::with_capacity(row_bytes * changed.height() as usize);
+        for row in pixels.pixmap.data()[changed.y0 as usize * stride..changed.y1 as usize * stride]
             .chunks_exact(stride)
-            .flat_map(|row| &row[left..right])
-            .copied()
-            .collect();
+        {
+            bytes.extend_from_slice(&row[left..right]);
+        }
         Some((changed, bytes))
     }
 
@@ -68,7 +71,20 @@ impl Canvas {
         strokes: impl Iterator<Item = &'a Stroke>,
     ) {
         let region = region.intersect(Region::new(0, 0, self.width as i32, self.height as i32));
-        let Some(mut layer) = Pixmap::new(region.width(), region.height()) else {
+        let (rw, rh) = (region.width(), region.height());
+        if rw == 0 || rh == 0 {
+            return;
+        }
+        let needed = rw as usize * rh as usize * 4;
+        let mut pixels = self.pixels();
+        if pixels.scratch.len() < needed {
+            pixels.scratch.resize(needed, 0);
+        } else {
+            pixels.scratch[..needed].fill(0);
+        }
+        let Some(mut target) =
+            tiny_skia::PixmapMut::from_bytes(&mut pixels.scratch[..needed], rw, rh)
+        else {
             return;
         };
         let transform = Transform::from_scale(scale, scale)
@@ -79,17 +95,21 @@ impl Canvas {
             region.x1 as f32 / scale,
             region.y1 as f32 / scale,
         ];
-        let mut target = layer.as_mut();
         for stroke in strokes {
             stroke.paint_within(&mut target, transform, within);
         }
-        let mut pixels = self.pixels();
         let stride = self.width as usize * 4;
-        let width = region.width() as usize * 4;
-        for (row, drawn) in layer.data().chunks_exact(width).enumerate() {
+        let width = rw as usize * 4;
+        let Pixels {
+            pixmap,
+            scratch,
+            changed,
+        } = &mut *pixels;
+        let dst = pixmap.data_mut();
+        for (row, drawn) in scratch[..needed].chunks_exact(width).enumerate() {
             let start = (region.y0 as usize + row) * stride + region.x0 as usize * 4;
-            pixels.pixmap.data_mut()[start..start + width].copy_from_slice(drawn);
+            dst[start..start + width].copy_from_slice(drawn);
         }
-        pixels.changed = pixels.changed.union(region);
+        *changed = changed.union(region);
     }
 }

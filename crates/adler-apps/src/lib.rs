@@ -3,18 +3,22 @@ mod icons;
 mod programs;
 mod steam;
 
+pub use entry::Action;
 pub use icons::find_icon;
 pub use programs::app_running;
 
 use std::collections::HashMap;
 use std::env;
+use std::io;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::RwLock;
-use std::thread;
 
-use entry::{Action, Entry, commands, data_dirs, entries, find_entry, opens_files};
+use entry::{Entry, commands, data_dirs, entries, find_and_read, opens_files};
+
+const MAX_CACHED_APPS: usize = 1024;
+const MAX_CACHED_SYMBOLS: usize = 512;
 
 static LAUNCH_ENVIRONMENT: RwLock<Vec<(String, String)>> = RwLock::new(Vec::new());
 
@@ -50,13 +54,18 @@ pub struct Apps {
 impl Apps {
     pub fn info(&mut self, app_id: &str) -> &AppInfo {
         let app_id = app_id.strip_suffix(".desktop").unwrap_or(app_id);
-        self.known.entry(app_id.to_owned()).or_insert_with(|| {
-            lookup(app_id).unwrap_or_else(|| AppInfo {
+        if !self.known.contains_key(app_id) {
+            if self.known.len() >= MAX_CACHED_APPS {
+                self.known.clear();
+            }
+            let info = lookup(app_id).unwrap_or_else(|| AppInfo {
                 name: app_id.rsplit('.').next().unwrap_or(app_id).to_owned(),
                 icon: icons::unknown_app(),
                 ..AppInfo::default()
-            })
-        })
+            });
+            self.known.insert(app_id.to_owned(), info);
+        }
+        &self.known[app_id]
     }
 
     pub fn set_language(&mut self, tag: &str) {
@@ -65,10 +74,13 @@ impl Apps {
     }
 
     pub fn symbol(&mut self, name: &str) -> Option<&PathBuf> {
-        self.symbols
-            .entry(name.to_owned())
-            .or_insert_with(|| icons::symbol(name))
-            .as_ref()
+        if !self.symbols.contains_key(name) {
+            if self.symbols.len() >= MAX_CACHED_SYMBOLS {
+                self.symbols.clear();
+            }
+            self.symbols.insert(name.to_owned(), icons::symbol(name));
+        }
+        self.symbols[name].as_ref()
     }
 
     pub fn all(&mut self) -> Vec<Listed> {
@@ -147,11 +159,10 @@ pub fn data_folders() -> Vec<PathBuf> {
 fn lookup(app_id: &str) -> Option<AppInfo> {
     let dirs = data_dirs();
     let Some(game) = steam::game_id(app_id) else {
-        return info_of(&dirs, Entry::read(&find_entry(&dirs, app_id)?)?);
+        return info_of(&dirs, find_and_read(&dirs, app_id)?);
     };
-    let entry = steam::launcher(&dirs, game, true)
-        .or_else(|| steam::describe(game))
-        .or_else(|| steam::launcher(&dirs, game, false))?;
+    let (shown, hidden) = steam::launchers(&dirs, game);
+    let entry = shown.or_else(|| steam::describe(game)).or(hidden)?;
     info_of(&dirs, entry)
 }
 
@@ -165,16 +176,7 @@ fn info_of(dirs: &[PathBuf], entry: Entry) -> Option<AppInfo> {
         icon: entry.icon.and_then(|icon| icons::app_icon(dirs, &icon)),
         opens_files: entry.exec.as_deref().is_some_and(opens_files),
         exec: entry.exec,
-        categories: entry
-            .categories
-            .map(|categories| {
-                categories
-                    .split(';')
-                    .filter(|category| !category.is_empty())
-                    .map(String::from)
-                    .collect()
-            })
-            .unwrap_or_default(),
+        categories: entry.categories,
         file: entry.file,
     })
 }
@@ -202,16 +204,25 @@ fn start(command: &[String], token: Option<&str>) {
                 .iter()
                 .map(|(name, value)| (name, value)),
         )
-        .process_group(0)
         .stdin(Stdio::null());
     if let Some(token) = token {
         command
             .env("XDG_ACTIVATION_TOKEN", token)
             .env("DESKTOP_STARTUP_ID", token);
     }
+    unsafe {
+        command.pre_exec(|| match libc::fork() {
+            -1 => Err(io::Error::last_os_error()),
+            0 => {
+                let _ = libc::setsid();
+                Ok(())
+            }
+            _ => libc::_exit(0),
+        });
+    }
     match command.spawn() {
         Ok(mut child) => {
-            thread::spawn(move || child.wait());
+            let _ = child.wait();
         }
         Err(error) => eprintln!("adler: couldn't start {}: {error}", program.display()),
     }

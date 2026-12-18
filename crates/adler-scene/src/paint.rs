@@ -1,7 +1,7 @@
 mod surface;
 
-use adler_text::{GlyphAtlas, Rasterized};
-use taffy::NodeId;
+use adler_text::{GlyphAtlas, PlacedGlyph, Rasterized};
+use taffy::{NodeId, TraversePartialTree};
 
 use crate::damage::DamageTracker;
 use crate::interaction::{Group, Pointer};
@@ -358,34 +358,8 @@ impl Painter<'_> {
                 y + layout.padding.top + layout.border.top,
             );
             let list = &mut self.list;
-            if let Some(shadow) = typography.text_shadow {
-                let color = drawn.fade(shadow.color);
-                let by = (reach(&shadow) * scale).ceil();
-                let shift = (shadow.x * scale, shadow.y * scale);
-                let blur = [shadow.blur * scale, shadow.spread * scale];
-                text_layout.glyphs(content, scale, self.atlas, |placed| {
-                    if let Rasterized::Mask(glyph) = placed.glyph {
-                        let size = [glyph.width as f32, glyph.height as f32];
-                        let (rect, [cos, sin]) = drawn.affine.fold(grown(
-                            [placed.x, placed.y, size[0], size[1]],
-                            by,
-                            shift,
-                        ));
-                        list.push_glyph(GlyphQuad {
-                            rect,
-                            uv: grown(
-                                [glyph.u as f32, glyph.v as f32, size[0], size[1]],
-                                by,
-                                (0.0, 0.0),
-                            ),
-                            color,
-                            turn: [cos, sin, blur[0], blur[1]],
-                        });
-                    }
-                });
-            }
             let color = drawn.fade(typography.color);
-            text_layout.glyphs(content, scale, self.atlas, |placed| match placed.glyph {
+            let emit_foreground = |list: &mut DisplayList, placed: PlacedGlyph| match placed.glyph {
                 Rasterized::Mask(glyph) => {
                     let size = [glyph.width as f32, glyph.height as f32];
                     let (rect, [cos, sin]) =
@@ -417,7 +391,42 @@ impl Painter<'_> {
                         },
                     );
                 }
-            });
+            };
+            if let Some(shadow) = typography.text_shadow {
+                let shadow_color = drawn.fade(shadow.color);
+                let by = (reach(&shadow) * scale).ceil();
+                let shift = (shadow.x * scale, shadow.y * scale);
+                let blur = [shadow.blur * scale, shadow.spread * scale];
+                let mut placed_glyphs = Vec::new();
+                text_layout.glyphs(content, scale, self.atlas, |placed| {
+                    if let Rasterized::Mask(glyph) = placed.glyph {
+                        let size = [glyph.width as f32, glyph.height as f32];
+                        let (rect, [cos, sin]) = drawn.affine.fold(grown(
+                            [placed.x, placed.y, size[0], size[1]],
+                            by,
+                            shift,
+                        ));
+                        list.push_glyph(GlyphQuad {
+                            rect,
+                            uv: grown(
+                                [glyph.u as f32, glyph.v as f32, size[0], size[1]],
+                                by,
+                                (0.0, 0.0),
+                            ),
+                            color: shadow_color,
+                            turn: [cos, sin, blur[0], blur[1]],
+                        });
+                    }
+                    placed_glyphs.push(placed);
+                });
+                for placed in placed_glyphs {
+                    emit_foreground(list, placed);
+                }
+            } else {
+                text_layout.glyphs(content, scale, self.atlas, |placed| {
+                    emit_foreground(list, placed);
+                });
+            }
         }
         self.damage.record(id, mark, &mut self.list);
 
@@ -449,12 +458,8 @@ impl Painter<'_> {
                 };
             }
         }
-        for &child in scene
-            .tree
-            .children(id)
-            .expect("node belongs to this scene")
-            .iter()
-        {
+        for index in 0..scene.tree.child_count(id) {
+            let child = scene.tree.get_child_id(id, index);
             self.node(child, inner);
         }
         self.list.clip = outer;

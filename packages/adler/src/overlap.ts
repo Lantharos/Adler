@@ -22,7 +22,7 @@ export function windowsOver(output: () => number, area: () => Area | null): Acce
     if (watched) adler.overlap(id, output(), watched.x, watched.y, watched.width, watched.height);
     else {
       adler.unwatchOverlap(id);
-      setWindows([]);
+      setWindows((previous) => (previous.length === 0 ? previous : []));
     }
   });
   onCleanup(() => {

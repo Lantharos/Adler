@@ -27,11 +27,11 @@ impl Region {
     }
 
     pub fn width(self) -> u32 {
-        (self.x1 - self.x0).max(0) as u32
+        (i64::from(self.x1) - i64::from(self.x0)).clamp(0, i64::from(u32::MAX)) as u32
     }
 
     pub fn height(self) -> u32 {
-        (self.y1 - self.y0).max(0) as u32
+        (i64::from(self.y1) - i64::from(self.y0)).clamp(0, i64::from(u32::MAX)) as u32
     }
 
     pub fn union(self, other: Self) -> Self {

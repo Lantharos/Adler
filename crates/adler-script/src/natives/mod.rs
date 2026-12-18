@@ -20,17 +20,16 @@ pub(crate) struct Quit(pub(crate) bool);
 #[derive(Default)]
 pub(crate) struct Fonts(pub(crate) Rc<RefCell<TextSystem>>);
 
-pub(crate) fn install(
-    scope: &mut v8::PinScope,
-    context: v8::Local<v8::Context>,
+pub(crate) fn install<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    context: v8::Local<'s, v8::Context>,
     feeds: &[(&str, &str)],
-) {
+) -> v8::Local<'s, v8::Object> {
     let adler = v8::Object::new(scope);
     let first = v8::Object::new(scope);
     for (topic, json) in feeds {
         let topic = v8::String::new(scope, topic).expect("topics are short");
-        let json = v8::String::new(scope, json).expect("feeds are small");
-        let value = v8::json::parse(scope, json).unwrap_or_else(|| v8::null(scope).into());
+        let value = crate::runtime::parse_json_or_null(scope, json);
         first.set(scope, topic.into(), value);
     }
     let key = v8::String::new(scope, "feeds").expect("short");
@@ -82,6 +81,7 @@ pub(crate) fn install(
     }
     let key = v8::String::new(scope, "adler").expect("short");
     context.global(scope).set(scope, key.into(), adler.into());
+    adler
 }
 
 fn flush<'s>(
@@ -92,13 +92,15 @@ fn flush<'s>(
     let Ok(batch) = v8::Local::<v8::Array>::try_from(arguments.get(0)) else {
         return;
     };
-    let mut ops = Vec::new();
+    let mut ops = std::mem::take(&mut scope.get_slot_mut::<Pending>().expect("set at startup").0);
     decode(scope, batch, &mut ops);
-    scope
-        .get_slot_mut::<Pending>()
-        .expect("set at startup")
-        .0
-        .extend(ops);
+    let pending = &mut scope.get_slot_mut::<Pending>().expect("set at startup").0;
+    if pending.is_empty() {
+        *pending = ops;
+    } else {
+        ops.append(pending);
+        *pending = ops;
+    }
 }
 
 fn log(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
@@ -221,11 +223,7 @@ fn layer(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: 
         exclusive_zone: number(2, scope) as i32,
         margin: [3, 4, 5, 6].map(|index| number(index, scope) as i32),
     });
-    scope
-        .get_slot_mut::<Requests>()
-        .expect("set at startup")
-        .0
-        .push(Request::Layer(size));
+    request(scope, Request::Layer(size));
 }
 
 fn apps<'a>(scope: &'a mut v8::PinScope) -> &'a mut Apps {

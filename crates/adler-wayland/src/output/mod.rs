@@ -75,6 +75,9 @@ impl Outputs {
         if output.object.version() >= 3 {
             output.object.release();
         }
+        if self.main == Some(name) {
+            self.main = self.list.first().map(|output| output.name);
+        }
         true
     }
 

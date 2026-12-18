@@ -48,6 +48,7 @@ function resolveSurface<T extends Surface>(surface: T): T {
 }
 
 export function resolve(style: Style): Style {
+  if (!toned(style)) return style;
   const resolved = resolveSurface(style);
   if (style.color !== undefined) resolved.color = tone(style.color);
   for (const key of SHADOWS) {

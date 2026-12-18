@@ -1,32 +1,34 @@
 use std::env;
 use std::fs;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use super::entry::{command_words, data_dirs, entries};
 
-/// The app whose launcher starts `program`, an installed file's real path:
-/// an app that runs it directly, else the one app that runs it with arguments
-/// of its own, as a launcher that starts something else does.
 pub fn app_running(program: &Path) -> Option<String> {
-    let mut direct = None;
+    let path_dirs: Vec<PathBuf> = env::var_os("PATH")
+        .map(|path| env::split_paths(&path).collect())
+        .unwrap_or_default();
     let mut launchers = Vec::new();
     for (id, entry) in entries(&data_dirs()) {
+        if !entry.installed {
+            continue;
+        }
         let Some(words) = entry.exec.as_deref().map(command_words) else {
             continue;
         };
         let Some((first, rest)) = words.split_first() else {
             continue;
         };
-        if resolve(first).as_deref() != Some(program) {
+        if resolve(first, &path_dirs).as_deref() != Some(program) {
             continue;
         }
         if rest.iter().all(|word| is_field_code(word)) {
-            direct.get_or_insert(id);
-        } else {
-            launchers.push(id);
+            return Some(id);
         }
+        launchers.push(id);
     }
-    direct.or_else(|| (launchers.len() == 1).then(|| launchers.remove(0)))
+    (launchers.len() == 1).then(|| launchers.remove(0))
 }
 
 fn is_field_code(word: &str) -> bool {
@@ -38,13 +40,21 @@ fn is_field_code(word: &str) -> bool {
         && characters.next().is_none()
 }
 
-fn resolve(word: &str) -> Option<PathBuf> {
+fn is_executable(path: &Path) -> bool {
+    path.metadata()
+        .is_ok_and(|meta| meta.is_file() && (meta.mode() & 0o111) != 0)
+}
+
+fn resolve(word: &str, path_dirs: &[PathBuf]) -> Option<PathBuf> {
     if word.contains('/') {
-        return fs::canonicalize(word).ok();
+        let path = Path::new(word);
+        return is_executable(path)
+            .then(|| fs::canonicalize(path).ok())
+            .flatten();
     }
-    let path = env::var_os("PATH")?;
-    env::split_paths(&path)
+    path_dirs
+        .iter()
         .map(|folder| folder.join(word))
-        .find(|candidate| candidate.is_file())
+        .find(|candidate| is_executable(candidate))
         .and_then(|found| fs::canonicalize(found).ok())
 }

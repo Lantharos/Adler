@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -61,7 +61,7 @@ pub(crate) struct Entry {
     pub(crate) keywords: Vec<String>,
     pub(crate) icon: Option<String>,
     pub(crate) exec: Option<String>,
-    pub(crate) categories: Option<String>,
+    pub(crate) categories: Vec<String>,
     pub(crate) shown: bool,
     pub(crate) installed: bool,
     pub(crate) file: Option<PathBuf>,
@@ -122,13 +122,14 @@ impl Entry {
             match &group {
                 Group::Other => continue,
                 Group::Action(id) => {
-                    let (name, exec) = actions.entry(id.clone()).or_default();
                     if base == "Name"
                         && let Some(rank) = rank_of(suffix)
                     {
-                        name.offer(rank, value);
+                        let (name, _) = actions.entry(id.clone()).or_default();
+                        name.offer(rank, &unescape_value(value));
                     } else if key == "Exec" {
-                        *exec = Some(value.to_owned());
+                        let (_, exec) = actions.entry(id.clone()).or_default();
+                        *exec = Some(unescape_value(value));
                     }
                     continue;
                 }
@@ -143,7 +144,7 @@ impl Entry {
             };
             if let Some(localized) = localized {
                 if let Some(rank) = rank_of(suffix) {
-                    localized.offer(rank, value);
+                    localized.offer(rank, &unescape_value(value));
                 }
                 continue;
             }
@@ -152,9 +153,14 @@ impl Entry {
                     listed = list(value);
                     continue;
                 }
+                "Categories" => {
+                    if entry.categories.is_empty() {
+                        entry.categories = list(value);
+                    }
+                    continue;
+                }
                 "Icon" => &mut entry.icon,
                 "Exec" => &mut entry.exec,
-                "Categories" => &mut entry.categories,
                 "NoDisplay" => {
                     entry.shown &= value != "true";
                     continue;
@@ -171,7 +177,7 @@ impl Entry {
                 }
                 _ => continue,
             };
-            field.get_or_insert_with(|| value.to_owned());
+            field.get_or_insert_with(|| unescape_value(value));
         }
         entry.name = name.value;
         entry.generic_name = generic_name.value;
@@ -196,6 +202,33 @@ enum Group {
     Main,
     Action(String),
     Other,
+}
+
+fn unescape_value(value: &str) -> String {
+    if !value.contains('\\') {
+        return value.to_owned();
+    }
+    let mut out = String::with_capacity(value.len());
+    let mut chars = value.chars();
+    while let Some(character) = chars.next() {
+        if character != '\\' {
+            out.push(character);
+            continue;
+        }
+        match chars.next() {
+            Some('s') => out.push(' '),
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some('r') => out.push('\r'),
+            Some('\\') => out.push('\\'),
+            Some(other) => {
+                out.push('\\');
+                out.push(other);
+            }
+            None => out.push('\\'),
+        }
+    }
+    out
 }
 
 fn list(value: &str) -> Vec<String> {
@@ -239,38 +272,62 @@ fn desktop_files(dirs: &[PathBuf]) -> Vec<PathBuf> {
 }
 
 pub(crate) fn entries(dirs: &[PathBuf]) -> Vec<(String, Entry)> {
-    let mut seen = HashMap::new();
+    let mut seen = HashSet::new();
+    let mut result = Vec::new();
     for path in desktop_files(dirs) {
         let Some(id) = path.file_stem().and_then(|stem| stem.to_str()) else {
             continue;
         };
-        if !seen.contains_key(id)
+        if !seen.contains(id)
             && let Some(entry) = Entry::read(&path)
         {
-            seen.insert(id.to_owned(), entry);
+            seen.insert(id.to_owned());
+            result.push((id.to_owned(), entry));
         }
     }
-    seen.into_iter().collect()
+    result
 }
 
-pub(crate) fn find_entry(dirs: &[PathBuf], app_id: &str) -> Option<PathBuf> {
+pub(crate) fn find_and_read(dirs: &[PathBuf], app_id: &str) -> Option<Entry> {
+    if !app_id.is_empty()
+        && !app_id.contains('/')
+        && !app_id.contains('\0')
+        && app_id != "."
+        && app_id != ".."
+    {
+        let file = format!("{app_id}.desktop");
+        for dir in dirs {
+            let direct = dir.join("applications").join(&file);
+            if direct.is_file()
+                && let Some(entry) = Entry::read(&direct)
+            {
+                return Some(entry);
+            }
+        }
+    }
     let file = format!("{app_id}.desktop");
-    let entries = desktop_files(dirs);
-    let named = |path: &&PathBuf| {
+    let paths = desktop_files(dirs);
+    if let Some(path) = paths.iter().find(|path| {
         path.file_name()
             .is_some_and(|name| name.eq_ignore_ascii_case(file.as_str()))
-    };
-    entries.iter().find(named).cloned().or_else(|| {
-        entries
-            .iter()
-            .find(|path| {
-                fs::read_to_string(path).is_ok_and(|text| {
-                    text.lines()
-                        .any(|line| line.strip_prefix("StartupWMClass=") == Some(app_id))
-                })
-            })
-            .cloned()
-    })
+    }) {
+        return Entry::read(path);
+    }
+    for path in &paths {
+        let Ok(text) = fs::read_to_string(path) else {
+            continue;
+        };
+        if text
+            .lines()
+            .any(|line| line.strip_prefix("StartupWMClass=") == Some(app_id))
+        {
+            return Some(Entry {
+                file: Some(path.clone()),
+                ..Entry::parse(&text)
+            });
+        }
+    }
+    None
 }
 
 pub(crate) fn command_words(exec: &str) -> Vec<String> {
@@ -285,7 +342,10 @@ pub(crate) fn command_words(exec: &str) -> Vec<String> {
                 word.push(character);
                 escaped = false;
             }
-            '\\' if quoted => escaped = true,
+            '\\' => {
+                escaped = true;
+                started = true;
+            }
             '"' => {
                 quoted = !quoted;
                 started = true;
@@ -309,9 +369,20 @@ pub(crate) fn command_words(exec: &str) -> Vec<String> {
 }
 
 pub(crate) fn opens_files(exec: &str) -> bool {
-    command_words(exec)
-        .iter()
-        .any(|word| matches!(word.as_str(), "%f" | "%F" | "%u" | "%U"))
+    let bytes = exec.as_bytes();
+    let mut i = 0;
+    while i + 1 < bytes.len() {
+        if bytes[i] == b'%' {
+            let next = bytes[i + 1];
+            if matches!(next, b'f' | b'F' | b'u' | b'U') {
+                return true;
+            }
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    false
 }
 
 pub(crate) fn commands(exec: &str, uris: &[String]) -> Vec<Vec<String>> {
@@ -349,7 +420,13 @@ fn expand(words: &[String], one: &[String], uris: &[String], paths: &[String]) -
 
 fn local_path(uri: &str) -> Option<String> {
     let encoded = uri.strip_prefix("file://")?;
-    let encoded = &encoded[encoded.find('/')?..];
+    let slash = encoded.find('/')?;
+    let authority = &encoded[..slash];
+    if !authority.is_empty() && !authority.eq_ignore_ascii_case("localhost") {
+        return None;
+    }
+    let encoded = &encoded[slash..];
+    let encoded = encoded.split(['?', '#']).next().unwrap_or(encoded);
     let mut bytes = Vec::with_capacity(encoded.len());
     let mut rest = encoded.as_bytes();
     while let Some((&byte, tail)) = rest.split_first() {
@@ -358,11 +435,15 @@ fn local_path(uri: &str) -> Option<String> {
             .flatten()
             .and_then(|hex| u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok());
         match decoded {
+            Some(0) => return None,
             Some(decoded) => {
                 bytes.push(decoded);
                 rest = &tail[2..];
             }
             None => {
+                if byte == 0 {
+                    return None;
+                }
                 bytes.push(byte);
                 rest = tail;
             }

@@ -126,29 +126,49 @@ pub struct LayerSize {
 #[derive(Default)]
 pub(crate) struct Requests(pub(crate) Vec<Request>);
 
+const MAX_LOADED_IMAGES: usize = 512;
+const MAX_CACHED_ICONS: usize = 512;
+
 #[derive(Default)]
 pub(crate) struct Images {
     loaded: HashMap<String, Option<Image>>,
     window_icons: HashMap<u32, (Arc<[u8]>, String)>,
+    icon_names: HashMap<String, Option<String>>,
 }
 
 impl Images {
     pub(crate) fn window_icon(&mut self, toplevel: &Toplevel) -> String {
-        if let Some(path) = toplevel
-            .icon_name
-            .and_then(|name| crate::find_icon(name, None))
-        {
-            return path.to_string_lossy().into_owned();
+        if let Some(name) = toplevel.icon_name {
+            if !self.icon_names.contains_key(name) {
+                if self.icon_names.len() >= MAX_CACHED_ICONS {
+                    self.icon_names.clear();
+                }
+                let resolved =
+                    crate::find_icon(name, None).map(|path| path.to_string_lossy().into_owned());
+                self.icon_names.insert(name.to_owned(), resolved);
+            }
+            if let Some(path) = self.icon_names[name].as_ref() {
+                if let Some((_, stale)) = self.window_icons.remove(&toplevel.id) {
+                    self.loaded.remove(&stale);
+                }
+                return path.clone();
+            }
         }
         let Some((size, pixels)) = toplevel.icon_pixels else {
+            if let Some((_, stale)) = self.window_icons.remove(&toplevel.id) {
+                self.loaded.remove(&stale);
+            }
             return String::new();
         };
+        if size == 0 {
+            return String::new();
+        }
         if let Some((known, source)) = self.window_icons.get(&toplevel.id)
             && Arc::ptr_eq(known, pixels)
         {
             return source.clone();
         }
-        let image = Image::from_premultiplied(size, size, pixels.to_vec());
+        let image = Image::from_premultiplied_arc(size, size, pixels.clone());
         let source = format!("window-icon:{}", image.id);
         self.loaded.insert(source.clone(), Some(image));
         if let Some((_, stale)) = self
@@ -176,16 +196,21 @@ impl Images {
     }
 
     pub(crate) fn load(&mut self, source: &str) -> Option<Image> {
-        self.loaded
-            .entry(source.to_owned())
-            .or_insert_with(|| match open(source) {
-                Ok(image) => Some(image),
-                Err(error) => {
-                    eprintln!("adler: couldn't load an image: {error}");
-                    None
-                }
-            })
-            .clone()
+        if let Some(cached) = self.loaded.get(source) {
+            return cached.clone();
+        }
+        if self.loaded.len() >= MAX_LOADED_IMAGES {
+            self.loaded.retain(|key, _| key.starts_with("window-icon:"));
+        }
+        let loaded = match open(source) {
+            Ok(image) => Some(image),
+            Err(error) => {
+                eprintln!("adler: couldn't load an image: {error}");
+                None
+            }
+        };
+        self.loaded.insert(source.to_owned(), loaded.clone());
+        loaded
     }
 
     pub(crate) fn apply(

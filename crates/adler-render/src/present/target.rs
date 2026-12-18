@@ -83,28 +83,53 @@ impl Target {
         };
 
         let requirements = unsafe { device.get_image_memory_requirements(image) };
+        let memory_type = match gpu.memory_type(requirements, vk::MemoryPropertyFlags::DEVICE_LOCAL)
+        {
+            Ok(memory_type) => memory_type,
+            Err(error) => {
+                unsafe { device.destroy_image(image, None) };
+                return Err(error);
+            }
+        };
         let mut export = vk::ExportMemoryAllocateInfo::default()
             .handle_types(vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT);
         let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(image);
-        let memory = unsafe {
+        let memory = match unsafe {
             device.allocate_memory(
                 &vk::MemoryAllocateInfo::default()
                     .allocation_size(requirements.size)
-                    .memory_type_index(
-                        gpu.memory_type(requirements, vk::MemoryPropertyFlags::DEVICE_LOCAL)?,
-                    )
+                    .memory_type_index(memory_type)
                     .push(&mut export)
                     .push(&mut dedicated),
                 None,
-            )?
+            )
+        } {
+            Ok(memory) => memory,
+            Err(error) => {
+                unsafe { device.destroy_image(image, None) };
+                return Err(error.into());
+            }
         };
-        unsafe { device.bind_image_memory(image, memory, 0)? };
+        let cleanup = |view: Option<vk::ImageView>| unsafe {
+            if let Some(view) = view {
+                device.destroy_image_view(view, None);
+            }
+            device.destroy_image(image, None);
+            device.free_memory(memory, None);
+        };
+        if let Err(error) = unsafe { device.bind_image_memory(image, memory, 0) } {
+            cleanup(None);
+            return Err(error.into());
+        }
 
         let mut chosen = vk::ImageDrmFormatModifierPropertiesEXT::default();
-        unsafe {
+        if let Err(error) = unsafe {
             gpu.modifiers
-                .get_image_drm_format_modifier_properties(image, &mut chosen)?
-        };
+                .get_image_drm_format_modifier_properties(image, &mut chosen)
+        } {
+            cleanup(None);
+            return Err(error.into());
+        }
         let modifier = chosen.drm_format_modifier;
         let planes = PLANE_ASPECTS[..format.planes(modifier) as usize]
             .iter()
@@ -125,15 +150,21 @@ impl Target {
                 }
             })
             .collect();
-        let memory_fd = unsafe {
+        let memory_fd = match unsafe {
             gpu.memory_fd.get_memory_fd(
                 &vk::MemoryGetFdInfoKHR::default()
                     .memory(memory)
                     .handle_type(vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT),
-            )?
+            )
+        } {
+            Ok(fd) => unsafe { OwnedFd::from_raw_fd(fd) },
+            Err(error) => {
+                cleanup(None);
+                return Err(error.into());
+            }
         };
 
-        let view = unsafe {
+        let view = match unsafe {
             device.create_image_view(
                 &vk::ImageViewCreateInfo::default()
                     .image(image)
@@ -141,10 +172,22 @@ impl Target {
                     .format(format.vk)
                     .subresource_range(color_range()),
                 None,
-            )?
+            )
+        } {
+            Ok(view) => view,
+            Err(error) => {
+                cleanup(None);
+                return Err(error.into());
+            }
         };
 
-        let (timeline, timeline_fd) = gpu.render_node.create_timeline()?;
+        let (timeline, timeline_fd) = match gpu.render_node.create_timeline() {
+            Ok(created) => created,
+            Err(error) => {
+                cleanup(Some(view));
+                return Err(error);
+            }
+        };
 
         let target = Self {
             id,
@@ -162,7 +205,7 @@ impl Target {
             fourcc: format.fourcc,
             modifier,
             planes,
-            memory: unsafe { OwnedFd::from_raw_fd(memory_fd) },
+            memory: memory_fd,
             timeline: timeline_fd,
         };
         Ok((target, shared))

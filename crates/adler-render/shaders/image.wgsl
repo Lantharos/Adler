@@ -12,61 +12,76 @@ struct ImageIn {
 struct ImageOut {
     @builtin(position) position: vec4<f32>,
     @location(0) local: vec2<f32>,
-    @location(1) half_size: vec2<f32>,
+    @location(1) @interpolate(flat) half_size: vec2<f32>,
     @location(2) uv: vec2<f32>,
-    @location(3) radius: f32,
-    @location(4) opacity: f32,
-    @location(5) tint: vec4<f32>,
+    @location(3) @interpolate(flat) squircle: vec2<f32>,
+    @location(4) @interpolate(flat) opacity: f32,
+    @location(5) @interpolate(flat) tint: vec4<f32>,
     @location(6) @interpolate(flat) bounds: vec4<f32>,
     @location(7) @interpolate(flat) blur: vec2<f32>,
     @location(8) @interpolate(flat) per_pixel: vec2<f32>,
+    @location(9) @interpolate(flat) tap_info: vec3<f32>,
+    @location(10) @interpolate(flat) clip_params: vec2<f32>,
 }
 
 @vertex
 fn vs_main(@builtin(vertex_index) index: u32, image: ImageIn) -> ImageOut {
     let corner = vec2<f32>(f32(index & 1u), f32(index >> 1u));
     let point = turned(image.rect, corner, image.shape.zw);
+    let half_size = image.rect.zw * 0.5;
     let per_pixel = image.uv.zw / max(image.rect.zw, vec2<f32>(1.0));
     let inset = image.shadow.z * per_pixel;
+    let blur = image.shadow.xy;
+    var tap_info = vec3<f32>(0.0, 1.0, 1.0);
+    if blur.x + blur.y > 0.0 {
+        let taps = shadow_taps(blur);
+        tap_info = vec3<f32>(f32(taps.count), taps.step, taps.norm);
+    }
     var out: ImageOut;
     out.position = vec4<f32>(point / frame.viewport * 2.0 - 1.0, 0.0, 1.0);
     out.local = (corner - 0.5) * image.rect.zw;
-    out.half_size = image.rect.zw * 0.5;
+    out.half_size = half_size;
     out.uv = image.uv.xy + corner * image.uv.zw;
-    out.radius = image.shape.x;
+    out.squircle = squircle_params(half_size, image.shape.x);
     out.opacity = image.shape.y;
     out.tint = image.tint;
     out.bounds = vec4<f32>(image.uv.xy + inset, image.uv.xy + image.uv.zw - inset);
-    out.blur = image.shadow.xy;
+    out.blur = blur;
     out.per_pixel = per_pixel;
+    out.tap_info = tap_info;
+    out.clip_params = clip_squircle_params();
     return out;
 }
 
 fn alpha(uv: vec2<f32>, bounds: vec4<f32>) -> f32 {
-    let inside = all(uv >= bounds.xy) && all(uv <= bounds.zw);
-    return select(0.0, textureSampleLevel(picture, picture_sampler, uv, 0.0).a, inside);
+    if !(all(uv >= bounds.xy) && all(uv <= bounds.zw)) {
+        return 0.0;
+    }
+    return textureSampleLevel(picture, picture_sampler, uv, 0.0).a;
 }
 
 fn blurred(image: ImageOut) -> f32 {
-    let taps = shadow_taps(image.blur);
+    let count = i32(image.tap_info.x);
+    let step = image.tap_info.y;
+    let norm = image.tap_info.z;
     var total = 0.0;
-    for (var row = -taps.count; row <= taps.count; row++) {
-        for (var column = -taps.count; column <= taps.count; column++) {
-            let offset = vec2<f32>(f32(column), f32(row)) * taps.step;
+    for (var row = -count; row <= count; row++) {
+        for (var column = -count; column <= count; column++) {
+            let offset = vec2<f32>(f32(column), f32(row)) * step;
             total += shadow_weight(offset, image.blur) * alpha(image.uv + offset * image.per_pixel, image.bounds);
         }
     }
-    return min(total / taps.norm, 1.0);
+    return min(total / norm, 1.0);
 }
 
 @fragment
 fn fs_main(image: ImageOut) -> @location(0) vec4<f32> {
-    let clip = image.opacity * clip_coverage(image.position.xy);
+    let clip = image.opacity * clip_coverage_fast(image.position.xy, image.clip_params);
     let sampled = textureSample(picture, picture_sampler, image.uv);
     if image.blur.x + image.blur.y > 0.0 {
         return image.tint * blurred(image) * clip;
     }
-    let coverage = clamp(0.5 - squircle_distance(image.local, image.half_size, image.radius), 0.0, 1.0);
+    let coverage = clamp(0.5 - squircle_distance_fast(image.local, image.half_size, image.squircle), 0.0, 1.0);
     let color = select(image.tint * sampled.a, sampled, image.tint.r < 0.0);
     return color * coverage * clip;
 }

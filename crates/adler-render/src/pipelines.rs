@@ -13,13 +13,13 @@ const GLYPH_SPIRV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/glyph.spv")
 const IMAGE_SPIRV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/image.spv"));
 
 pub(crate) const FRAME_CONSTANTS_SIZE: u32 = 16;
-pub(crate) const ROUNDING_SIZE: u32 = size_of::<Rounding>() as u32;
+const ROUNDING_SIZE: u32 = size_of::<Rounding>() as u32;
 pub(crate) const CONSTANT_STAGES: vk::ShaderStageFlags = vk::ShaderStageFlags::from_raw(
     vk::ShaderStageFlags::VERTEX.as_raw() | vk::ShaderStageFlags::FRAGMENT.as_raw(),
 );
 
 pub(crate) struct Pipelines {
-    pub(crate) set_layout: vk::DescriptorSetLayout,
+    set_layout: vk::DescriptorSetLayout,
     pub(crate) layout: vk::PipelineLayout,
     pub(crate) quad: vk::Pipeline,
     pub(crate) glyph: vk::Pipeline,
@@ -160,11 +160,11 @@ fn pipeline(
         .dynamic_state(&dynamic)
         .layout(layout)
         .push(&mut rendering);
-    let pipelines = unsafe {
+    let result = unsafe {
         gpu.device
             .create_graphics_pipelines(vk::PipelineCache::null(), &[info], None)
-            .map_err(|(_, error)| error)?
+            .map_err(|(_, error)| error)
     };
     unsafe { gpu.device.destroy_shader_module(module, None) };
-    Ok(pipelines[0])
+    Ok(result?[0])
 }

@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use bytemuck::{Pod, Zeroable};
 
 use crate::{Canvas, Image, Region, Side};
@@ -132,6 +134,8 @@ pub struct DisplayList {
     pub popup_input: Option<[i32; 4]>,
     pub(crate) clip: Region,
     pub(crate) rounding: Rounding,
+    seen_textures: HashSet<u64>,
+    seen_canvases: HashSet<u64>,
 }
 
 impl DisplayList {
@@ -146,7 +150,7 @@ impl DisplayList {
     }
 
     pub(crate) fn push_image(&mut self, image: &Image, quad: ImageQuad) {
-        if !self.textures.contains(image) {
+        if self.seen_textures.insert(image.id) {
             self.textures.push(image.clone());
         }
         self.extend(BatchKind::Image(image.id), self.images.len());
@@ -154,7 +158,9 @@ impl DisplayList {
     }
 
     pub(crate) fn push_canvas(&mut self, canvas: &Canvas, quad: ImageQuad) {
-        self.canvases.push(canvas.clone());
+        if self.seen_canvases.insert(canvas.id) {
+            self.canvases.push(canvas.clone());
+        }
         self.extend(BatchKind::Image(canvas.id), self.images.len());
         self.images.push(quad);
     }
@@ -195,6 +201,8 @@ impl Default for DisplayList {
             popup_input: None,
             clip: Region::EVERYWHERE,
             rounding: Rounding::NONE,
+            seen_textures: HashSet::new(),
+            seen_canvases: HashSet::new(),
         }
     }
 }
