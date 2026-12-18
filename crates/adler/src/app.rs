@@ -20,7 +20,7 @@ const RINA_TINT: f32 = 0.35;
 pub enum Event {
     Pointer(PointerEvent),
     Inked(Node, Inked),
-    Files(Node, Vec<String>),
+    Files(Node, Vec<String>, [f32; 2]),
     Dismissed(Node),
     SheetColor(Node, [u32; 3]),
     Key(Key),
@@ -438,9 +438,9 @@ impl App {
             }
             InputEvent::DropLeft => self.scene.files_left(),
             InputEvent::FilesDropped(uris) => {
-                if let Some(node) = self.scene.files_dropped() {
+                if let Some((node, position)) = self.scene.files_dropped() {
                     events.push(Event::Pointer(PointerEvent::FileHover(node, false)));
-                    events.push(Event::Files(node, uris));
+                    events.push(Event::Files(node, uris, position));
                 }
                 return;
             }

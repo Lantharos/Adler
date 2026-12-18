@@ -1,7 +1,7 @@
 import { createSignal } from "./signals.ts";
 
 export interface ShortcutHandlers {
-  pressed?(output?: string): void;
+  pressed?(output: string | undefined, consumeHeldModifiers: () => void): void;
   released?(): void;
   cancelled?(): void;
 }
@@ -17,13 +17,15 @@ export interface LockKeys {
   numLock: boolean;
 }
 
-type Phase = keyof ShortcutHandlers;
-
 const handlers = new Map<number, ShortcutHandlers>();
 const [locks, setLocks] = createSignal<LockKeys | undefined>(undefined);
 let nextId = 1;
 
-adler.shortcutEvent = (id, phase, output) => handlers.get(id)?.[phase as Phase]?.(output);
+adler.shortcutEvent = (id, phase, output, serial) => {
+  const on = handlers.get(id);
+  if (phase === "pressed") on?.pressed?.(output, () => adler.consumeHeld(id, serial));
+  else on?.[phase]?.();
+};
 adler.lockKeys = (capsLock, numLock) => setLocks({ capsLock, numLock });
 
 export const lockKeys = locks;

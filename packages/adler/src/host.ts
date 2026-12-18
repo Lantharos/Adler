@@ -178,6 +178,7 @@ interface Native {
   settleWorkspaces(index: number, velocity: number): void;
   workspace(index: number): void;
   stepWorkspace(steps: number): void;
+  consumeHeld(id: number, serial: number): void;
   unbindShortcut(id: number): void;
   measureText(text: string, style: Style): Measured;
 }
@@ -195,7 +196,7 @@ declare global {
   var adler: Native & {
     feeds: Record<string, unknown>;
     dispatch(node: number, event: string, ...args: number[]): void;
-    files(node: number, uris: string[]): void;
+    files(node: number, uris: string[], x: number, y: number): void;
     key(key: Key & { root: number }): void;
     scroll(delta: number): void;
     toplevels(toplevels: Toplevel[]): void;
@@ -204,7 +205,7 @@ declare global {
     outputs(outputs: Output[]): void;
     emit(topic: string, value: unknown): void;
     fire(timers: number[]): void;
-    shortcutEvent(id: number, phase: string, output?: string): void;
+    shortcutEvent(id: number, phase: "pressed" | "released" | "cancelled", output: string | undefined, serial: number): void;
     lockKeys(capsLock: boolean, numLock: boolean): void;
     displaysEvent(on: boolean): void;
     workspacesEvent(count: number, active: number): void;
@@ -226,7 +227,7 @@ type Handler = (...args: number[]) => void;
 export type Listener = "click" | "middleclick" | "drag" | "scroll" | "menu" | "move" | "hover" | "files" | "givefiles" | "layout";
 
 const handlers = new Map<number, Map<string, Handler>>();
-const fileHandlers = new Map<number, (uris: string[]) => void>();
+const fileHandlers = new Map<number, (uris: string[], x: number, y: number) => void>();
 const listening = new Map<number, Set<Listener>>();
 const children = new Map<number, number[]>();
 const parents = new Map<number, number>();
@@ -237,7 +238,7 @@ const scrollListeners = new Set<(delta: number) => void>();
 
 globalThis.console = { log: (...parts: unknown[]) => adler.log(parts.map(String).join(" ")) } as Console;
 adler.dispatch = (node, event, ...args) => handlers.get(node)?.get(event)?.(...args);
-adler.files = (node, uris) => fileHandlers.get(node)?.(uris);
+adler.files = (node, uris, x, y) => fileHandlers.get(node)?.(uris, x, y);
 adler.key = ({ root, ...key }) => {
   const listening = key.pressed ? keyListeners : releaseListeners;
   for (const listener of [...listening]) if (listening.has(listener)) listener(key);
@@ -354,16 +355,19 @@ export const host = {
     kinds.add(kind);
     push(Op.Listen, id, kind);
   },
-  takeFiles(id: number, hover: (over: boolean) => void, drop: (uris: string[]) => void) {
+  takeFiles(id: number, hover: (over: boolean) => void, drop: (uris: string[], x: number, y: number) => void) {
     host.listen(id, "files");
     host.handle(id, "filehover", (over) => hover(over === 1));
     fileHandlers.set(id, drop);
+  },
+  startFileDrag(uris: string[], icon?: string) {
+    if (uris.length > 0) adler.giveFiles(uris, icon);
   },
   giveFiles(id: number, give: () => { uris: string[]; icon?: string }) {
     host.listen(id, "givefiles");
     host.handle(id, "givefiles", () => {
       const { uris, icon } = give();
-      if (uris.length > 0) adler.giveFiles(uris, icon);
+      host.startFileDrag(uris, icon);
     });
   },
   handle(id: number, event: string, handler: Handler) {

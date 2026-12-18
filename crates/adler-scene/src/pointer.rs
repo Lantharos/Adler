@@ -99,11 +99,15 @@ impl Scene {
         }
         if drag.moved {
             events.push(PointerEvent::GiveFiles(Node(drag.node)));
-            self.drag = None;
-            let released = self.pressed.take();
-            self.restyle(released);
+            self.begin_file_drag();
         }
         events
+    }
+
+    pub fn begin_file_drag(&mut self) {
+        self.drag = None;
+        let released = self.pressed.take();
+        self.restyle(released);
     }
 
     pub fn pointer_left(&mut self) -> Vec<PointerEvent> {
@@ -165,6 +169,7 @@ impl Scene {
     pub fn files_moved(&mut self, root: Node, x: f32, y: f32) -> Vec<PointerEvent> {
         let under = self.hit_at(root, [x, y]);
         let target = self.listener_above(under, Listen::Files);
+        self.file_position = [x, y];
         self.set_file_target(target)
     }
 
@@ -176,8 +181,11 @@ impl Scene {
         self.file_target.is_some()
     }
 
-    pub fn files_dropped(&mut self) -> Option<Node> {
-        self.file_target.take().map(Node)
+    pub fn files_dropped(&mut self) -> Option<(Node, [f32; 2])> {
+        let node = Node(self.file_target.take()?);
+        let [left, top, _, _] = self.rect(node)?;
+        let [x, y] = self.file_position;
+        Some((node, [x - left, y - top]))
     }
 
     fn set_file_target(&mut self, target: Option<NodeId>) -> Vec<PointerEvent> {

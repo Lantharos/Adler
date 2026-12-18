@@ -39,6 +39,8 @@ export function render(app: () => Child): void {
   untrack(() => nodes(app())).forEach(host.mount);
 }
 
+export const startFileDrag = host.startFileDrag;
+
 export function onKey(listener: (key: Key) => void): void {
   onCleanup(host.onKey(listener));
 }

@@ -6,6 +6,7 @@ pub(super) fn natives<'s>(
 ) -> impl Iterator<Item = (&'static str, Option<v8::Local<'s, v8::Function>>)> + use<'s> {
     [
         ("shortcut", v8::Function::new(scope, shortcut)),
+        ("consumeHeld", v8::Function::new(scope, consume_held)),
         ("unbindShortcut", v8::Function::new(scope, unbind_shortcut)),
         ("idle", v8::Function::new(scope, watch_idle)),
         ("unwatchIdle", v8::Function::new(scope, unwatch_idle)),
@@ -50,6 +51,19 @@ fn shortcut(
             repeats,
         },
     );
+}
+
+fn consume_held(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    if let (Some(id), Some(serial)) = (
+        arguments.get(0).uint32_value(scope),
+        arguments.get(1).uint32_value(scope),
+    ) {
+        request(scope, Request::ConsumeHeld(id, serial));
+    }
 }
 
 fn unbind_shortcut(

@@ -68,7 +68,7 @@ pub fn run_script(
                 Event::Outputs => script.outputs(&outputs(app.window()))?,
                 Event::Pointer(pointer) => script.pointer(pointer)?,
                 Event::Inked(node, inked) => script.inked(node, &inked)?,
-                Event::Files(node, uris) => script.files(node, &uris)?,
+                Event::Files(node, uris, position) => script.files(node, &uris, position)?,
                 Event::Dismissed(node) => script.dispatch(node, "close", &[])?,
                 Event::SheetColor(node, color) => {
                     script.dispatch(node, "color", &color.map(|channel| channel as f32))?
@@ -80,9 +80,12 @@ pub fn run_script(
                 Event::Scroll(delta) => script.scroll(delta)?,
                 Event::Ready(index) => emit(&mut script, feeds[watched[index]].read())?,
                 Event::Due => script.fire_due()?,
-                Event::Shortcut(event) => {
-                    script.shortcut(event.id, phase_name(event.phase), event.output.as_deref())?
-                }
+                Event::Shortcut(event) => script.shortcut(
+                    event.id,
+                    phase_name(event.phase),
+                    event.output.as_deref(),
+                    event.serial,
+                )?,
                 Event::LockKeys(locks) => script.lock_keys(locks.caps_lock, locks.num_lock)?,
                 Event::Displays(on) => script.displays(on)?,
                 Event::Workspaces(count, active) => script.workspaces(count, active)?,
@@ -170,6 +173,7 @@ pub fn run_script(
                         repeats,
                     },
                 ),
+                Request::ConsumeHeld(id, serial) => window.consume_held(id, serial),
                 Request::UnbindShortcut(id) => window.unbind_shortcut(id),
                 Request::WatchIdle { id, milliseconds } => window.watch_idle(id, milliseconds),
                 Request::UnwatchIdle(id) => window.unwatch_idle(id),
@@ -218,6 +222,8 @@ pub fn run_script(
                     }
                 }
                 Request::GiveFiles(uris, icon) => {
+                    app.scene().begin_file_drag();
+                    let window = app.window_mut();
                     let icon = icon.and_then(|source| script.image(&source));
                     window.give_files(
                         &uris,

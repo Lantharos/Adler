@@ -164,7 +164,7 @@ impl Window {
             let version = if options.reopen_lost { 3 } else { 2 };
             state.launches = globals.bind(&qh, version..=version, ()).ok();
         }
-        state.shortcuts = globals.bind(&qh, 2..=2, ()).ok().map(Shortcuts::new);
+        state.shortcuts = globals.bind(&qh, 3..=3, ()).ok().map(Shortcuts::new);
         let _: Option<KestrelMotionV1> = globals.bind(&qh, 1..=1, ()).ok();
         state.idle = globals.bind(&qh, 1..=2, ()).ok().map(IdleWatches::new);
         state.overlaps = globals.bind(&qh, 1..=1, ()).ok().map(OverlapWatches::new);
@@ -510,6 +510,12 @@ impl Window {
     pub fn unwatch_idle(&mut self, id: u32) {
         if let Some(idle) = &mut self.state.idle {
             idle.unwatch(id);
+        }
+    }
+
+    pub fn consume_held(&self, id: u32, serial: u32) {
+        if let Some(shortcuts) = &self.state.shortcuts {
+            shortcuts.consume_held(id, serial);
         }
     }
 

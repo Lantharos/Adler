@@ -36,6 +36,7 @@ pub enum ShortcutPhase {
 pub struct ShortcutEvent {
     pub id: u32,
     pub phase: ShortcutPhase,
+    pub serial: u32,
     pub output: Option<String>,
 }
 
@@ -75,6 +76,12 @@ impl Shortcuts {
         }
     }
 
+    pub(crate) fn consume_held(&self, id: u32, serial: u32) {
+        if let Some(shortcut) = self.bound.get(&id) {
+            shortcut.consume_held(serial);
+        }
+    }
+
     pub(crate) fn unbind(&mut self, id: u32) {
         if let Some(shortcut) = self.bound.remove(&id) {
             shortcut.destroy();
@@ -107,10 +114,12 @@ impl Dispatch<KestrelShortcutV1, u32> for State {
             kestrel_shortcut_v1::Event::Cancelled => (ShortcutPhase::Cancelled, None),
             _ => return,
         };
-        state
-            .changes
-            .shortcuts
-            .push(ShortcutEvent { id, phase, output });
+        state.changes.shortcuts.push(ShortcutEvent {
+            id,
+            phase,
+            output,
+            serial: state.last_serial,
+        });
     }
 }
 

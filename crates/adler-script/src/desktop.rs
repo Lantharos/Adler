@@ -66,6 +66,7 @@ pub enum Request {
         lock_screen: bool,
         repeats: bool,
     },
+    ConsumeHeld(u32, u32),
     UnbindShortcut(u32),
     WatchIdle {
         id: u32,

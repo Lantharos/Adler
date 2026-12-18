@@ -133,7 +133,13 @@ impl Script {
         })
     }
 
-    pub fn shortcut(&mut self, id: u32, phase: &str, output: Option<&str>) -> Result<(), Error> {
+    pub fn shortcut(
+        &mut self,
+        id: u32,
+        phase: &str,
+        output: Option<&str>,
+        serial: u32,
+    ) -> Result<(), Error> {
         self.call("shortcutEvent", |scope| {
             let output = match output {
                 Some(name) => v8::String::new(scope, name).expect("short").into(),
@@ -143,6 +149,7 @@ impl Script {
                 v8::Integer::new_from_unsigned(scope, id).into(),
                 v8::String::new(scope, phase).expect("short").into(),
                 output,
+                v8::Integer::new_from_unsigned(scope, serial).into(),
             ]
         })
     }
@@ -325,7 +332,7 @@ impl Script {
         })
     }
 
-    pub fn files(&mut self, node: Node, uris: &[String]) -> Result<(), Error> {
+    pub fn files(&mut self, node: Node, uris: &[String], [x, y]: [f32; 2]) -> Result<(), Error> {
         let Some(&id) = self.ids.get(&node) else {
             return Ok(());
         };
@@ -337,6 +344,8 @@ impl Script {
             vec![
                 v8::Integer::new_from_unsigned(scope, id).into(),
                 v8::Array::new_with_elements(scope, &uris).into(),
+                v8::Number::new(scope, f64::from(x)).into(),
+                v8::Number::new(scope, f64::from(y)).into(),
             ]
         })
     }
