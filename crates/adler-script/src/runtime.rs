@@ -389,7 +389,9 @@ impl Script {
                     ),
                 },
                 Op::Popup(id, placement) => {
-                    self.popups.insert(id, placement);
+                    if self.popups.insert(id, placement).is_some() {
+                        scene.update_popup(self.nodes[&id], placement);
+                    }
                 }
                 Op::Decoration(id, toplevel) => {
                     self.detached.insert(id, Detached::Decoration(toplevel));

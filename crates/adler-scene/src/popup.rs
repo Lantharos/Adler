@@ -20,6 +20,13 @@ pub enum Align {
     End,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum FluidTarget {
+    Open,
+    Closed,
+    Track(f32),
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PopupPlacement {
     pub side: Side,
@@ -28,6 +35,7 @@ pub struct PopupPlacement {
     pub shift: f32,
     pub from_center: bool,
     pub grab: bool,
+    pub fluid: Option<FluidTarget>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -42,6 +50,13 @@ impl Scene {
         let mut root = Root::new(Some(anchor.0));
         root.popup = Some(placement);
         self.roots.insert(node.0, root);
+    }
+
+    pub fn update_popup(&mut self, node: Node, placement: PopupPlacement) {
+        if let Some(surface) = self.roots.get_mut(&node.0) {
+            surface.popup = Some(placement);
+            self.touch(node.0);
+        }
     }
 
     pub fn set_surface_owner(&mut self, node: Node, owner: Node) {

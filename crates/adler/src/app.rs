@@ -71,6 +71,7 @@ pub(crate) struct Shown {
     pub(crate) needs_redraw: bool,
     pub(crate) unanswered: bool,
     pub(crate) position: Option<PopupPosition>,
+    popup_input: Option<[i32; 4]>,
     pub(crate) layer: Option<LayerPlacement>,
 }
 
@@ -114,6 +115,7 @@ impl Shown {
             needs_redraw: true,
             unanswered: false,
             position,
+            popup_input: None,
             layer: None,
         }
     }
@@ -269,6 +271,7 @@ impl App {
         if changes.motion {
             let motion = self.window.motion();
             self.scene.set_still(motion == Motion::Off);
+            self.scene.set_reduced(motion == Motion::Reduced);
             for shown in self.surfaces.values_mut() {
                 shown.needs_redraw = true;
             }
@@ -473,6 +476,13 @@ impl App {
         let list = self
             .scene
             .paint(root, self.window.scale(id), &mut self.atlas);
+        if let Some(region) = list.popup_input {
+            let shown = self.surfaces.get_mut(&id).expect("drawing an open popup");
+            if shown.popup_input != Some(region) {
+                self.window.set_popup_input(id, region);
+                shown.popup_input = Some(region);
+            }
+        }
         let glass: Vec<GlassArea> = list
             .glass
             .iter()

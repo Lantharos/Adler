@@ -53,7 +53,10 @@ export interface ImageProps {
   onClick?: () => void;
 }
 
+export const fluidCloseMs = 215;
+
 export interface PopupProps {
+  fluid?: boolean | (() => boolean | number);
   class?: string;
   classes?: Style;
   style?: Style | (() => Style);
@@ -207,8 +210,19 @@ function listenToDrag(id: number, drag: Drag) {
 function popup(props: PopupProps): AdlerNode {
   const id = host.create();
   const { side = "bottom", align = "center", gap = 0, shift = 0, fromCenter = false, grab = true, onClose, children } = props;
-  host.popup(id, side, align, gap, shift, fromCenter, grab);
-  applyStyle(id, props);
+  const { fluid } = props;
+  const place = (open?: boolean | number) => host.popup(id, side, align, gap, shift, fromCenter, grab, open);
+  if (typeof fluid === "function") createEffect(() => place(fluid()));
+  else place(fluid);
+  if (fluid !== undefined && gap > 0) {
+    const edge = { top: 2, bottom: 0, left: 1, right: 3 }[side];
+    applyStyle(id, { style: () => {
+      const style = { ...props.classes, ...(typeof props.style === "function" ? props.style() : props.style) };
+      const padding: NonNullable<Style["padding"]> = style.padding ? [...style.padding] : [0, 0, 0, 0];
+      padding[edge]! += gap;
+      return { ...style, padding };
+    } });
+  } else applyStyle(id, props);
   if (onClose) host.handle(id, "close", onClose);
   adopt(id, children);
   return { id };

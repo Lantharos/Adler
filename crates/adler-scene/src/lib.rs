@@ -29,7 +29,7 @@ pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub use element::{Border, Element, Listen, Picture, Transform, Variants, Visual};
 pub use motion::{MorphEdge, Motion, Spring};
 pub use pointer::PointerEvent;
-pub use popup::{Align, Popup, PopupPlacement, Side};
+pub use popup::{Align, FluidTarget, Popup, PopupPlacement, Side};
 pub use region::Region;
 pub use scene::{Node, Scene};
 pub use taffy;

@@ -1,6 +1,7 @@
 mod affine;
 mod animated;
 mod fade;
+mod fluid;
 mod morph;
 mod pose;
 mod resize;
@@ -18,6 +19,7 @@ pub(crate) use affine::{Affine, bounds};
 use animated::Animated;
 pub(crate) use animated::Phase;
 use fade::Fade;
+pub(crate) use fluid::{DropFrame, Fluid};
 use morph::Morph;
 pub use morph::MorphEdge;
 pub(crate) use pose::Pose;
@@ -137,11 +139,16 @@ impl Motions {
         fade.value(now)
     }
 
-    pub(crate) fn place(&mut self, key: &str, position: (f32, f32)) -> Pose {
+    pub(crate) fn place(&mut self, key: &str, position: (f32, f32), fade_in: bool) -> Pose {
         let generation = self.generation;
         let now = self.now;
         let place = self.places.entry(key.to_owned()).or_insert_with(|| {
-            let mut slide = Animated::at(Pose::REST.transparent(), Phase::Rest);
+            let from = if fade_in {
+                Pose::REST.transparent()
+            } else {
+                Pose::REST
+            };
+            let mut slide = Animated::at(from, Phase::Rest);
             slide.aim(Pose::REST, Spring::QUICK, Duration::ZERO, now);
             Place { position, slide }
         });

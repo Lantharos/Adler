@@ -115,6 +115,9 @@ impl Scene {
     }
 
     pub fn set_layout(&mut self, node: Node, layout: Style) {
+        if self.tree.style(node.0).is_ok_and(|style| style == &layout) {
+            return;
+        }
         self.tree
             .set_style(node.0, layout)
             .expect("node belongs to this scene");

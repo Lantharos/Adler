@@ -342,6 +342,18 @@ impl Window {
         self.panes.get(&id)?.decoration.as_ref()
     }
 
+    pub fn set_popup_input(&self, id: SurfaceId, [x, y, width, height]: [i32; 4]) {
+        let region = self
+            .globals
+            .compositor
+            .create_region(&self.queue.handle(), ());
+        if width > 0 && height > 0 {
+            region.add(x, y, width, height);
+        }
+        self.panes[&id].surface.set_input_region(Some(&region));
+        region.destroy();
+    }
+
     pub fn move_popup(&mut self, id: SurfaceId, position: PopupPosition) {
         let qh = self.queue.handle();
         if let (Some(wm_base), Some(popup)) = (

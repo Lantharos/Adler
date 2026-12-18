@@ -1,13 +1,15 @@
+mod surface;
+
 use adler_text::{GlyphAtlas, Rasterized};
 use taffy::NodeId;
 
 use crate::damage::DamageTracker;
 use crate::interaction::{Group, Pointer};
-use crate::motion::{Affine, MorphEdge, Motions, Pose, Tint, bounds};
+use crate::motion::{Affine, DropFrame, Motions, Pose, Tint, bounds};
 use crate::typography::ResolvedTypography;
 use crate::{
-    Color, DisplayList, Fit, GlassArea, GlyphQuad, Image, ImageQuad, LensArea, Picture,
-    PreviewArea, Quad, Region, Rounding, Scene, Shadow, Visual,
+    Color, DisplayList, Fit, GlyphQuad, Image, ImageQuad, Picture, PreviewArea, Quad, Region,
+    Rounding, Scene, Shadow, Visual,
 };
 
 const DEEPEST_PRESS: f32 = 0.96;
@@ -24,6 +26,7 @@ pub(crate) struct Painter<'a> {
     pub(crate) height: f32,
     pub(crate) glass_tint: f32,
     pub(crate) list: DisplayList,
+    pub(crate) popup: Option<DropFrame>,
 }
 
 #[derive(Clone, Copy)]
@@ -176,7 +179,11 @@ impl Painter<'_> {
         let pose = self.motions.node(id, target, phase, start, &data.motion);
         match &data.motion.layout_id {
             Some(key) if data.motion.morph.is_none() => {
-                let slide = self.motions.place(key, (rect[0], rect[1]));
+                let slide = self.motions.place(
+                    key,
+                    (rect[0], rect[1]),
+                    self.popup.is_none_or(|frame| frame.opacity >= 1.0),
+                );
                 Pose::new(
                     pose.x() + slide.x(),
                     pose.y() + slide.y(),
@@ -187,29 +194,6 @@ impl Painter<'_> {
             }
             _ => pose,
         }
-    }
-
-    fn morphed(&mut self, id: NodeId, drawn: [f32; 4], radius: f32) -> Option<([f32; 4], f32)> {
-        let motion = &self
-            .scene
-            .tree
-            .get_node_context(id)
-            .expect("every node carries its data")
-            .motion;
-        let (Some(edge), Some(key)) = (motion.morph, motion.layout_id.as_deref()) else {
-            return None;
-        };
-        let base = match edge {
-            MorphEdge::Top => 0.0,
-            MorphEdge::Bottom => self.height,
-        };
-        let [x, y, width, height, radius] = self.motions.morph(
-            key,
-            id,
-            [drawn[0], drawn[1] - base, drawn[2], drawn[3], radius],
-            motion.settle,
-        );
-        Some(([x, y + base, width, height], radius))
     }
 
     pub(crate) fn node(&mut self, id: NodeId, placement: Placement) {
@@ -249,35 +233,23 @@ impl Painter<'_> {
 
         let mark = DamageTracker::mark(&self.list);
         let (folded_rect, folded_turn) = affine.fold(rect);
-        let morph = self.morphed(id, folded_rect, visual.radius * affine.scale());
-        if visual.glass {
-            let (folded, turn) = morph.map_or((folded_rect, folded_turn), |(shape, _)| {
-                (shape, folded_turn)
-            });
-            let [gx, gy, gw, gh] = bounds(folded, turn);
-            self.list.glass.push(GlassArea {
-                rect: [
-                    gx.round() as i32,
-                    gy.round() as i32,
-                    gw.round() as i32,
-                    gh.round() as i32,
-                ],
-                radius: morph
-                    .map_or(visual.radius * affine.scale(), |(_, radius)| radius)
-                    .round() as i32,
-                shade: visual.glass_shade,
-                scheme: visual.glass_scheme,
-            });
-            visual.background = visual
-                .background
-                .with_alpha(visual.background.a * self.glass_tint);
+        let popup = self.popup.filter(|frame| frame.holder == id);
+        if let Some(frame) = popup
+            && !self.popup_surface(frame, visual, &drawn)
+        {
+            return;
         }
-        if visual.lens {
-            let (folded, turn) = morph.map_or((folded_rect, folded_turn), |(shape, _)| {
-                (shape, folded_turn)
-            });
-            let radius = morph.map_or(visual.radius * affine.scale(), |(_, radius)| radius);
-            self.lens(bounds(folded, turn), radius, drawn.opacity);
+        let morph = popup
+            .map(|frame| (frame.rect, frame.radius))
+            .or_else(|| self.morphed(id, folded_rect, visual.radius * affine.scale()));
+        if visual.glass || visual.lens {
+            let (shape, radius) = morph.unwrap_or((folded_rect, visual.radius * affine.scale()));
+            self.material(
+                bounds(shape, folded_turn),
+                radius,
+                &mut visual,
+                drawn.opacity,
+            );
         }
         if let Some(toplevel) = data.preview {
             let (folded, turn) = affine.fold(rect);
@@ -449,18 +421,28 @@ impl Painter<'_> {
         }
         self.damage.record(id, mark, &mut self.list);
 
+        if popup.is_some_and(|frame| frame.opacity == 0.0) {
+            return;
+        }
         let inner = Placement {
             origin: (x, y),
-            affine,
-            opacity: drawn.opacity,
+            affine: popup.map_or(affine, |frame| affine.then(frame.content)),
+            opacity: drawn.opacity * popup.map_or(1.0, |frame| frame.opacity),
             group,
             typography,
         };
         let (outer, outer_rounding) = (self.list.clip, self.list.rounding);
-        if clips(scene, id) {
+        if let Some(frame) = popup {
+            let pane = pixels(frame.rect, scale);
+            self.list.clip = outer.intersect(Region::covering(pane));
+            self.list.rounding = Rounding {
+                rect: pane,
+                shape: [frame.radius * scale, 0.0, 1.0, 0.0],
+            };
+        } else if clips(scene, id) {
             let (folded, [cos, sin]) = drawn.affine.fold(pixels(rect, scale));
             self.list.clip = outer.intersect(Region::covering(bounds(folded, [cos, sin])));
-            if visual.radius > 0.0 {
+            if visual.radius > 0.0 && !self.at_popup_corner() {
                 self.list.rounding = Rounding {
                     rect: folded,
                     shape: [visual.radius * scale * drawn.affine.scale(), 0.0, cos, sin],
@@ -488,20 +470,6 @@ impl Painter<'_> {
             (clip.x1 as f32 / self.scale).ceil() as i32,
             (clip.y1 as f32 / self.scale).ceil() as i32,
         )
-    }
-
-    fn lens(&mut self, [x, y, width, height]: [f32; 4], radius: f32, strength: f32) {
-        let rect = Region::covering([x, y, width, height]);
-        let shown = rect.intersect(self.logical(self.list.clip));
-        if shown.is_empty() || strength <= 0.0 {
-            return;
-        }
-        self.list.lenses.push(LensArea {
-            rect: area(rect),
-            radius: radius.round() as i32,
-            clip: area(shown),
-            strength,
-        });
     }
 }
 

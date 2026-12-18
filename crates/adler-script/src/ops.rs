@@ -1,6 +1,6 @@
 use adler_scene::{
-    Align, Color, Fit, InkStyle, InkTool, LayerKeyboard, LayerPlacement, Level, Listen, Node,
-    PopupPlacement, Scene, Side,
+    Align, Color, Fit, FluidTarget, InkStyle, InkTool, LayerKeyboard, LayerPlacement, Level,
+    Listen, Node, PopupPlacement, Scene, Side,
 };
 
 use crate::props::{Props, parse_color};
@@ -94,6 +94,7 @@ pub(crate) fn decode<'s>(
                 let shift = next().number_value(scope).unwrap_or_default() as f32;
                 let from_center = next().boolean_value(scope);
                 let grab = next().boolean_value(scope);
+                let fluid = next();
                 Op::Popup(
                     first,
                     PopupPlacement {
@@ -103,6 +104,19 @@ pub(crate) fn decode<'s>(
                         shift,
                         from_center,
                         grab,
+                        fluid: if fluid.is_number() {
+                            Some(FluidTarget::Track(
+                                fluid.number_value(scope).unwrap_or_default() as f32,
+                            ))
+                        } else if fluid.is_boolean() {
+                            Some(if fluid.boolean_value(scope) {
+                                FluidTarget::Open
+                            } else {
+                                FluidTarget::Closed
+                            })
+                        } else {
+                            None
+                        },
                     },
                 )
             }

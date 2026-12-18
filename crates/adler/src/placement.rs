@@ -20,7 +20,12 @@ pub(crate) fn position(
         }
     }
     let (anchor, gravity) = directions(placement.side, placement.align);
-    let gap = placement.gap.round() as i32;
+    let gap = if placement.fluid.is_some() {
+        placement.gap.min(0.0)
+    } else {
+        placement.gap
+    }
+    .round() as i32;
     let shift = placement.shift.round() as i32;
     PopupPosition {
         anchor_rect: [x, y, width, height].map(|value| value.round() as i32),

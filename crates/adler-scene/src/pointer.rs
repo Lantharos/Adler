@@ -62,9 +62,35 @@ impl Drag {
 }
 
 impl Scene {
-    fn hit_at(&self, root: Node, [x, y]: [f32; 2]) -> Option<NodeId> {
-        let motions = &self.roots.get(&root.0)?.motions;
-        self.hit(motions, root.0, Affine::IDENTITY, (0.0, 0.0), (x, y))
+    fn content_point(&self, root: Node, [x, y]: [f32; 2]) -> [f32; 2] {
+        let Some(frame) = self
+            .roots
+            .get(&root.0)
+            .and_then(|surface| surface.fluid.as_ref()?.shown)
+        else {
+            return [x, y];
+        };
+        let (x, y) = frame.content.unapply((x, y));
+        [x, y]
+    }
+
+    fn hit_at(&self, root: Node, point: [f32; 2]) -> Option<NodeId> {
+        let surface = self.roots.get(&root.0)?;
+        if let Some(frame) = surface.fluid.as_ref().and_then(|fluid| fluid.shown) {
+            let [x, y, w, h] = frame.rect;
+            let [px, py] = point;
+            if frame.opacity == 0.0 || px < x || py < y || px >= x + w || py >= y + h {
+                return None;
+            }
+        }
+        let [x, y] = self.content_point(root, point);
+        self.hit(
+            &surface.motions,
+            root.0,
+            Affine::IDENTITY,
+            (0.0, 0.0),
+            (x, y),
+        )
     }
 
     pub fn refresh_pointer_target(&mut self) -> Vec<PointerEvent> {
@@ -89,10 +115,11 @@ impl Scene {
         {
             events.push(PointerEvent::Move(Node(id), local));
         }
+        let position = self.content_point(root, [x, y]);
         let Some(drag) = &mut self.drag else {
             return events;
         };
-        let offset = drag.follow([x, y]);
+        let offset = drag.follow(position);
         if !drag.gives_files {
             events.push(PointerEvent::DragMove(Node(drag.node), offset));
             return events;
@@ -169,7 +196,7 @@ impl Scene {
     pub fn files_moved(&mut self, root: Node, x: f32, y: f32) -> Vec<PointerEvent> {
         let under = self.hit_at(root, [x, y]);
         let target = self.listener_above(under, Listen::Files);
-        self.file_position = [x, y];
+        self.file_position = self.content_point(root, [x, y]);
         self.set_file_target(target)
     }
 
@@ -211,7 +238,8 @@ impl Scene {
     }
 
     fn local(&self, id: NodeId) -> Option<[f32; 2]> {
-        let (_, [x, y]) = self.pointer_at?;
+        let (root, point) = self.pointer_at?;
+        let [x, y] = self.content_point(root, point);
         let [left, top, _, _] = self.rect(Node(id))?;
         Some([x - left, y - top])
     }
@@ -226,7 +254,8 @@ impl Scene {
             .tree
             .get_node_context(id)
             .is_some_and(|data| data.states.listens.has(Listen::Drag));
-        let (_, start) = self.pointer_at?;
+        let (root, point) = self.pointer_at?;
+        let start = self.content_point(root, point);
         let [left, top, width, height] = self.rect(Node(id))?;
         self.drag = Some(Drag {
             node: id,

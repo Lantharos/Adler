@@ -1,3 +1,4 @@
+export { fluidCloseMs } from "./jsx-runtime.ts";
 import { host, type AppAction, type AppInfo, type Edge, type Key, type LayerPlace, type Output, type Place, type Screen, type Toplevel, type ToplevelAction, type Direction, type Workspaces } from "./host.ts";
 import { nodes, type Child } from "./jsx-runtime.ts";
 export { showInk } from "./jsx-runtime.ts";

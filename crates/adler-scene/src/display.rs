@@ -101,6 +101,7 @@ pub struct DisplayList {
     pub glass: Vec<GlassArea>,
     pub lenses: Vec<LensArea>,
     pub previews: Vec<PreviewArea>,
+    pub popup_input: Option<[i32; 4]>,
     pub(crate) clip: Region,
     pub(crate) rounding: Rounding,
 }
@@ -162,6 +163,7 @@ impl Default for DisplayList {
             glass: Vec::new(),
             lenses: Vec::new(),
             previews: Vec::new(),
+            popup_input: None,
             clip: Region::EVERYWHERE,
             rounding: Rounding::NONE,
         }

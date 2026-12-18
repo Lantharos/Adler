@@ -9,7 +9,7 @@ use crate::damage::DamageTracker;
 use crate::element::States;
 use crate::ink::{Ink, Inked, Pen};
 use crate::interaction::Group;
-use crate::motion::{Affine, Motions, Resize};
+use crate::motion::{Affine, DropFrame, Fluid, Motions, Resize};
 use crate::paint::{Painter, Placement};
 use crate::pointer::Drag;
 use crate::popup::PopupPlacement;
@@ -46,6 +46,7 @@ pub(crate) struct Root {
     damage: DamageTracker,
     pub(crate) motions: Motions,
     frame: Option<Resize>,
+    pub(crate) fluid: Option<Box<Fluid>>,
     size: Option<(f32, f32)>,
     needs_layout: bool,
     changed: bool,
@@ -82,6 +83,7 @@ pub struct Scene {
     pub(crate) inked: Vec<(Node, Inked)>,
     pub(crate) pen: Option<Pen>,
     still: bool,
+    reduced: bool,
 }
 
 impl Scene {
@@ -120,6 +122,7 @@ impl Scene {
             inked: Vec::new(),
             pen: None,
             still: false,
+            reduced: false,
         }
     }
 
@@ -129,6 +132,10 @@ impl Scene {
 
     pub fn set_still(&mut self, still: bool) {
         self.still = still;
+    }
+
+    pub fn set_reduced(&mut self, reduced: bool) {
+        self.reduced = reduced;
     }
 
     pub fn set_glass_tint(&mut self, root: Node, tint: f32) {
@@ -177,7 +184,9 @@ impl Scene {
 
     pub fn animating(&self, root: Node) -> bool {
         let surface = self.surface(root);
-        surface.motions.moving() || surface.frame.as_ref().is_some_and(Resize::moving)
+        surface.fluid.as_ref().is_some_and(|fluid| fluid.moving())
+            || surface.motions.moving()
+            || surface.frame.as_ref().is_some_and(Resize::moving)
     }
 
     pub fn frame_size(&mut self, root: Node) -> (f32, f32) {
@@ -298,7 +307,33 @@ impl Scene {
         changed
     }
 
+    fn popup_frame(&mut self, root: Node) -> Option<DropFrame> {
+        let surface = self.roots.get(&root.0)?;
+        let placement = surface.popup?;
+        let open = placement.fluid?;
+        let owner = surface.owner?;
+        let anchor = self.rect(Node(owner))?;
+        let holder = *self.tree.children(root.0).ok()?.first()?;
+        let radius = self.tree.get_node_context(holder)?.visual.radius;
+        let mut rect = self.rect(Node(holder))?;
+        if let Some(frame) = &surface.frame {
+            let size = self.tree.layout(root.0).ok()?.size;
+            rect[2] = (rect[2] + frame.shown[0] - size.width).max(0.0);
+            rect[3] = (rect[3] + frame.shown[1] - size.height).max(0.0);
+        }
+        let instant = self.still || self.reduced;
+        let fluid = self
+            .surface_mut(root)
+            .fluid
+            .get_or_insert_with(Box::default);
+        let progress = fluid.progress(open, instant);
+        let frame = DropFrame::new(holder, placement, anchor, rect, radius, progress);
+        fluid.shown = Some(frame);
+        Some(frame)
+    }
+
     pub fn paint(&mut self, root: Node, scale: f32, atlas: &mut GlyphAtlas) -> DisplayList {
+        let popup = self.popup_frame(root);
         let laid_out = self
             .tree
             .layout(root.0)
@@ -324,6 +359,7 @@ impl Scene {
             frame,
             height,
             glass_tint,
+            popup,
             list: DisplayList::default(),
         };
         painter.node(

@@ -1,0 +1,109 @@
+use super::{Drawn, Painter, area, pixels};
+use crate::motion::{DropFrame, MorphEdge};
+use crate::{GlassArea, LensArea, Quad, Region, Visual};
+use taffy::NodeId;
+
+impl Painter<'_> {
+    pub(super) fn at_popup_corner(&self) -> bool {
+        let Some(frame) = self.popup else {
+            return false;
+        };
+        let [x, y, width, height] = pixels(frame.rect, self.scale);
+        let inset = frame.radius * self.scale;
+        let clip = self.list.clip;
+        (clip.x0 as f32 <= x + inset || clip.x1 as f32 >= x + width - inset)
+            && (clip.y0 as f32 <= y + inset || clip.y1 as f32 >= y + height - inset)
+    }
+
+    pub(super) fn morphed(
+        &mut self,
+        id: NodeId,
+        drawn: [f32; 4],
+        radius: f32,
+    ) -> Option<([f32; 4], f32)> {
+        let motion = &self
+            .scene
+            .tree
+            .get_node_context(id)
+            .expect("every node carries its data")
+            .motion;
+        let (Some(edge), Some(key)) = (motion.morph, motion.layout_id.as_deref()) else {
+            return None;
+        };
+        let base = match edge {
+            MorphEdge::Top => 0.0,
+            MorphEdge::Bottom => self.height,
+        };
+        let [x, y, width, height, radius] = self.motions.morph(
+            key,
+            id,
+            [drawn[0], drawn[1] - base, drawn[2], drawn[3], radius],
+            motion.settle,
+        );
+        Some(([x, y + base, width, height], radius))
+    }
+
+    pub(super) fn popup_surface(
+        &mut self,
+        frame: DropFrame,
+        visual: Visual,
+        drawn: &Drawn,
+    ) -> bool {
+        let scale = self.scale;
+        self.list.popup_input = Some(area(Region::covering(frame.rect)));
+        if frame.rect[2] <= 0.0 || frame.rect[3] <= 0.0 {
+            return false;
+        }
+        if let Some(join) = frame.bridge {
+            let fill = visual.background;
+            self.list.push_quad(Quad {
+                rect: pixels(join.rect, scale),
+                color: drawn.fade(fill.with_alpha(fill.a.max(0.28))),
+                border_color: drawn.fade(visual.border.color.with_alpha(0.36)),
+                shape: [
+                    -1.0,
+                    visual.border.width * scale,
+                    join.turn[0],
+                    join.turn[1],
+                ],
+            });
+        }
+        true
+    }
+
+    pub(super) fn material(
+        &mut self,
+        rect: [f32; 4],
+        radius: f32,
+        visual: &mut Visual,
+        opacity: f32,
+    ) {
+        if visual.glass {
+            self.list.glass.push(GlassArea {
+                rect: rect.map(|p| p.round() as i32),
+                radius: radius.round() as i32,
+                shade: visual.glass_shade,
+                scheme: visual.glass_scheme,
+            });
+            visual.background = visual
+                .background
+                .with_alpha(visual.background.a * self.glass_tint);
+        }
+        if visual.lens {
+            self.lens(rect, radius, opacity);
+        }
+    }
+    fn lens(&mut self, [x, y, width, height]: [f32; 4], radius: f32, strength: f32) {
+        let rect = Region::covering([x, y, width, height]);
+        let shown = rect.intersect(self.logical(self.list.clip));
+        if shown.is_empty() || strength <= 0.0 {
+            return;
+        }
+        self.list.lenses.push(LensArea {
+            rect: area(rect),
+            radius: radius.round() as i32,
+            clip: area(shown),
+            strength,
+        });
+    }
+}
