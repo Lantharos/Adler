@@ -3,7 +3,7 @@ import type { BunPlugin } from "bun";
 import { compileClasses, type Theme } from "./compile.ts";
 
 const staticClass = /\bclass="([^"\\\r\n]*)"/g;
-const inlineClasses = /(?<![`"'.\w$])tw\("([^"\\\r\n]*)"\)/g;
+const inlineClasses = /(?<![`"'\w$])(?<!(?<!\.\.)\.)tw\("([^"\\\r\n]*)"\)/g;
 
 export function tailwind(theme: Theme = {}): BunPlugin {
   const compiled = new Map<string, string>();
