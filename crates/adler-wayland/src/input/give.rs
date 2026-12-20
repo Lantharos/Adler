@@ -145,15 +145,28 @@ fn fit(width: u32, height: u32) -> (i32, i32) {
 impl Dispatch<wl_data_source::WlDataSource, ()> for State {
     fn event(
         state: &mut Self,
-        _: &wl_data_source::WlDataSource,
+        source: &wl_data_source::WlDataSource,
         event: wl_data_source::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        let pending = if state
+            .agent
+            .given
+            .as_ref()
+            .is_some_and(|g| g.source == *source)
+        {
+            &mut state.agent.given
+        } else {
+            &mut state.given
+        };
+        if pending.as_ref().is_none_or(|g| g.source != *source) {
+            return;
+        }
         match event {
             wl_data_source::Event::Send { mime_type, fd } if mime_type == URI_LIST => {
-                if let Some(given) = &state.given {
+                if let Some(given) = pending.as_ref() {
                     let prev = ACTIVE_SENDS.fetch_add(1, Ordering::AcqRel);
                     if prev < MAX_SEND_THREADS {
                         let uris = given.uris.clone();
@@ -167,7 +180,7 @@ impl Dispatch<wl_data_source::WlDataSource, ()> for State {
                 }
             }
             wl_data_source::Event::Cancelled | wl_data_source::Event::DndFinished => {
-                state.given = None;
+                *pending = None;
             }
             _ => {}
         }

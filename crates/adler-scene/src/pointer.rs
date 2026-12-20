@@ -126,12 +126,12 @@ impl Scene {
         }
         if drag.moved {
             events.push(PointerEvent::GiveFiles(Node(drag.node)));
-            self.begin_file_drag();
+            self.cancel_pointer_press();
         }
         events
     }
 
-    pub fn begin_file_drag(&mut self) {
+    pub fn cancel_pointer_press(&mut self) {
         self.drag = None;
         let released = self.pressed.take();
         self.restyle(released);
@@ -282,7 +282,11 @@ impl Scene {
         let previous = std::mem::replace(&mut self.hovered, target);
         self.restyle(previous);
         self.restyle(target);
+        let other = self.lineage(self.other.hovered);
         let hovering = |id: &NodeId| {
+            if other.contains(id) {
+                return false;
+            }
             self.tree
                 .get_node_context(*id)
                 .is_some_and(|data| data.states.listens.has(Listen::Hover))

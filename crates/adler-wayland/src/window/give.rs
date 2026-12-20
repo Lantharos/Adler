@@ -3,11 +3,26 @@ use crate::input::give::{DragIcon, Giving};
 use super::Window;
 
 impl Window {
-    pub fn give_files(&mut self, uris: &[String], icon: Option<DragIcon<'_>>) {
-        let (Some(drops), Some(shm)) = (&self.state.drops, &self.shm) else {
+    pub fn give_files(&mut self, agent: bool, uris: &[String], icon: Option<DragIcon<'_>>) {
+        let (drops, origin, serial, pending) = if agent {
+            (
+                &self.state.agent.drops,
+                self.state.agent.pointer,
+                self.state.agent.serial,
+                &mut self.state.agent.given,
+            )
+        } else {
+            (
+                &self.state.drops,
+                Some(self.state.pointer_surface),
+                self.state.last_serial,
+                &mut self.state.given,
+            )
+        };
+        let (Some(drops), Some(shm)) = (drops, &self.shm) else {
             return;
         };
-        let Some(origin) = self.panes.get(&self.state.pointer_surface) else {
+        let Some(origin) = origin.and_then(|id| self.panes.get(&id)) else {
             return;
         };
         let giving = Giving {
@@ -16,10 +31,10 @@ impl Window {
             device: &drops.device,
             shm,
             origin: &origin.surface,
-            serial: self.state.last_serial,
+            serial,
         };
         let given = giving.start(uris, icon, &self.queue.handle());
-        self.state.given = Some(given);
+        *pending = Some(given);
     }
 
     pub fn copy(&mut self, mime: &str, bytes: Vec<u8>) {

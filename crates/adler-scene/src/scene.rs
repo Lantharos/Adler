@@ -64,7 +64,20 @@ impl Root {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct OtherPointer {
+    pub(crate) file_target: Option<NodeId>,
+    pub(crate) file_position: [f32; 2],
+    pub(crate) hovered: Option<NodeId>,
+    pub(crate) pressed: Option<NodeId>,
+    pub(crate) pointer_at: Option<(Node, [f32; 2])>,
+    pub(crate) drag: Option<Drag>,
+    pub(crate) inking: Option<NodeId>,
+    pub(crate) pen: Option<Pen>,
+}
+
 pub struct Scene {
+    pub(crate) other: OtherPointer,
     pub(crate) tree: TaffyTree<NodeData>,
     pub(crate) root: NodeId,
     pub(crate) roots: HashMap<NodeId, Root>,
@@ -108,6 +121,7 @@ impl Scene {
             root,
             roots: HashMap::from([(root, Root::new(None))]),
             text_nodes: Vec::new(),
+            other: Default::default(),
             hovered: None,
             pressed: None,
             pointer_at: None,
@@ -123,6 +137,18 @@ impl Scene {
             still: false,
             reduced: false,
         }
+    }
+
+    pub fn swap_pointers(&mut self) {
+        use std::mem::swap;
+        swap(&mut self.hovered, &mut self.other.hovered);
+        swap(&mut self.pressed, &mut self.other.pressed);
+        swap(&mut self.pointer_at, &mut self.other.pointer_at);
+        swap(&mut self.file_target, &mut self.other.file_target);
+        swap(&mut self.file_position, &mut self.other.file_position);
+        swap(&mut self.drag, &mut self.other.drag);
+        swap(&mut self.inking, &mut self.other.inking);
+        swap(&mut self.pen, &mut self.other.pen);
     }
 
     pub fn root(&self) -> Node {

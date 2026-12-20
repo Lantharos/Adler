@@ -111,6 +111,22 @@ impl Scene {
         self.layout_listeners.retain(|id| !gone_set.contains(id));
         self.reported.retain(|id, _| !gone_set.contains(id));
         self.ink_nodes.retain(|id| !gone_set.contains(id));
+        self.other.file_target = gone(self.other.file_target, &gone_set);
+        self.other.inking = gone(self.other.inking, &gone_set);
+        self.other.pressed = gone(self.other.pressed, &gone_set);
+        self.other.hovered = gone(self.other.hovered, &gone_set);
+        if self
+            .other
+            .drag
+            .as_ref()
+            .is_some_and(|drag| gone_set.contains(&drag.node))
+        {
+            self.other.drag = None;
+        }
+        self.other.pointer_at = self
+            .other
+            .pointer_at
+            .filter(|(root, _)| !gone_set.contains(&root.0));
         self.inking = gone(self.inking, &gone_set);
         self.file_target = gone(self.file_target, &gone_set);
         if self

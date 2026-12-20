@@ -131,6 +131,7 @@ impl Keyboard {
                 table.lookup(self.components.group, self.components.mods, keycode)
             })
             .map(move |props| Key {
+                agent: false,
                 keysym: props.keysym(),
                 text: props.char(),
                 modifiers,

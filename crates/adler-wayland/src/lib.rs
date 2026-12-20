@@ -5,6 +5,7 @@ mod input_mode;
 mod motion;
 mod output;
 mod overlap;
+mod semantics;
 mod shortcuts;
 mod sources;
 mod state;

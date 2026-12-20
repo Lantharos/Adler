@@ -1,3 +1,4 @@
+pub(crate) mod agent;
 pub(crate) mod copy;
 pub(crate) mod drop;
 pub(crate) mod give;
@@ -39,6 +40,7 @@ pub struct Modifiers {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Key {
+    pub agent: bool,
     pub keysym: Keysym,
     pub text: Option<char>,
     pub modifiers: Modifiers,

@@ -60,10 +60,15 @@ impl Scene {
 
     pub(crate) fn pointer(&self) -> Pointer {
         let pressed = self.pressed.filter(|_| self.pressed == self.hovered);
-        Pointer {
-            hovered: self.lineage(self.hovered),
-            pressed: self.lineage(pressed),
+        let mut hovered = self.lineage(self.hovered);
+        let mut pressed = self.lineage(pressed);
+        if self.other.hovered.is_some() {
+            hovered.extend(self.lineage(self.other.hovered));
+            if self.other.pressed == self.other.hovered {
+                pressed.extend(self.lineage(self.other.pressed));
+            }
         }
+        Pointer { hovered, pressed }
     }
 
     pub(crate) fn effective_visual(&self, id: NodeId, group: Group) -> (Visual, Phase) {
@@ -72,8 +77,9 @@ impl Scene {
             .get_node_context(id)
             .expect("every node carries its data");
         let variants = &data.states.variants;
-        let hovered = self.hovered == Some(id);
-        let pressed = hovered && self.pressed == Some(id);
+        let hovered = self.hovered == Some(id) || self.other.hovered == Some(id);
+        let pressed = (self.hovered == Some(id) && self.pressed == Some(id))
+            || (self.other.hovered == Some(id) && self.other.pressed == Some(id));
         let own = if pressed {
             variants.pressed.or(variants.hover)
         } else if hovered {

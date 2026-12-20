@@ -77,9 +77,11 @@ pub fn run_script(
                 Event::SheetColor(node, color) => {
                     script.dispatch(node, "color", &color.map(|channel| channel as f32))?
                 }
-                Event::Key(key) => script.key(script_key(&key, true), app.keyboard_root())?,
+                Event::Key(key) => {
+                    script.key(script_key(&key, true), app.keyboard_root(key.agent))?
+                }
                 Event::KeyReleased(key) => {
-                    script.key(script_key(&key, false), app.keyboard_root())?
+                    script.key(script_key(&key, false), app.keyboard_root(key.agent))?
                 }
                 Event::Scroll(delta) => script.scroll(delta)?,
                 Event::Ready(index) => emit(&mut script, feeds[watched[index]].read())?,
@@ -226,10 +228,11 @@ pub fn run_script(
                     }
                 }
                 Request::GiveFiles(uris, icon) => {
-                    app.scene().begin_file_drag();
+                    let agent = std::mem::take(&mut app.agent_giving);
                     let window = app.window_mut();
                     let icon = icon.and_then(|source| script.image(&source));
                     window.give_files(
+                        agent,
                         &uris,
                         icon.as_ref().map(|icon| DragIcon {
                             width: icon.width,

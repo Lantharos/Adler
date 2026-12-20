@@ -121,7 +121,7 @@ impl Shown {
 }
 
 pub struct App {
-    inspector: Option<std::os::unix::net::UnixDatagram>,
+    pub(crate) agent_giving: bool,
     pub(crate) window: Window,
     pub(crate) renderer: Renderer,
     pub(crate) scene: Scene,
@@ -155,7 +155,6 @@ impl App {
         renderer.add_surface(SurfaceId::MAIN.0, window.physical_size(SurfaceId::MAIN));
         let root = scene.root();
         Ok(Self {
-            inspector: crate::tandem::connect(),
             window,
             renderer,
             scene,
@@ -164,6 +163,7 @@ impl App {
             surfaces: HashMap::from([(SurfaceId::MAIN, Shown::main(root))]),
             dismissed: HashSet::new(),
             bar: BarPointer::default(),
+            agent_giving: false,
             layer_hidden: false,
         })
     }
@@ -176,8 +176,12 @@ impl App {
         &self.window
     }
 
-    pub(crate) fn keyboard_root(&self) -> Option<Node> {
-        let id = self.window.keyboard_surface()?;
+    pub(crate) fn keyboard_root(&self, agent: bool) -> Option<Node> {
+        let id = if agent {
+            self.window.agent_keyboard_surface()
+        } else {
+            self.window.keyboard_surface()
+        }?;
         self.surfaces.get(&id).map(|shown| shown.root)
     }
 
@@ -196,21 +200,13 @@ impl App {
     }
 
     pub fn wait(&mut self, wake: Wake<'_>) -> Result<Option<Vec<Event>>, Error> {
-        use std::os::fd::AsFd;
-        let mut wake = Wake {
-            deadline: wake.deadline,
-            fds: wake.fds,
-        };
-        let index = wake.fds.len();
-        if let Some(socket) = &self.inspector {
-            wake.fds.push(socket.as_fd())
-        }
-        let mut changes = self.window.wait(wake)?;
-        if let Some(socket) = &self.inspector
-            && changes.ready.contains(&index)
-        {
-            changes.ready.retain(|i| *i != index);
-            crate::tandem::reply(socket, &self.scene, self.window.scale(SurfaceId::MAIN));
+        let changes = self.window.wait(wake)?;
+        for reply in changes.inspections {
+            crate::tandem::reply(
+                reply.into(),
+                &self.scene,
+                self.window.scale(SurfaceId::MAIN),
+            );
         }
         if changes.close {
             return Ok(None);
@@ -311,7 +307,17 @@ impl App {
             events.push(Event::Due);
         }
         for input in changes.input {
-            self.input(input, &mut events);
+            self.input(input, &mut events, false);
+        }
+        if !changes.agent_input.is_empty() {
+            self.scene.swap_pointers();
+            for mut input in changes.agent_input {
+                if let InputEvent::KeyPressed(key) | InputEvent::KeyReleased(key) = &mut input {
+                    key.agent = true;
+                }
+                self.input(input, &mut events, true);
+            }
+            self.scene.swap_pointers();
         }
         Ok(Some(events))
     }
@@ -391,7 +397,7 @@ impl App {
         }
     }
 
-    fn input(&mut self, input: InputEvent, events: &mut Vec<Event>) {
+    fn input(&mut self, input: InputEvent, events: &mut Vec<Event>, agent: bool) {
         if matches!(input, InputEvent::PointerButton { pressed: true, .. }) {
             events.extend(
                 self.scene
@@ -412,22 +418,32 @@ impl App {
                     return;
                 };
                 let root = shown.root;
-                self.bar_pointer_moved(surface, x, y);
+                if !agent {
+                    self.bar_pointer_moved(surface, x, y);
+                }
                 self.scene.pointer_moved(root, x, y)
             }
-            InputEvent::PointerLeft => self.scene.pointer_left(),
+            InputEvent::PointerLeft => {
+                if agent {
+                    self.scene.cancel_pointer_press();
+                }
+                self.scene.pointer_left()
+            }
             InputEvent::PointerButton {
                 button: PointerButton::Primary,
                 pressed,
             } => {
-                self.bar_button(pressed);
+                if !agent {
+                    self.bar_button(pressed);
+                }
                 self.scene.pointer_button(pressed)
             }
             InputEvent::PointerButton {
                 button: PointerButton::Secondary,
                 pressed: true,
-            } => self
-                .bar_menu()
+            } => (!agent)
+                .then(|| self.bar_menu())
+                .flatten()
                 .or_else(|| self.scene.pointer_menu())
                 .into_iter()
                 .collect(),
@@ -453,7 +469,7 @@ impl App {
                     return;
                 };
                 let events = self.scene.files_moved(shown.root, x, y);
-                self.window.accept_drop(self.scene.takes_files());
+                self.window.accept_drop(self.scene.takes_files(), agent);
                 events
             }
             InputEvent::DropLeft => self.scene.files_left(),
@@ -466,6 +482,12 @@ impl App {
             }
             InputEvent::PointerButton { .. } => return,
         };
+        if pointer
+            .iter()
+            .any(|p| matches!(p, PointerEvent::GiveFiles(_)))
+        {
+            self.agent_giving = agent;
+        }
         events.extend(pointer.into_iter().map(Event::Pointer));
         events.extend(
             self.scene

@@ -126,7 +126,19 @@ impl Window {
         let feedback = shared.dmabuf.get_surface_feedback(&main.surface, &qh, ());
         let mut state = State::new(cursor_shapes);
         state.outputs.colors = globals.bind(&qh, 1..=1, ()).ok();
+        let mut primary = true;
         for global in globals.contents().clone_list() {
+            if global.interface == "wl_seat" {
+                if !primary && global.version >= 2 {
+                    let _: wl_seat::WlSeat = globals.registry().bind(
+                        global.name,
+                        global.version.min(9),
+                        &qh,
+                        crate::input::agent::Agent,
+                    );
+                }
+                primary = false;
+            }
             if global.interface == "wl_output" && global.version >= OLDEST_OUTPUT {
                 let output = globals.registry().bind(
                     global.name,
@@ -153,6 +165,11 @@ impl Window {
         }
 
         state.panes.insert(SurfaceId::MAIN, PaneState::new(size));
+        if let Ok(provider) = globals
+            .bind::<crate::semantics::adler_semantics_v1::AdlerSemanticsV1, _, _>(&qh, 1..=1, ())
+        {
+            provider.register(&main.surface);
+        }
         state.surface_ids.insert(main.object(), SurfaceId::MAIN);
         if options.list_toplevels {
             let list: ExtForeignToplevelListV1 = globals.bind(&qh, 1..=1, ())?;
@@ -398,10 +415,14 @@ impl Window {
                 Err(error) => return Err(error.into()),
             }
             if let Some(guard) = self.queue.prepare_read() {
-                let wake_at = [self.state.keyboard.next_repeat(), wake.deadline]
-                    .into_iter()
-                    .flatten()
-                    .min();
+                let wake_at = [
+                    self.state.keyboard.next_repeat(),
+                    self.state.agent.keyboard.next_repeat(),
+                    wake.deadline,
+                ]
+                .into_iter()
+                .flatten()
+                .min();
                 let timeout = wake_at.map(|at| {
                     let left = at.saturating_duration_since(Instant::now());
                     Timespec {
@@ -411,16 +432,20 @@ impl Window {
                 });
                 let connection = guard.connection_fd();
                 let dropped = self.state.drops.as_ref().and_then(Drops::pipe);
+                let other = self.state.agent.drops.as_ref().and_then(Drops::pipe);
                 let conn_flags = if want_write {
                     PollFlags::IN | PollFlags::OUT
                 } else {
                     PollFlags::IN
                 };
                 let mut fds: Vec<PollFd> =
-                    Vec::with_capacity(1 + usize::from(dropped.is_some()) + wake.fds.len());
+                    Vec::with_capacity(2 + usize::from(dropped.is_some()) + wake.fds.len());
                 fds.push(PollFd::new(&connection, conn_flags));
                 if let Some(dropped) = &dropped {
                     fds.push(PollFd::new(dropped, PollFlags::IN));
+                }
+                if let Some(fd) = &other {
+                    fds.push(PollFd::new(fd, PollFlags::IN));
                 }
                 for fd in &wake.fds {
                     fds.push(PollFd::new(fd, PollFlags::IN));
@@ -430,7 +455,8 @@ impl Window {
                     Err(rustix::io::Errno::INTR) => continue,
                     Err(error) => return Err(error.into()),
                 }
-                let first_wake = 1 + usize::from(dropped.is_some());
+                let first_wake = 1 + usize::from(dropped.is_some()) + usize::from(other.is_some());
+                let other_receiving = other.is_some() && !fds[first_wake - 1].revents().is_empty();
                 let receiving = dropped.is_some() && !fds[1].revents().is_empty();
                 ready.extend(
                     fds[first_wake..]
@@ -450,6 +476,9 @@ impl Window {
                         Err(error) => return Err(error.into()),
                     }
                 }
+                if other_receiving && let Some(drops) = self.state.agent.drops.as_mut() {
+                    drops.read(&mut self.state.changes.agent_input);
+                }
                 if receiving && let Some(drops) = self.state.drops.as_mut() {
                     drops.read(&mut self.state.input);
                 }
@@ -457,6 +486,10 @@ impl Window {
             self.queue.dispatch_pending(&mut self.state)?;
             let now = Instant::now();
             self.state.keyboard.fire_repeats(now, &mut self.state.input);
+            self.state
+                .agent
+                .keyboard
+                .fire_repeats(now, &mut self.state.changes.agent_input);
             due = wake.deadline.is_some_and(|deadline| deadline <= now);
         }
         let mut changes = std::mem::take(&mut self.state.changes);
@@ -466,8 +499,13 @@ impl Window {
         Ok(changes)
     }
 
-    pub fn accept_drop(&mut self, accept: bool) {
-        if let Some(drops) = self.state.drops.as_mut() {
+    pub fn accept_drop(&mut self, accept: bool, agent: bool) {
+        let drops = if agent {
+            &mut self.state.agent.drops
+        } else {
+            &mut self.state.drops
+        };
+        if let Some(drops) = drops.as_mut() {
             drops.accept(accept);
         }
     }
@@ -571,6 +609,9 @@ impl Window {
         self.state.displays_on
     }
 
+    pub fn agent_keyboard_surface(&self) -> Option<SurfaceId> {
+        self.state.agent.focus
+    }
     pub fn keyboard_surface(&self) -> Option<SurfaceId> {
         self.state.keyboard_surface
     }

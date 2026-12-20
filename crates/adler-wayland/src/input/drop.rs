@@ -188,13 +188,23 @@ impl Drops {
 impl Dispatch<wl_data_device::WlDataDevice, ()> for State {
     fn event(
         state: &mut Self,
-        _: &wl_data_device::WlDataDevice,
+        device: &wl_data_device::WlDataDevice,
         event: wl_data_device::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        let Some(drops) = state.drops.as_mut() else {
+        let (drops, input) = if state
+            .agent
+            .drops
+            .as_ref()
+            .is_some_and(|d| d.device == *device)
+        {
+            (&mut state.agent.drops, &mut state.changes.agent_input)
+        } else {
+            (&mut state.drops, &mut state.input)
+        };
+        let Some(drops) = drops.as_mut() else {
             return;
         };
         match event {
@@ -224,7 +234,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for State {
                     .copied()
                     .unwrap_or(SurfaceId::MAIN);
                 if drops.enter(offer, serial, surface) {
-                    state.input.push(InputEvent::DropMoved {
+                    input.push(InputEvent::DropMoved {
                         surface,
                         x: x as f32,
                         y: y as f32,
@@ -233,7 +243,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for State {
             }
             wl_data_device::Event::Motion { x, y, .. } => {
                 if let Some(hovering) = drops.hovering.as_ref().filter(|hovering| hovering.files) {
-                    state.input.push(InputEvent::DropMoved {
+                    input.push(InputEvent::DropMoved {
                         surface: hovering.surface,
                         x: x as f32,
                         y: y as f32,
@@ -242,7 +252,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for State {
             }
             wl_data_device::Event::Leave => {
                 if drops.leave() {
-                    state.input.push(InputEvent::DropLeft);
+                    input.push(InputEvent::DropLeft);
                 }
             }
             wl_data_device::Event::Drop => {
@@ -251,7 +261,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for State {
                     .as_ref()
                     .is_some_and(|hovering| hovering.files);
                 if !drops.drop_here() && files {
-                    state.input.push(InputEvent::DropLeft);
+                    input.push(InputEvent::DropLeft);
                 }
             }
             wl_data_device::Event::Selection { id } => drops.select(id),
@@ -277,7 +287,9 @@ impl Dispatch<wl_data_offer::WlDataOffer, ()> for State {
             && let Some(mime_types) = state
                 .drops
                 .as_mut()
-                .and_then(|drops| drops.offered.get_mut(&offer.id()))
+                .into_iter()
+                .chain(state.agent.drops.as_mut())
+                .find_map(|drops| drops.offered.get_mut(&offer.id()))
         {
             mime_types.push(mime_type);
         }

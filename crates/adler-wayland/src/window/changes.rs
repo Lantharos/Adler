@@ -16,6 +16,8 @@ pub struct Changes {
     pub materials: Vec<SurfaceId>,
     pub toplevels: bool,
     pub input: Vec<InputEvent>,
+    pub inspections: Vec<std::os::fd::OwnedFd>,
+    pub agent_input: Vec<InputEvent>,
     pub ready: Vec<usize>,
     pub due: bool,
     pub screen: bool,
@@ -55,6 +57,8 @@ impl Changes {
             && self.materials.is_empty()
             && !self.toplevels
             && self.input.is_empty()
+            && self.agent_input.is_empty()
+            && self.inspections.is_empty()
             && self.shortcuts.is_empty()
             && self.lock_keys.is_none()
             && self.idle.is_empty()
