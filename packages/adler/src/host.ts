@@ -45,6 +45,7 @@ export interface LayerPlace {
   height: number;
   exclusiveZone?: number;
   overLock?: boolean;
+  boardNote?: number;
   margin?: [number, number, number, number];
   input?: boolean;
   keyboard?: "none" | "onDemand" | "exclusive";
@@ -181,7 +182,7 @@ interface Native {
   stepWorkspace(steps: number): void;
   consumeHeld(id: number, serial: number): void;
   unbindShortcut(id: number): void;
-  measureText(text: string, style: Style): Measured;
+  measureText(text: string, style: Style, maxWidth?: number): Measured;
 }
 
 export interface Measured {
@@ -354,7 +355,7 @@ export const host = {
   layer(id: number, place: LayerPlace) {
     const [top, right, bottom, left] = place.margin ?? [0, 0, 0, 0];
     const edges = (place.anchor ?? []).reduce((bits, edge) => bits | EDGE_BITS[edge], 0);
-    ops.push(Op.Layer, id, place.output ?? -1, place.level ?? "top", edges, place.width, place.height, place.exclusiveZone ?? 0, top, right, bottom, left, place.input ?? true, place.keyboard ?? "none", place.overLock ?? false);
+    ops.push(Op.Layer, id, place.output ?? -1, place.level ?? "top", edges, place.width, place.height, place.exclusiveZone ?? 0, top, right, bottom, left, place.input ?? true, place.keyboard ?? "none", place.overLock ?? false, place.boardNote ?? 0);
     scheduleFlush();
   },
   ink(id: number, tool: InkTool, eraser: number) {

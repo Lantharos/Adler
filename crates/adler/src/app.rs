@@ -39,6 +39,7 @@ pub enum Event {
     Displays(bool),
     Modifiers(Modifiers),
     Workspaces(u32, u32),
+    BoardNote(u32, i32, i32),
     WorkspacePointed(u32, u32),
     Swipe(SwipeEvent),
     Motion(Motion),
@@ -296,6 +297,9 @@ impl App {
                 .pointed
                 .map(|(active, count)| Event::WorkspacePointed(active, count)),
         );
+        if let Some((id, x, y)) = changes.board_note {
+            events.push(Event::BoardNote(id, x, y));
+        }
         events.extend(changes.swipes.into_iter().map(Event::Swipe));
         if changes.motion {
             let motion = self.window.motion();

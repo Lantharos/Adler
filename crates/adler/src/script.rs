@@ -95,6 +95,10 @@ pub fn run_script(
                 Event::LockKeys(locks) => script.lock_keys(locks.caps_lock, locks.num_lock)?,
                 Event::Displays(on) => script.displays(on)?,
                 Event::Workspaces(count, active) => script.workspaces(count, active)?,
+                Event::BoardNote(id, x, y) => script.emit(
+                    "board-note",
+                    &serde_json::json!({"id":id,"x":x,"y":y}).to_string(),
+                )?,
                 Event::WorkspacePointed(active, count) => {
                     script.workspace_pointed(active, count)?
                 }

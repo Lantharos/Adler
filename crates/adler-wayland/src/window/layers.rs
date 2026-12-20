@@ -59,6 +59,14 @@ impl Window {
         Some(id)
     }
 
+    pub fn place_note(&self, id: SurfaceId, note: u32) {
+        if let Some(workspaces) = &self.state.workspaces {
+            workspaces
+                .manager
+                .place_note(&self.panes[&id].surface, note);
+        }
+    }
+
     pub fn move_layer(
         &mut self,
         id: SurfaceId,

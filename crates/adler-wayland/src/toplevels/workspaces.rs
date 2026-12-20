@@ -8,7 +8,7 @@ use crate::state::State;
 use crate::toplevels::Toplevels;
 
 pub(crate) struct Workspaces {
-    manager: KestrelWorkspaceManagerV1,
+    pub(crate) manager: KestrelWorkspaceManagerV1,
     pub(crate) count: u32,
     pub(crate) active: u32,
 }
@@ -92,6 +92,9 @@ impl Dispatch<KestrelWorkspaceManagerV1, ()> for State {
                 workspaces.count = count;
                 workspaces.active = active;
                 state.changes.workspaces = true;
+            }
+            kestrel_workspace_manager_v1::Event::EditNote { id, x, y } => {
+                state.changes.board_note = Some((id, x, y));
             }
             kestrel_workspace_manager_v1::Event::Pointed { active, count } => {
                 state.changes.pointed = Some((active, count));

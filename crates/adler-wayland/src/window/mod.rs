@@ -151,6 +151,7 @@ impl Window {
         }
         let output = &state.outputs.main().ok_or("there is no output")?.object;
         let size = (options.width, options.height);
+        let taskbar = options.role.glass() == GlassRole::Taskbar;
         let role = RoleObjects::new(
             options.role,
             size,
@@ -193,7 +194,10 @@ impl Window {
             if let Ok(power) = globals.bind::<KestrelDisplayPowerManagerV1, _, _>(&qh, 1..=1, ()) {
                 power.get_power(&qh, ());
             }
-            state.workspaces = globals.bind(&qh, 1..=2, ()).ok().map(Workspaces::new);
+            state.workspaces = globals.bind(&qh, 5..=5, ()).ok().map(Workspaces::new);
+            if taskbar && let Some(workspaces) = &state.workspaces {
+                workspaces.manager.manage_notes();
+            }
             state.swipes = globals.bind(&qh, 1..=1, ()).ok().map(Swipes::new);
             state.clipboard = globals
                 .bind(&qh, 1..=1, ())

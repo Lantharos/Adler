@@ -471,7 +471,11 @@ fn measure_text(
     let text = arguments.get(0).to_rust_string_lossy(scope);
     let style = Props::typography(scope, arguments.get(1)).style();
     let fonts = scope.get_slot::<Fonts>().expect("set at startup").0.clone();
-    let layout = fonts.borrow_mut().layout(&text, style);
+    let mut layout = fonts.borrow_mut().layout(&text, style);
+    let width = arguments.get(2);
+    if width.is_number() {
+        layout.fit(width.number_value(scope).map(|value| value as f32));
+    }
     let ink = layout.ink();
     let measured = [
         ("width", layout.width()),

@@ -56,6 +56,9 @@ impl App {
                         placement.input,
                         keyboard(placement.keyboard),
                     ) {
+                        if placement.board_note != 0 {
+                            self.window.place_note(id, placement.board_note);
+                        }
                         if placement.over_lock {
                             self.window.show_over_lock(id);
                         }
@@ -74,6 +77,7 @@ fn same_surface(open: LayerPlacement, wanted: LayerPlacement) -> bool {
         && open.level == wanted.level
         && open.anchor == wanted.anchor
         && open.over_lock == wanted.over_lock
+        && open.board_note == wanted.board_note
 }
 
 fn wayland_placement(placement: LayerPlacement) -> Placement {

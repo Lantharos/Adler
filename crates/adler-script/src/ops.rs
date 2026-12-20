@@ -266,6 +266,9 @@ pub(crate) fn decode<'s>(
                 let Some(over_lock) = next(scope, &mut index) else {
                     break;
                 };
+                let Some(note) = next(scope, &mut index) else {
+                    break;
+                };
                 let output = output.int32_value(scope).unwrap_or(-1);
                 let level = match level.to_rust_string_lossy(scope).as_str() {
                     "background" => Level::Background,
@@ -290,6 +293,7 @@ pub(crate) fn decode<'s>(
                         input: input.boolean_value(scope),
                         keyboard,
                         over_lock: over_lock.boolean_value(scope),
+                        board_note: note.uint32_value(scope).unwrap_or_default(),
                     },
                 )
             }

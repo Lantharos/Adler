@@ -30,6 +30,7 @@ pub struct Changes {
     pub input_mode: bool,
     pub displays: bool,
     pub workspaces: bool,
+    pub board_note: Option<(u32, i32, i32)>,
     pub pointed: Option<(u32, u32)>,
     pub swipes: Vec<SwipeEvent>,
     pub motion: bool,
@@ -67,6 +68,7 @@ impl Changes {
             && !self.input_mode
             && !self.displays
             && !self.workspaces
+            && self.board_note.is_none()
             && self.pointed.is_none()
             && self.swipes.is_empty()
             && !self.motion
