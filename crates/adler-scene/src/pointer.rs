@@ -74,7 +74,7 @@ impl Scene {
         [x, y]
     }
 
-    fn hit_at(&self, root: Node, point: [f32; 2]) -> Option<NodeId> {
+    pub(crate) fn hit_at(&self, root: Node, point: [f32; 2]) -> Option<NodeId> {
         let surface = self.roots.get(&root.0)?;
         if let Some(frame) = surface.fluid.as_ref().and_then(|fluid| fluid.shown) {
             let [x, y, w, h] = frame.rect;

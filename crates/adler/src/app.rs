@@ -121,6 +121,7 @@ impl Shown {
 }
 
 pub struct App {
+    inspector: Option<std::os::unix::net::UnixDatagram>,
     pub(crate) window: Window,
     pub(crate) renderer: Renderer,
     pub(crate) scene: Scene,
@@ -154,6 +155,7 @@ impl App {
         renderer.add_surface(SurfaceId::MAIN.0, window.physical_size(SurfaceId::MAIN));
         let root = scene.root();
         Ok(Self {
+            inspector: crate::tandem::connect(),
             window,
             renderer,
             scene,
@@ -194,7 +196,22 @@ impl App {
     }
 
     pub fn wait(&mut self, wake: Wake<'_>) -> Result<Option<Vec<Event>>, Error> {
-        let changes = self.window.wait(wake)?;
+        use std::os::fd::AsFd;
+        let mut wake = Wake {
+            deadline: wake.deadline,
+            fds: wake.fds,
+        };
+        let index = wake.fds.len();
+        if let Some(socket) = &self.inspector {
+            wake.fds.push(socket.as_fd())
+        }
+        let mut changes = self.window.wait(wake)?;
+        if let Some(socket) = &self.inspector
+            && changes.ready.contains(&index)
+        {
+            changes.ready.retain(|i| *i != index);
+            crate::tandem::reply(socket, &self.scene, self.window.scale(SurfaceId::MAIN));
+        }
         if changes.close {
             return Ok(None);
         }

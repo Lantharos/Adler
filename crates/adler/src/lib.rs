@@ -7,6 +7,7 @@ mod placement;
 mod popups;
 mod script;
 mod sheets;
+mod tandem;
 
 pub use adler_scene::{
     Align, Border, Color, Element, Fit, Image, InkStyle, Listen, Motion, Node, Picture,

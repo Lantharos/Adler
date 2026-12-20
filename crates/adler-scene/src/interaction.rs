@@ -176,3 +176,43 @@ impl Scene {
             })
     }
 }
+
+impl Scene {
+    pub fn inspect(&self, mut visit: impl FnMut(u64, Option<u64>, &str, [f32; 4], bool)) {
+        use taffy::TraversePartialTree;
+        let mut pending = vec![(self.root, None)];
+        while let Some((id, mut parent)) = pending.pop() {
+            let Some(data) = self.tree.get_node_context(id) else {
+                continue;
+            };
+            let text = data.text.as_ref().map_or("", |t| t.content.as_str());
+            let click = data.states.listens.has(crate::Listen::Click);
+            if (click || !text.is_empty())
+                && let Some(bounds @ [x, y, w, h]) = self.rect(Node(id))
+                && w > 0.
+                && h > 0.
+            {
+                let mut hit = if click {
+                    self.hit_at(self.root(), [x + w * 0.5, y + h * 0.5])
+                } else {
+                    None
+                };
+                while let Some(child) = hit
+                    && child != id
+                {
+                    if self
+                        .tree
+                        .get_node_context(child)
+                        .is_some_and(|n| n.states.listens.has(crate::Listen::Click))
+                    {
+                        break;
+                    }
+                    hit = self.tree.parent(child);
+                }
+                visit(id.into(), parent, text, bounds, hit == Some(id));
+                parent = Some(id.into());
+            }
+            pending.extend(self.tree.child_ids(id).map(|child| (child, parent)));
+        }
+    }
+}
