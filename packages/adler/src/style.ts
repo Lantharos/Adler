@@ -48,6 +48,7 @@ export interface Style extends Surface {
   radius?: number;
   glass?: boolean;
   glassShade?: number;
+  glassFade?: "top" | "right" | "bottom" | "left";
   glassScheme?: "light" | "dark";
   lens?: boolean;
   color?: Color;

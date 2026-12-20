@@ -36,6 +36,7 @@ pub struct GlassArea {
     pub rect: [i32; 4],
     pub radius: i32,
     pub shade: Option<f32>,
+    pub fade: Option<DropSide>,
     pub scheme: Option<GlassScheme>,
 }
 
@@ -122,6 +123,19 @@ impl Glass {
         }
         if self.areas == areas {
             return changed;
+        }
+        let fade = areas.iter().find_map(|area| area.fade);
+        if fade != self.areas.iter().find_map(|area| area.fade)
+            && let Some(glass) = &self.glass
+        {
+            use kestrel_glass_v1::Preference;
+            glass.set_preference(match fade {
+                Some(DropSide::Top) => Preference::FadeTop,
+                Some(DropSide::Bottom) => Preference::FadeBottom,
+                Some(DropSide::Left) => Preference::FadeLeft,
+                Some(DropSide::Right) => Preference::FadeRight,
+                _ => Preference::User,
+            });
         }
         self.areas = areas.to_vec();
         if let Some(glass) = &self.glass {

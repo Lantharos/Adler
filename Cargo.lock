@@ -1283,7 +1283,7 @@ dependencies = [
 [[package]]
 name = "kestrel-protocols"
 version = "0.1.0"
-source = "git+https://github.com/Lantharos/Kestrel#db22973928e28676cceaed6670b967758475a7a7"
+source = "git+https://github.com/Lantharos/Kestrel#d45a31e9557173d2e5412a590c6e4c3e91b65262"
 dependencies = [
  "bitflags",
  "wayland-backend",

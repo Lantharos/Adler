@@ -42,6 +42,7 @@ pub struct GlassArea {
     pub rect: [i32; 4],
     pub radius: i32,
     pub shade: Option<f32>,
+    pub fade: Option<crate::Side>,
     pub scheme: Option<GlassScheme>,
 }
 

@@ -86,6 +86,7 @@ impl Painter<'_> {
                 rect: rect.map(|p| p.round() as i32),
                 radius: radius.round() as i32,
                 shade: visual.glass_shade,
+                fade: visual.glass_fade,
                 scheme: visual.glass_scheme,
             });
             visual.background = visual
