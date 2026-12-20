@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+accesskit = "0.25.2"
 adler-text.workspace = true
 taffy.workspace = true
 bytemuck.workspace = true

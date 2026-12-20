@@ -121,6 +121,7 @@ impl Shown {
 }
 
 pub struct App {
+    access: Option<crate::accessibility::Bridge>,
     pub(crate) agent_giving: bool,
     pub(crate) window: Window,
     pub(crate) renderer: Renderer,
@@ -143,6 +144,10 @@ impl App {
         scene: Scene,
         text: Rc<RefCell<TextSystem>>,
     ) -> Result<Self, Error> {
+        let title = match &options.role {
+            Role::Toplevel { title, .. } => Some(title.clone()),
+            _ => None,
+        };
         let window = Window::open(WindowOptions {
             role: options.role,
             width: options.width,
@@ -155,6 +160,7 @@ impl App {
         renderer.add_surface(SurfaceId::MAIN.0, window.physical_size(SurfaceId::MAIN));
         let root = scene.root();
         Ok(Self {
+            access: title.map(crate::accessibility::Bridge::new).transpose()?,
             window,
             renderer,
             scene,
@@ -200,11 +206,16 @@ impl App {
     }
 
     pub fn wait(&mut self, wake: Wake<'_>) -> Result<Option<Vec<Event>>, Error> {
-        let changes = self.window.wait(wake)?;
+        let (changes, access_ready) = match &self.access {
+            Some(access) => access.wait(&mut self.window, wake)?,
+            None => (self.window.wait(wake)?, false),
+        };
         for reply in changes.inspections {
             crate::tandem::reply(
                 reply.into(),
                 &self.scene,
+                self.access.as_ref().map_or("", |a| a.title.as_str()),
+                self.window.logical_size(SurfaceId::MAIN),
                 self.window.scale(SurfaceId::MAIN),
             );
         }
@@ -238,6 +249,12 @@ impl App {
             }
         }
         let mut events = Vec::new();
+        if let Some(access) = &mut self.access {
+            access.focus(&self.window);
+            if access_ready {
+                access.dispatch(&self.scene, &self.window, &mut events)?;
+            }
+        }
         for id in changes.dismissed {
             if let Some(shown) = self.surfaces.get(&id)
                 && self.dismissed.insert(shown.root)
@@ -511,6 +528,11 @@ impl App {
         self.scene.compute(root, size, &mut self.text.borrow_mut());
         if self.hidden(id) {
             return Ok(false);
+        }
+        if id == SurfaceId::MAIN
+            && let Some(access) = &mut self.access
+        {
+            access.update(&self.scene, &self.window);
         }
         let list = self
             .scene

@@ -20,6 +20,7 @@ const enum Op {
   Sheet = 15,
   Ink = 16,
   ShowInk = 17,
+  Accessibility = 18,
 }
 
 export interface InkPen {
@@ -379,6 +380,10 @@ export const host = {
   on(id: number, event: Listener, handler: Handler) {
     host.listen(id, event);
     host.handle(id, event, handler);
+  },
+  accessibility(id: number, role: string, label: string, disabled: boolean, checked: number, hidden: boolean) {
+    ops.push(Op.Accessibility, id, role, label, disabled, checked, hidden);
+    scheduleFlush();
   },
   listen(id: number, kind: Listener) {
     let kinds = listening.get(id);

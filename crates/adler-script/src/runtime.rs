@@ -494,6 +494,11 @@ impl Script {
                         scene.append(scene.root(), node);
                     }
                 }
+                Op::Accessibility(id, info) => {
+                    if let Some(&node) = self.nodes.get(&id) {
+                        scene.set_accessibility(node, info);
+                    }
+                }
                 Op::Listen(id, listen) => {
                     if let Some(&node) = self.nodes.get(&id) {
                         scene.listen(node, listen);

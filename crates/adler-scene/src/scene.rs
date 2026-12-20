@@ -25,6 +25,7 @@ pub(crate) struct Text {
 }
 
 pub(crate) struct NodeData {
+    pub(crate) accessibility: Option<Box<crate::Accessibility>>,
     pub(crate) visual: Visual,
     pub(crate) states: States,
     pub(crate) typography: Typography,
@@ -112,6 +113,7 @@ impl Scene {
                     image: None,
                     motion: Motion::default(),
                     preview: None,
+                    accessibility: None,
                     ink: None,
                 },
             )

@@ -25,7 +25,27 @@ export interface GivenFiles {
   icon?: string;
 }
 
-export interface ViewProps {
+export interface Accessibility {
+  role?: "button" | "checkbox" | "switch" | "heading" | "image" | "link" | "list" | "listitem" | "menuitem" | "group" | "label";
+  label?: string;
+  checked?: boolean;
+  disabled?: boolean;
+  hidden?: boolean;
+}
+
+interface AccessibleProps {
+  accessibility?: Accessibility | (() => Accessibility);
+}
+
+function describe(id: number, props: AccessibleProps) {
+  const info = props.accessibility;
+  if (!info) return;
+  const apply = (a: Accessibility) => host.accessibility(id, a.role ?? "", a.label ?? "", !!a.disabled, a.checked === undefined ? -1 : Number(a.checked), !!a.hidden);
+  if (typeof info === "function") createEffect(() => apply(info()));
+  else apply(info);
+}
+
+export interface ViewProps extends AccessibleProps {
   class?: string;
   classes?: Style;
   style?: Style | (() => Style);
@@ -43,7 +63,7 @@ export interface ViewProps {
   children?: Child;
 }
 
-export interface ImageProps {
+export interface ImageProps extends AccessibleProps {
   class?: string;
   classes?: Style;
   style?: Style | (() => Style);
@@ -184,6 +204,7 @@ function view(props: ViewProps): AdlerNode {
   const id = host.create();
   const { onClick, onMiddleClick, onDrag, onScroll, onMenu, onMove, onHover, onFiles, givesFiles, onLayout, represents, children } = props;
   applyStyle(id, props);
+  describe(id, props);
   if (onClick) host.on(id, "click", onClick);
   if (onMiddleClick) host.on(id, "middleclick", onMiddleClick);
   if (onDrag) listenToDrag(id, onDrag);
@@ -292,6 +313,7 @@ function image(props: ImageProps): AdlerNode {
   } else {
     host.image(id, src, fit, tint);
   }
+  describe(id, props);
   if (onClick) host.on(id, "click", onClick);
   return { id };
 }

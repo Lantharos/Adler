@@ -47,6 +47,7 @@ impl Scene {
                     image: element.image,
                     motion: Motion::default(),
                     preview: None,
+                    accessibility: None,
                     ink: None,
                 },
             )

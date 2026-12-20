@@ -14,6 +14,7 @@ pub(crate) enum Op {
     Remove(u32),
     Mount(u32),
     Listen(u32, Listen),
+    Accessibility(u32, adler_scene::Accessibility),
     Image(u32, String, Fit, Option<Color>),
     Represent(u32, u32),
     Popup(u32, PopupPlacement),
@@ -345,6 +346,37 @@ pub(crate) fn decode<'s>(
                     .filter_map(|i| list.get_index(scope, i)?.uint32_value(scope))
                     .collect();
                 Op::ShowInk(first, strokes, shown.boolean_value(scope))
+            }
+            18 => {
+                let Some(role) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(label) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(disabled) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(checked) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(hidden) = next(scope, &mut index) else {
+                    break;
+                };
+                Op::Accessibility(
+                    first,
+                    adler_scene::Accessibility {
+                        role: role.to_rust_string_lossy(scope),
+                        label: label.to_rust_string_lossy(scope),
+                        disabled: disabled.boolean_value(scope),
+                        checked: match checked.int32_value(scope) {
+                            Some(0) => Some(false),
+                            Some(1) => Some(true),
+                            _ => None,
+                        },
+                        hidden: hidden.boolean_value(scope),
+                    },
+                )
             }
             _ => break,
         };

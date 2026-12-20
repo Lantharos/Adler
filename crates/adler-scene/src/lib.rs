@@ -1,3 +1,5 @@
+mod accessibility;
+pub use accessibility::{Accessibility, AccessibleTree};
 mod color;
 mod damage;
 mod display;

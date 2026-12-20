@@ -1,3 +1,4 @@
+mod accessibility;
 mod app;
 mod covers;
 mod decorations;
@@ -10,9 +11,9 @@ mod sheets;
 mod tandem;
 
 pub use adler_scene::{
-    Align, Border, Color, Element, Fit, Image, InkStyle, Listen, Motion, Node, Picture,
-    PointerEvent, PopupPlacement, Sample, Scene, Side, Spring, Stroke, Transform, Variants, Visual,
-    taffy,
+    Accessibility, Align, Border, Color, Element, Fit, Image, InkStyle, Listen, Motion, Node,
+    Picture, PointerEvent, PopupPlacement, Sample, Scene, Side, Spring, Stroke, Transform,
+    Variants, Visual, taffy,
 };
 pub use adler_script::{
     FoundApp, InstalledApp, data_folders, find_app, find_icon, installed_apps,
