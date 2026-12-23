@@ -62,6 +62,7 @@ pub enum InputEvent {
         y: f32,
     },
     PointerLeft,
+    PopupDone(SurfaceId),
     PointerButton {
         button: PointerButton,
         pressed: bool,

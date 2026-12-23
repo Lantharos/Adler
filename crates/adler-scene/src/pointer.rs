@@ -6,6 +6,7 @@ use taffy::NodeId;
 use crate::motion::Affine;
 use crate::{Listen, Node, Scene};
 
+const TAP_DURATION: Duration = Duration::from_millis(65);
 const DRAG_THRESHOLD: f32 = 10.0;
 const VELOCITY_WINDOW: Duration = Duration::from_millis(150);
 
@@ -16,12 +17,25 @@ pub enum PointerEvent {
     DragStart(Node, [f32; 4]),
     DragMove(Node, [f32; 2]),
     DragEnd(Node, [f32; 2]),
+    DragCancel(Node),
     Scroll(Node, f32),
     Menu(Node, [f32; 2]),
     MiddleClick(Node),
     Move(Node, [f32; 2]),
     FileHover(Node, bool),
     GiveFiles(Node),
+}
+
+pub(crate) struct Tap {
+    pub(crate) node: NodeId,
+    until: Option<Instant>,
+}
+
+impl Tap {
+    pub(crate) fn active(&mut self) -> bool {
+        let now = Instant::now();
+        now < *self.until.get_or_insert(now + TAP_DURATION)
+    }
 }
 
 pub(crate) struct Drag {
@@ -139,7 +153,39 @@ impl Scene {
 
     pub fn pointer_left(&mut self) -> Vec<PointerEvent> {
         self.pointer_at = None;
-        self.set_hovered(None)
+        let mut events = self.set_hovered(None);
+        if let Some(drag) = self.drag.take().filter(|drag| !drag.gives_files) {
+            events.push(PointerEvent::DragCancel(Node(drag.node)));
+        }
+        if let Some(id) = self.inking.take() {
+            self.end_ink(id);
+        }
+        self.cancel_pointer_press();
+        events
+    }
+
+    pub fn pointer_layer(&self) -> Option<Node> {
+        let (root, _) = self.pointer_at?;
+        self.roots.get(&root.0)?.layer.as_ref()?;
+        Some(root)
+    }
+
+    pub fn press_hovered(&mut self) {
+        self.pressed = self.hovered;
+        if let Some(id) = self.pressed
+            && self
+                .tree
+                .get_node_context(id)
+                .is_some_and(|node| node.states.variants.group)
+            && let Some((root, _)) = self.pointer_at
+            && let Some(surface) = self.roots.get_mut(&root.0)
+        {
+            surface.tap = Some(Tap {
+                node: id,
+                until: None,
+            });
+        }
+        self.restyle(self.pressed);
     }
 
     pub fn pointer_button(&mut self, pressed: bool) -> Vec<PointerEvent> {
@@ -153,8 +199,7 @@ impl Scene {
             return Vec::new();
         }
         if pressed {
-            self.pressed = self.hovered;
-            self.restyle(self.pressed);
+            self.press_hovered();
             return self.start_drag().into_iter().collect();
         }
         let released = self.pressed.take();

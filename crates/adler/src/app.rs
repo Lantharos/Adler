@@ -133,6 +133,7 @@ pub struct App {
     atlas: GlyphAtlas,
     pub(crate) surfaces: HashMap<SurfaceId, Shown>,
     pub(crate) dismissed: HashSet<Node>,
+    dismiss_press: bool,
     pub(crate) bar: BarPointer,
     pub(crate) layer_hidden: bool,
 }
@@ -171,6 +172,7 @@ impl App {
             atlas: GlyphAtlas::new(ATLAS_SIZE),
             surfaces: HashMap::from([(SurfaceId::MAIN, Shown::main(root))]),
             dismissed: HashSet::new(),
+            dismiss_press: false,
             bar: BarPointer::default(),
             agent_giving: false,
             layer_hidden: false,
@@ -260,13 +262,6 @@ impl App {
             access.focus(&self.window);
             if access_ready {
                 access.dispatch(&self.scene, &self.window, &mut events)?;
-            }
-        }
-        for id in changes.dismissed {
-            if let Some(shown) = self.surfaces.get(&id)
-                && self.dismissed.insert(shown.root)
-            {
-                events.push(Event::Dismissed(shown.root));
             }
         }
         for (id, color) in changes.sheet_colors {
@@ -451,9 +446,17 @@ impl App {
                 }
                 self.scene.pointer_moved(root, x, y)
             }
+            InputEvent::PopupDone(id) => {
+                if let Some(shown) = self.surfaces.get(&id)
+                    && self.dismissed.insert(shown.root)
+                {
+                    events.push(Event::Dismissed(shown.root));
+                }
+                return;
+            }
             InputEvent::PointerLeft => {
-                if agent {
-                    self.scene.cancel_pointer_press();
+                if !agent {
+                    self.dismiss_press = false;
                 }
                 self.scene.pointer_left()
             }
@@ -462,6 +465,13 @@ impl App {
                 pressed,
             } => {
                 if !agent {
+                    if pressed && self.pointing_at_popup_layer() {
+                        self.dismiss_press = true;
+                        return self.scene.press_hovered();
+                    }
+                    if !pressed && std::mem::take(&mut self.dismiss_press) {
+                        return self.scene.cancel_pointer_press();
+                    }
                     self.bar_button(pressed);
                 }
                 self.scene.pointer_button(pressed)

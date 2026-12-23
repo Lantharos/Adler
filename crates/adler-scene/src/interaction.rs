@@ -58,10 +58,10 @@ impl Scene {
         }
     }
 
-    pub(crate) fn pointer(&self) -> Pointer {
+    pub(crate) fn pointer(&self, tap: Option<NodeId>) -> Pointer {
         let pressed = self.pressed.filter(|_| self.pressed == self.hovered);
         let mut hovered = self.lineage(self.hovered);
-        let mut pressed = self.lineage(pressed);
+        let mut pressed = self.lineage(pressed.or(tap));
         if self.other.hovered.is_some() {
             hovered.extend(self.lineage(self.other.hovered));
             if self.other.pressed == self.other.hovered {

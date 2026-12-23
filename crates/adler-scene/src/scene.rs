@@ -11,7 +11,7 @@ use crate::ink::{Ink, Inked, Pen};
 use crate::interaction::Group;
 use crate::motion::{Affine, DropFrame, Fluid, Motions, Resize};
 use crate::paint::{Painter, Placement};
-use crate::pointer::Drag;
+use crate::pointer::{Drag, Tap};
 use crate::popup::PopupPlacement;
 use crate::typography::ResolvedTypography;
 use crate::{DisplayList, GlassMaterial, Motion, Picture, Typography, Visual};
@@ -44,6 +44,7 @@ pub(crate) struct Root {
     pub(crate) sheet: Option<(u32, u32)>,
     pub(crate) covers: Option<u32>,
     pub(crate) layer: Option<crate::LayerPlacement>,
+    pub(crate) tap: Option<Tap>,
     damage: DamageTracker,
     pub(crate) motions: Motions,
     frame: Option<Resize>,
@@ -212,6 +213,7 @@ impl Scene {
     pub fn animating(&self, root: Node) -> bool {
         let surface = self.surface(root);
         surface.fluid.as_ref().is_some_and(|fluid| fluid.moving())
+            || surface.tap.is_some()
             || surface.motions.moving()
             || surface.frame.as_ref().is_some_and(Resize::moving)
     }
@@ -377,7 +379,13 @@ impl Scene {
             .expect("scene was laid out before painting")
             .size
             .height;
+        let hovered = [self.hovered, self.other.hovered];
+        let animate = !self.still && !self.reduced;
         let surface = self.surface_mut(root);
+        surface
+            .tap
+            .take_if(|tap| !animate || !hovered.contains(&Some(tap.node)) || !tap.active());
+        let tap = surface.tap.as_ref().map(|tap| tap.node);
         let frame = surface.frame.as_ref().map(|frame| (root.0, frame.shown));
         let height = frame.map_or(laid_out, |(_, size)| size[1]);
         let glass_material = surface.glass_material;
@@ -393,7 +401,7 @@ impl Scene {
             atlas,
             damage: &mut damage,
             motions: &mut motions,
-            pointer: self.pointer(),
+            pointer: self.pointer(tap),
             frame,
             height,
             glass_material,

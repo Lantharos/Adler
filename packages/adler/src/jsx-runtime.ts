@@ -13,6 +13,7 @@ export interface Drag {
   start?(x: number, y: number, width: number, height: number): void;
   move?(dx: number, dy: number): void;
   end?(velocityX: number, velocityY: number): void;
+  cancel?(): void;
 }
 
 export interface Files {
@@ -225,7 +226,10 @@ function listenToDrag(id: number, drag: Drag) {
   host.listen(id, "drag");
   if (drag.start) host.handle(id, "dragstart", drag.start);
   if (drag.move) host.handle(id, "dragmove", drag.move);
-  if (drag.end) host.handle(id, "dragend", drag.end);
+  const { end, cancel } = drag;
+  if (end) host.handle(id, "dragend", end);
+  if (cancel) host.handle(id, "dragcancel", cancel);
+  else if (end) host.handle(id, "dragcancel", () => end(0, 0));
 }
 
 function popup(props: PopupProps): AdlerNode {

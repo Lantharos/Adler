@@ -138,7 +138,9 @@ impl Dispatch<xdg_popup::XdgPopup, SurfaceId> for State {
                     pane.pending_size = (width as u32, height as u32);
                 }
             }
-            xdg_popup::Event::PopupDone => state.changes.dismissed.push(*id),
+            xdg_popup::Event::PopupDone => {
+                state.input.push(crate::input::InputEvent::PopupDone(*id))
+            }
             _ => {}
         }
     }

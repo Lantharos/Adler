@@ -6,6 +6,17 @@ use crate::app::{App, Kind, Shown};
 use crate::placement::position;
 
 impl App {
+    pub(crate) fn pointing_at_popup_layer(&self) -> bool {
+        let Some(layer) = self.scene.pointer_layer() else {
+            return false;
+        };
+        self.scene.popups().any(|popup| {
+            popup.placement.grab
+                && !self.dismissed.contains(&popup.root)
+                && self.scene.root_of(popup.anchor) == layer
+        })
+    }
+
     pub(crate) fn sync_popups(&mut self) -> Result<(), Error> {
         let popups: Vec<Popup> = self.scene.popups().collect();
         self.dismissed
