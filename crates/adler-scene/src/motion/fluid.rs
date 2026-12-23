@@ -6,12 +6,12 @@ use super::{Affine, Pose, Spring};
 use crate::{Align, FluidTarget, GlassDrop, PopupPlacement, Side};
 
 const SPREAD: Spring = Spring {
-    duration: 0.42,
-    bounce: 0.10,
+    duration: 0.43,
+    bounce: 0.235,
 };
 const LIFT: Spring = Spring {
-    duration: 0.44,
-    bounce: 0.08,
+    duration: 0.455,
+    bounce: 0.27,
 };
 const RETRACT: Spring = Spring {
     duration: 0.255,
@@ -169,7 +169,7 @@ impl Fluid {
             self.target = open;
         }
         let settled = if open {
-            start.iter().all(|&p| p >= 0.997)
+            (0..2).all(|i| (start[i] - end).abs() < 0.0005 && velocity[i].abs() < 0.08)
         } else {
             start.iter().all(|&p| p <= 0.001)
         };
@@ -177,8 +177,21 @@ impl Fluid {
             self.flight = None;
             return [end; 2];
         }
-        [start[0].clamp(0.0, 1.0), start[1].clamp(0.0, 1.0)]
+        start.map(|value| value.max(0.0))
     }
+}
+
+fn expand(progress: f32) -> f32 {
+    let t = progress.min(1.0);
+    t * t * (2.0 - t)
+}
+
+fn stretch(progress: f32, distance: f32, margin: f32) -> f32 {
+    if progress <= 1.0 || margin == 0.0 {
+        return 0.0;
+    }
+    let excess = (progress - 1.0) * distance;
+    excess * margin / (margin * margin + excess * excess).sqrt()
 }
 
 fn smooth(progress: f32) -> f32 {
@@ -198,7 +211,7 @@ impl Fluid {
     ) -> DropFrame {
         let rise = progress.abs();
         let vertical = matches!(placement.side, Side::Top | Side::Bottom);
-        let [x, y, width, height] = rect;
+        let [x, y, ..] = rect;
         let cross = usize::from(!vertical);
         let axis = 1 - cross;
         let across = rect[cross];
@@ -236,11 +249,12 @@ impl Fluid {
         let room = pivot.min(span - pivot).max(0.0);
         let seed = seed.min((2.0 * room).max(60.0));
         let bud = seed * (0.16 + 0.84 * smooth(rise / 0.55));
-        let bloom = smooth(spread * (0.55 + 0.45 * spread));
+        let spread = spread * (0.55 + 0.45 * spread);
+        let bloom = expand(spread);
         let breadth = bud + (span - bud) * bloom;
         let offset = (pivot - bud * 0.5).clamp(0.0, span - bud) * (1.0 - bloom);
         let left = across + offset;
-        let growth = smooth(rise);
+        let growth = expand(rise);
         let lift = smooth(rise / 0.55) * (1.0 - smooth((rise - 0.68) / 0.32));
         let reach = (seed * 0.52).min(gap * 6.0).min(length * 0.32) * lift;
         let depth = (length - reach) * growth;
@@ -251,10 +265,15 @@ impl Fluid {
             } else {
                 -pull
             };
+        let margin = placement.margin as f32;
+        let wider = stretch(spread, span - bud, margin);
+        let longer = stretch(rise, length + gap, margin);
+        let edge = left - wider * (pivot / span.max(1.0)).clamp(0.0, 1.0);
+        let far = if reverse { top - longer } else { top };
         let extent = if vertical {
-            [left, top, breadth, depth]
+            [edge, far, breadth + wider, depth + longer]
         } else {
-            [top, left, depth, breadth]
+            [far, edge, depth + longer, breadth + wider]
         };
         let radius = (radius + seed * 0.45 * (1.0 - smooth((rise - 0.38) / 0.56)))
             .min(breadth.min(depth) * 0.5);
@@ -291,8 +310,16 @@ impl Fluid {
         let scale = (depth / length.max(1.0))
             .min(breadth / span.max(1.0))
             .max(0.001);
-        let dx = extent[0] - x + (extent[2] - width * scale) * 0.5;
-        let dy = extent[1] - y + (extent[3] - height * scale) * 0.5;
+        let follow = smooth((1.0 - scale) / 0.1);
+        let across_shift = (offset + (breadth - span * scale) * 0.5) * follow;
+        let along_shift =
+            along - rect[axis] + (top - along + (depth - length * scale) * 0.5) * follow;
+        let scale = 1.0 - (1.0 - scale) * follow;
+        let (dx, dy) = if vertical {
+            (across_shift, along_shift)
+        } else {
+            (along_shift, across_shift)
+        };
         DropFrame {
             holder,
             rect: extent,

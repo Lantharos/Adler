@@ -32,6 +32,7 @@ pub(crate) fn position(
     PopupPosition {
         anchor_rect: [x, y, width, height].map(|value| value.round() as i32),
         size: (size.0.ceil() as u32, size.1.ceil() as u32),
+        margin: placement.margin,
         anchor,
         gravity,
         vertical: matches!(placement.side, Side::Top | Side::Bottom),

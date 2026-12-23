@@ -145,6 +145,9 @@ pub(crate) fn decode<'s>(
                 let Some(overlap) = next(scope, &mut index) else {
                     break;
                 };
+                let Some(margin) = next(scope, &mut index) else {
+                    break;
+                };
                 let Some(shift) = next(scope, &mut index) else {
                     break;
                 };
@@ -175,6 +178,7 @@ pub(crate) fn decode<'s>(
                         align,
                         gap: gap.number_value(scope).unwrap_or_default() as f32,
                         overlap: overlap.number_value(scope).unwrap_or_default() as f32,
+                        margin: margin.uint32_value(scope).unwrap_or_default(),
                         shift: shift.number_value(scope).unwrap_or_default() as f32,
                         from_center: from_center.boolean_value(scope),
                         grab: grab.boolean_value(scope),

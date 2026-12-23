@@ -33,6 +33,7 @@ pub struct PopupPlacement {
     pub align: Align,
     pub gap: f32,
     pub overlap: f32,
+    pub margin: u32,
     pub shift: f32,
     pub from_center: bool,
     pub grab: bool,

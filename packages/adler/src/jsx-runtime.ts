@@ -236,15 +236,17 @@ function popup(props: PopupProps): AdlerNode {
   const id = host.create();
   const { side = "bottom", align = "center", gap = 0, shift = 0, fromCenter = false, grab = true, onClose, children } = props;
   const { fluid } = props;
-  const overlap = fluid !== undefined && gap > 0 ? 2 : 0;
-  const place = (open?: boolean | number) => host.popup(id, side, align, gap, overlap, shift, fromCenter, grab, open);
+  const margin = fluid === undefined ? 0 : 8;
+  const overlap = margin && gap > 0 ? 2 : 0;
+  const place = (open?: boolean | number) => host.popup(id, side, align, gap, overlap, margin, shift, fromCenter, grab, open);
   if (typeof fluid === "function") createEffect(() => place(fluid()));
   else place(fluid);
-  if (overlap) {
+  if (margin) {
     const edge = { top: 2, bottom: 0, left: 1, right: 3 }[side];
     const pad = (base: Style): Style => {
       const padding: NonNullable<Style["padding"]> = base.padding ? [...base.padding] : [0, 0, 0, 0];
-      padding[edge]! += gap + overlap;
+      for (let i = 0; i < padding.length; i++) padding[i]! += margin;
+      if (overlap) padding[edge]! += gap + overlap;
       return { ...base, padding };
     };
     const own = props.style;

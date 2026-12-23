@@ -291,7 +291,14 @@ impl Window {
         self.next_id += 1;
         let mut pane = Pane::new(&self.globals, id, GlassRole::Transient, &qh);
         let xdg_surface = wm_base.get_xdg_surface(&pane.surface, &qh, id);
-        let placed = positioner(wm_base, position, &qh);
+        let mut state = PaneState::new(position.size);
+        state.popup_margin = position.margin;
+        state.parent_margin = self
+            .state
+            .panes
+            .get(&parent)
+            .map_or(0, |parent| parent.popup_margin);
+        let placed = positioner(wm_base, position.relative_to(state.parent_margin), &qh);
         let parent_surface = match parent {
             SurfaceId::MAIN => self.role.xdg_surface(),
             other => self.panes[&other]
@@ -317,7 +324,7 @@ impl Window {
         }
         pane.surface.commit();
         pane.popup = Some(PopupObjects::new(xdg_surface, popup));
-        self.state.panes.insert(id, PaneState::new(position.size));
+        self.state.panes.insert(id, state);
         self.state.surface_ids.insert(pane.object(), id);
         self.panes.insert(id, pane);
         Ok(id)
@@ -386,7 +393,11 @@ impl Window {
             &self.globals.wm_base,
             self.panes.get_mut(&id).and_then(|pane| pane.popup.as_mut()),
         ) {
-            popup.reposition(wm_base, position, &qh);
+            popup.reposition(
+                wm_base,
+                position.relative_to(self.state.panes[&id].parent_margin),
+                &qh,
+            );
         }
     }
 

@@ -42,6 +42,8 @@ pub(crate) struct PaneState {
     pub(crate) configured: bool,
     pub(crate) size: (u32, u32),
     pub(crate) popup_origin: [i32; 2],
+    pub(crate) popup_margin: u32,
+    pub(crate) parent_margin: u32,
     pub(crate) pending_size: (u32, u32),
     pub(crate) scale: u32,
 }
@@ -53,6 +55,8 @@ impl PaneState {
             size,
             pending_size: size,
             popup_origin: [0; 2],
+            popup_margin: 0,
+            parent_margin: 0,
             scale: SCALE_DENOMINATOR,
         }
     }

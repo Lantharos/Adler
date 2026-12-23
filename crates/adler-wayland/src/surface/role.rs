@@ -252,6 +252,15 @@ impl Dispatch<xdg_surface::XdgSurface, SurfaceId> for State {
             surface.ack_configure(serial);
             if let Some(pane) = state.panes.get_mut(id) {
                 let size = pane.pending_size;
+                let margin = pane.popup_margin as i32;
+                if margin > 0 {
+                    surface.set_window_geometry(
+                        margin,
+                        margin,
+                        size.0 as i32 - 2 * margin,
+                        size.1 as i32 - 2 * margin,
+                    );
+                }
                 pane.settle(size, &mut state.changes, *id);
             }
         }

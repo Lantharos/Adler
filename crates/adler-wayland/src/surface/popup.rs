@@ -22,10 +22,19 @@ pub enum Direction {
 pub struct PopupPosition {
     pub anchor_rect: [i32; 4],
     pub size: (u32, u32),
+    pub margin: u32,
     pub anchor: Direction,
     pub gravity: Direction,
     pub offset: (i32, i32),
     pub vertical: bool,
+}
+
+impl PopupPosition {
+    pub(crate) fn relative_to(mut self, parent_margin: u32) -> Self {
+        self.anchor_rect[0] -= parent_margin as i32;
+        self.anchor_rect[1] -= parent_margin as i32;
+        self
+    }
 }
 
 pub(crate) struct PopupObjects {
@@ -70,7 +79,8 @@ pub(crate) fn positioner(
     let positioner = wm_base.create_positioner(qh, ());
     let [x, y, width, height] = position.anchor_rect;
     positioner.set_anchor_rect(x, y, width.max(1), height.max(1));
-    positioner.set_size(position.size.0.max(1) as i32, position.size.1.max(1) as i32);
+    let inner = |size: u32| size.saturating_sub(2 * position.margin).max(1) as i32;
+    positioner.set_size(inner(position.size.0), inner(position.size.1));
     positioner.set_anchor(anchor(position.anchor));
     positioner.set_gravity(gravity(position.gravity));
     positioner.set_offset(position.offset.0, position.offset.1);
@@ -134,8 +144,10 @@ impl Dispatch<xdg_popup::XdgPopup, SurfaceId> for State {
                 height,
             } if width > 0 && height > 0 => {
                 if let Some(pane) = state.panes.get_mut(id) {
-                    pane.popup_origin = [x, y];
-                    pane.pending_size = (width as u32, height as u32);
+                    let offset = pane.parent_margin as i32 - pane.popup_margin as i32;
+                    pane.popup_origin = [x + offset, y + offset];
+                    let extra = 2 * pane.popup_margin;
+                    pane.pending_size = (width as u32 + extra, height as u32 + extra);
                 }
             }
             xdg_popup::Event::PopupDone => {
