@@ -52,6 +52,10 @@ impl App {
         let Some(parent) = self.surface_of(self.scene.root_of(popup.anchor)) else {
             return Ok(false);
         };
+        if !self.surfaces[&parent].mapped {
+            return Ok(false);
+        }
+        self.layout_surface(parent);
         let Some(rect) = self.scene.rect(popup.anchor) else {
             return Ok(false);
         };
@@ -83,6 +87,7 @@ impl App {
                     .open_popup(parent, wanted, popup.placement.grab)?;
                 self.renderer
                     .add_surface(id.0, self.window.physical_size(id));
+                self.scene.anchor_popup(popup, rect);
                 self.surfaces.insert(id, Shown::popup(popup.root, wanted));
             }
         }

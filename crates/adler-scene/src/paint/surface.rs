@@ -1,9 +1,46 @@
-use super::{Drawn, Painter, area, pixels};
+use super::{Drawn, Painter, Placement, area, pixels};
 use crate::motion::{DropFrame, MorphEdge};
 use crate::{GlassArea, LensArea, Quad, Region, Visual};
-use taffy::NodeId;
+use taffy::{NodeId, TraversePartialTree};
 
 impl Painter<'_> {
+    pub(super) fn children(&mut self, id: NodeId, inner: Placement, panel: bool) {
+        let tree = &self.scene.tree;
+        if panel {
+            let dragged = self.scene.drag.as_ref().or(self.scene.other.drag.as_ref());
+            if let Some(drag) = dragged
+                && tree.get_node_context(drag.node).is_some_and(|data| {
+                    data.motion.settle == crate::Spring::FOLLOW && data.motion.layout_id.is_some()
+                })
+            {
+                self.motions.lifted = Some(drag.node);
+            }
+        }
+        for index in 0..tree.child_count(id) {
+            let child = tree.get_child_id(id, index);
+            if self.motions.lifted == Some(child) {
+                self.lifted = Some((child, inner));
+            } else {
+                self.node(child, inner);
+            }
+        }
+        if panel {
+            self.motions.lifted = None;
+            if let Some((child, placement)) = self.lifted.take() {
+                self.node(child, placement);
+                let motion = &tree.get_node_context(child).expect("painted child").motion;
+                if motion.settle == crate::Spring::FOLLOW
+                    || motion
+                        .layout_id
+                        .as_ref()
+                        .is_some_and(|key| self.motions.sliding(key))
+                {
+                    self.motions.lifted = Some(child);
+                }
+            }
+        }
+    }
+
     pub(super) fn at_popup_corner(&self) -> bool {
         let Some(frame) = self.popup else {
             return false;

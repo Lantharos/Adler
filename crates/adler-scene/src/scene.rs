@@ -364,7 +364,7 @@ impl Scene {
             .fluid
             .get_or_insert_with(Box::default);
         let progress = fluid.progress(open, instant);
-        let frame = DropFrame::new(holder, placement, anchor, rect, radius, progress);
+        let frame = fluid.frame(holder, placement, anchor, rect, radius, progress);
         fluid.shown = Some(frame);
         Some(frame)
     }
@@ -398,6 +398,7 @@ impl Scene {
             height,
             glass_material,
             popup,
+            lifted: None,
             list: DisplayList::default(),
         };
         painter.node(

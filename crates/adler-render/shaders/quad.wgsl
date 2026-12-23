@@ -78,8 +78,8 @@ fn returning(quad: QuadOut, progress: f32, border: f32) -> vec4<f32> {
 fn droplet(quad: QuadOut, progress: f32, border: f32) -> vec4<f32> {
     let width = quad.half_size.x;
     let height = quad.half_size.y;
-    let size = width * 0.5 * (1.0 - smoothstep(0.32, 0.72, progress));
-    let fall = smoothstep(0.54, 0.9, progress);
+    let size = width * 0.5 * (1.0 - smoothstep(0.39, 0.74, progress));
+    let fall = smoothstep(0.58, 0.9, progress);
     let top = height + quad.local.y;
     let base = height - quad.local.y;
     let near = min(top, base);
@@ -87,7 +87,7 @@ fn droplet(quad: QuadOut, progress: f32, border: f32) -> vec4<f32> {
     let anchor = length(vec2<f32>(quad.local.x, base - size * 0.14)) - size * 0.77;
     let center = height * (fall * fall * 1.65 - 0.1);
     let stretch = 1.0 + fall * (0.6 - 0.9 * fall);
-    let radius = min(width * 0.21, height * 0.42);
+    let radius = min(width * 0.27, height * 0.54);
     let local = vec2<f32>(quad.local.x * stretch, (quad.local.y - center) / stretch);
     let bead = length(local) - radius;
     let soft = max(border, size);
@@ -98,7 +98,7 @@ fn droplet(quad: QuadOut, progress: f32, border: f32) -> vec4<f32> {
     let fill = smoothstep(border - 0.5, border + 0.5, edge);
     let glint = length(local + radius * vec2<f32>(0.35, 0.46));
     let shine = 1.0 - smoothstep(0.04 * radius, 0.33 * radius, glint);
-    let light = smoothstep(0.48, 0.63, progress) * shine * fill;
+    let light = smoothstep(0.50, 0.66, progress) * shine * fill;
     return mix(color, quad.border_color, light) * (1.0 - smoothstep(0.84, 0.9, progress));
 }
 

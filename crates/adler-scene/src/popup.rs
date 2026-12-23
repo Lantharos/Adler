@@ -53,6 +53,35 @@ impl Scene {
         self.roots.insert(node.0, root);
     }
 
+    pub fn anchor_popup(&mut self, popup: Popup, [x, y, w, h]: [f32; 4]) {
+        if popup.placement.fluid.is_none() {
+            return;
+        }
+        let parent = self.root_of(popup.anchor);
+        let pointer = [self.pointer_at, self.other.pointer_at]
+            .into_iter()
+            .flatten()
+            .find(|&(root, [px, py])| {
+                root == parent && (x..=x + w).contains(&px) && (y..=y + h).contains(&py)
+            })
+            .map(|(_, point)| point);
+        let surface = self
+            .roots
+            .get_mut(&popup.root.0)
+            .expect("popup is attached");
+        surface.fluid.get_or_insert_with(Box::default).pointer = pointer;
+    }
+
+    pub fn position_popup(&mut self, root: Node, origin: [i32; 2]) {
+        if let Some(fluid) = self
+            .roots
+            .get_mut(&root.0)
+            .and_then(|surface| surface.fluid.as_mut())
+        {
+            fluid.origin = origin.map(|p| p as f32);
+        }
+    }
+
     pub fn update_popup(&mut self, node: Node, placement: PopupPlacement) {
         if let Some(surface) = self.roots.get_mut(&node.0) {
             surface.popup = Some(placement);

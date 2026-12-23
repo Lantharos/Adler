@@ -262,11 +262,13 @@ impl GlyphAtlas {
             self.pixels[target..target + width as usize]
                 .copy_from_slice(&image.data[source..source + width as usize]);
         }
+        let x = u.saturating_sub(PADDING);
+        let y = v.saturating_sub(PADDING);
         let rect = DirtyRect {
-            x: u,
-            y: v,
-            width,
-            height,
+            x,
+            y,
+            width: u + width + PADDING - x,
+            height: v + height + PADDING - y,
         };
         self.dirty = Some(self.dirty.map_or(rect, |dirty| dirty.union(rect)));
         RasterizeOutcome::Placed(Rasterized::Mask(AtlasGlyph {

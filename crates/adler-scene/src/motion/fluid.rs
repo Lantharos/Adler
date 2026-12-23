@@ -6,12 +6,12 @@ use super::{Affine, Pose, Spring};
 use crate::{Align, FluidTarget, GlassDrop, PopupPlacement, Side};
 
 const SPREAD: Spring = Spring {
-    duration: 0.405,
-    bounce: 0.23,
+    duration: 0.42,
+    bounce: 0.10,
 };
 const LIFT: Spring = Spring {
-    duration: 0.455,
-    bounce: 0.19,
+    duration: 0.44,
+    bounce: 0.08,
 };
 const RETRACT: Spring = Spring {
     duration: 0.255,
@@ -26,6 +26,8 @@ struct Flight {
 
 #[derive(Default)]
 pub(crate) struct Fluid {
+    pub(crate) origin: [f32; 2],
+    pub(crate) pointer: Option<[f32; 2]>,
     target: bool,
     returning: bool,
     flight: Option<Flight>,
@@ -92,7 +94,7 @@ impl Bridge {
     }
 
     pub(crate) fn tint(self) -> f32 {
-        smooth((self.progress.abs() - 0.65) / 0.25)
+        smooth((self.progress.abs() - 0.44) / 0.44)
     }
 }
 
@@ -118,7 +120,7 @@ impl Fluid {
 
     pub(crate) fn progress(&mut self, target: FluidTarget, instant: bool) -> [f32; 2] {
         let [spread, rise] = self.advance(target, instant);
-        if rise >= 0.9 {
+        if rise * rise >= 0.9 {
             self.returning = true;
         } else if rise <= 0.0 {
             self.returning = false;
@@ -165,7 +167,7 @@ impl Fluid {
             self.target = open;
         }
         let settled = if open {
-            start[0] >= 0.9995 && (1.0 - start[1]).abs() < 0.0005 && velocity[1].abs() < 0.025
+            start.iter().all(|&p| p >= 0.997)
         } else {
             start.iter().all(|&p| p <= 0.001)
         };
@@ -173,7 +175,7 @@ impl Fluid {
             self.flight = None;
             return [end; 2];
         }
-        [start[0].clamp(0.0, 1.0), start[1].max(0.0)]
+        [start[0].clamp(0.0, 1.0), start[1].clamp(0.0, 1.0)]
     }
 }
 
@@ -182,99 +184,115 @@ fn smooth(progress: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-impl DropFrame {
-    pub(crate) fn new(
+impl Fluid {
+    pub(crate) fn frame(
+        &self,
         holder: NodeId,
         placement: PopupPlacement,
         anchor: [f32; 4],
         rect: [f32; 4],
         radius: f32,
         [spread, progress]: [f32; 2],
-    ) -> Self {
+    ) -> DropFrame {
         let rise = progress.abs();
         let vertical = matches!(placement.side, Side::Top | Side::Bottom);
-        let reverse = matches!(placement.side, Side::Top | Side::Left);
         let [x, y, width, height] = rect;
-        let (across, along, span, length, source) = if vertical {
-            (x, y, width, height, anchor[2])
-        } else {
-            (y, x, height, width, anchor[3])
-        };
-        let aligned = match placement.align {
-            Align::Start => 0.0,
-            Align::Center => 0.5,
-            Align::End => 1.0,
-        };
-        let seed = source.clamp(44.0, 148.0).min(span * 0.72);
-        let bud = seed * (0.14 + 0.86 * smooth(rise / 0.54));
-        let spread = spread * spread * spread;
-        let breadth = bud + (span - bud) * spread;
+        let cross = usize::from(!vertical);
+        let axis = 1 - cross;
+        let across = rect[cross];
+        let span = rect[cross + 2];
+        let length = rect[axis + 2];
+        let source = anchor[cross + 2];
         let gap = placement.gap.max(0.0);
-        let stretch = ((rise - 1.0).max(0.0) * length).min(gap * 0.5);
-        let rise = rise.min(1.0);
-        let growth = rise * (0.78 + 0.22 * rise);
-        let depth = length * growth + stretch;
-        let center = (span - seed) * aligned + seed * 0.5;
-        let offset = (center - bud * 0.5) * (1.0 - spread);
-        let lift = smooth(rise / 0.52) * (1.0 - smooth((rise - 0.52) / 0.48));
-        let reach = (seed * 0.45).min(gap * 6.0).min(length * 0.28);
-        let travel = if progress < 0.0 {
-            1.0 - 0.35 * smooth((0.9 - rise) / 0.3)
+        let reverse =
+            self.origin[axis] + rect[axis] + length * 0.5 < anchor[axis] + anchor[axis + 2] * 0.5;
+        let flipped = reverse != matches!(placement.side, Side::Top | Side::Left);
+        let along = if flipped {
+            rect[axis]
+                + if reverse {
+                    -gap - placement.overlap
+                } else {
+                    gap + placement.overlap
+                }
         } else {
-            1.0
+            rect[axis]
         };
-        let pull = (1.0 - rise) * gap * 0.82 + stretch - reach * lift * travel;
-        let advance = if reverse {
-            length - depth + pull
-        } else {
-            -pull
+        let seed = source.clamp(88.0, 136.0).min(span * 0.8);
+        let pivot = match self.pointer {
+            Some(point) => point[cross] - self.origin[cross] - across,
+            None if source <= 1.0 || placement.from_center => {
+                anchor[cross] + source * 0.5 - self.origin[cross] - across
+            }
+            None => match placement.align {
+                Align::Start => seed * 0.5,
+                Align::Center => span * 0.5,
+                Align::End => span - seed * 0.5,
+            },
         };
+        let room = pivot.min(span - pivot).max(0.0);
+        let seed = seed.min((2.0 * room).max(60.0));
+        let bud = seed * (0.16 + 0.84 * smooth(rise / 0.55));
+        let bloom = smooth(spread * (0.55 + 0.45 * spread));
+        let breadth = bud + (span - bud) * bloom;
+        let offset = (pivot - bud * 0.5).clamp(0.0, span - bud) * (1.0 - bloom);
         let left = across + offset;
-        let top = along + advance;
+        let growth = smooth(rise);
+        let lift = smooth(rise / 0.55) * (1.0 - smooth((rise - 0.68) / 0.32));
+        let reach = (seed * 0.52).min(gap * 6.0).min(length * 0.32) * lift;
+        let depth = (length - reach) * growth;
+        let pull = gap * (1.0 - growth) - reach;
+        let top = along
+            + if reverse {
+                length - depth + pull
+            } else {
+                -pull
+            };
         let extent = if vertical {
             [left, top, breadth, depth]
         } else {
             [top, left, depth, breadth]
         };
-        let radius = (radius + seed * 0.4 * (1.0 - smooth((rise - 0.26) / 0.68)))
+        let radius = (radius + seed * 0.45 * (1.0 - smooth((rise - 0.38) / 0.56)))
             .min(breadth.min(depth) * 0.5);
-        let bridge =
-            if rise > 0.0 && rise < 0.9 && gap > 0.0 && placement.shift.abs() < source.max(1.0) {
-                let base = seed.min(breadth);
-                let center = (across + center - placement.shift)
-                    .clamp(left + base * 0.45, left + breadth - base * 0.45);
-                let wide = base * 0.90 * smooth(rise / 0.11);
-                let end = if reverse {
+        let phase = progress * rise;
+        let distance = (pivot - offset).min(offset + breadth - pivot);
+        let wide = seed.min(breadth).min((2.0 * distance).max(bud)) * smooth(rise / 0.16);
+        let bridge = if phase.abs() < 0.9 && gap > 0.0 && wide > 0.5 {
+            let inset = wide * 0.5;
+            let center =
+                (across + pivot).clamp(left + inset, (left + breadth - inset).max(left + inset));
+            Some(Bridge {
+                side: match (vertical, reverse) {
+                    (true, true) => Side::Bottom,
+                    (true, false) => Side::Top,
+                    (false, true) => Side::Right,
+                    (false, false) => Side::Left,
+                },
+                center,
+                width: wide,
+                end: if reverse {
                     along + length + gap
                 } else {
                     along - gap
-                };
-                (wide > 0.5).then_some(Bridge {
-                    side: match placement.side {
-                        Side::Top => Side::Bottom,
-                        Side::Bottom => Side::Top,
-                        Side::Left => Side::Right,
-                        Side::Right => Side::Left,
-                    },
-                    center,
-                    width: wide,
-                    end,
-                    overlap: placement.overlap,
-                    progress,
-                })
-            } else {
-                None
-            };
-        let scale = growth.min(breadth / span.max(1.0)).max(0.001);
+                },
+                overlap: placement.overlap,
+                progress: phase,
+            })
+        } else {
+            None
+        };
+        let scale = (depth / length.max(1.0))
+            .min(breadth / span.max(1.0))
+            .max(0.001);
         let dx = extent[0] - x + (extent[2] - width * scale) * 0.5;
         let dy = extent[1] - y + (extent[3] - height * scale) * 0.5;
-        Self {
+        DropFrame {
             holder,
             rect: extent,
             radius,
             bridge,
             content: Affine::around((x, y), Pose::new(dx, dy, scale, 0.0, 1.0)),
-            opacity: smooth((rise - 0.30) / 0.62),
+            opacity: smooth((scale - 0.44) / 0.41),
         }
     }
 }

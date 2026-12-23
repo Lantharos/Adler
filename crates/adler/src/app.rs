@@ -67,6 +67,7 @@ pub(crate) struct Shown {
     pub(crate) root: Node,
     pub(crate) kind: Kind,
     pub(crate) configured: bool,
+    pub(crate) mapped: bool,
     pub(crate) frame_pending: bool,
     pub(crate) needs_redraw: bool,
     pub(crate) needs_commit: bool,
@@ -111,6 +112,7 @@ impl Shown {
             root,
             kind,
             configured: false,
+            mapped: false,
             frame_pending: false,
             needs_redraw: true,
             needs_commit: false,
@@ -244,6 +246,10 @@ impl App {
                 if !hidden {
                     self.renderer.resize(id.0, self.window.physical_size(id))?;
                 }
+                if shown.kind == Kind::Popup {
+                    self.scene
+                        .position_popup(shown.root, self.window.popup_origin(id));
+                }
                 shown.configured = true;
                 shown.needs_redraw = true;
                 shown.needs_commit = true;
@@ -367,6 +373,7 @@ impl App {
                 }
             }
             shown.needs_commit = false;
+            shown.mapped |= presented;
             shown.frame_pending = presented || animating;
             shown.needs_redraw = animating;
         }
@@ -523,13 +530,18 @@ impl App {
         width == 0 || height == 0
     }
 
-    fn draw(&mut self, id: SurfaceId) -> Result<bool, Error> {
+    pub(crate) fn layout_surface(&mut self, id: SurfaceId) {
         let root = self.surfaces[&id].root;
         let size = (self.surfaces[&id].kind != Kind::Popup).then(|| {
             let (width, height) = self.window.logical_size(id);
             (width as f32, height as f32)
         });
         self.scene.compute(root, size, &mut self.text.borrow_mut());
+    }
+
+    fn draw(&mut self, id: SurfaceId) -> Result<bool, Error> {
+        let root = self.surfaces[&id].root;
+        self.layout_surface(id);
         if self.hidden(id) {
             return Ok(false);
         }

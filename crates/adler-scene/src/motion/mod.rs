@@ -63,6 +63,7 @@ pub(crate) struct Motions {
     nodes: HashMap<NodeId, Animated>,
     fades: HashMap<(NodeId, Tint), Fade>,
     places: HashMap<String, Place>,
+    pub(crate) lifted: Option<NodeId>,
     morphs: HashMap<String, Morph>,
     generation: u64,
     now: Instant,
@@ -75,6 +76,7 @@ impl Default for Motions {
             nodes: HashMap::new(),
             fades: HashMap::new(),
             places: HashMap::new(),
+            lifted: None,
             morphs: HashMap::new(),
             generation: 0,
             now: Instant::now(),
@@ -139,7 +141,13 @@ impl Motions {
         fade.value(now)
     }
 
-    pub(crate) fn place(&mut self, key: &str, position: (f32, f32), fade_in: bool) -> Pose {
+    pub(crate) fn place(
+        &mut self,
+        key: &str,
+        position: (f32, f32),
+        follow: bool,
+        fade_in: bool,
+    ) -> Pose {
         let generation = self.generation;
         let now = self.now;
         let place = if let Some(place) = self.places.get_mut(key) {
@@ -156,7 +164,7 @@ impl Motions {
                 .entry(key.to_owned())
                 .or_insert(Place { position, slide })
         };
-        if self.still {
+        if self.still || follow {
             place.position = position;
             place.slide = Animated::at(Pose::REST, Phase::Rest);
         }
@@ -171,6 +179,12 @@ impl Motions {
         }
         place.slide.seen = generation;
         place.slide.advance(now)
+    }
+
+    pub(crate) fn sliding(&self, key: &str) -> bool {
+        self.places
+            .get(key)
+            .is_some_and(|place| place.slide.moving())
     }
 
     pub(crate) fn morph(

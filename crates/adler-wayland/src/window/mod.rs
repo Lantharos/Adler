@@ -252,6 +252,10 @@ impl Window {
         &self.preferred_formats
     }
 
+    pub fn popup_origin(&self, id: SurfaceId) -> [i32; 2] {
+        self.state.panes[&id].popup_origin
+    }
+
     pub fn logical_size(&self, id: SurfaceId) -> (u32, u32) {
         self.state.panes[&id].size
     }

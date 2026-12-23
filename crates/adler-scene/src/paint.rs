@@ -1,7 +1,7 @@
 mod surface;
 
 use adler_text::{GlyphAtlas, PlacedGlyph, Rasterized};
-use taffy::{NodeId, TraversePartialTree};
+use taffy::NodeId;
 
 use crate::damage::DamageTracker;
 use crate::interaction::{Group, Pointer};
@@ -27,6 +27,7 @@ pub(crate) struct Painter<'a> {
     pub(crate) glass_material: GlassMaterial,
     pub(crate) list: DisplayList,
     pub(crate) popup: Option<DropFrame>,
+    pub(crate) lifted: Option<(NodeId, Placement)>,
 }
 
 #[derive(Clone, Copy)]
@@ -182,6 +183,7 @@ impl Painter<'_> {
                 let slide = self.motions.place(
                     key,
                     (rect[0], rect[1]),
+                    data.motion.settle == crate::Spring::FOLLOW,
                     self.popup.is_none_or(|frame| frame.opacity >= 1.0),
                 );
                 Pose::new(
@@ -458,10 +460,7 @@ impl Painter<'_> {
                 };
             }
         }
-        for index in 0..scene.tree.child_count(id) {
-            let child = scene.tree.get_child_id(id, index);
-            self.node(child, inner);
-        }
+        self.children(id, inner, popup.is_some());
         self.list.clip = outer;
         self.list.rounding = outer_rounding;
     }

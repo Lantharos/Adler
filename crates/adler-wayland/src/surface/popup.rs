@@ -74,7 +74,12 @@ pub(crate) fn positioner(
     positioner.set_anchor(anchor(position.anchor));
     positioner.set_gravity(gravity(position.gravity));
     positioner.set_offset(position.offset.0, position.offset.1);
-    positioner.set_constraint_adjustment(if position.vertical {
+    positioner.set_constraint_adjustment(if width == 1 && height == 1 {
+        ConstraintAdjustment::FlipX
+            | ConstraintAdjustment::FlipY
+            | ConstraintAdjustment::SlideX
+            | ConstraintAdjustment::SlideY
+    } else if position.vertical {
         ConstraintAdjustment::FlipY | ConstraintAdjustment::SlideX
     } else {
         ConstraintAdjustment::FlipX | ConstraintAdjustment::SlideY
@@ -122,8 +127,14 @@ impl Dispatch<xdg_popup::XdgPopup, SurfaceId> for State {
         _: &QueueHandle<Self>,
     ) {
         match event {
-            xdg_popup::Event::Configure { width, height, .. } if width > 0 && height > 0 => {
+            xdg_popup::Event::Configure {
+                x,
+                y,
+                width,
+                height,
+            } if width > 0 && height > 0 => {
                 if let Some(pane) = state.panes.get_mut(id) {
+                    pane.popup_origin = [x, y];
                     pane.pending_size = (width as u32, height as u32);
                 }
             }
