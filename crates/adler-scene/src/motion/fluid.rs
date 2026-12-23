@@ -5,6 +5,7 @@ use taffy::NodeId;
 use super::{Affine, Pose, Spring};
 use crate::{Align, FluidTarget, GlassDrop, PopupPlacement, Side};
 
+const CONTENT_STRETCH: f32 = 0.45;
 const SPREAD: Spring = Spring {
     duration: 0.43,
     bounce: 0.235,
@@ -307,14 +308,14 @@ impl Fluid {
         } else {
             None
         };
-        let scale = (depth / length.max(1.0))
-            .min(breadth / span.max(1.0))
+        let scale = (extent[axis + 2] / length.max(1.0))
+            .min(extent[cross + 2] / span.max(1.0))
             .max(0.001);
-        let follow = smooth((1.0 - scale) / 0.1);
-        let across_shift = (offset + (breadth - span * scale) * 0.5) * follow;
+        let follow = CONTENT_STRETCH + (1.0 - CONTENT_STRETCH) * smooth((1.0 - scale) / 0.1);
+        let across_shift = (edge - across + (breadth + wider - span * scale) * 0.5) * follow;
         let along_shift =
-            along - rect[axis] + (top - along + (depth - length * scale) * 0.5) * follow;
-        let scale = 1.0 - (1.0 - scale) * follow;
+            along - rect[axis] + (far - along + (depth + longer - length * scale) * 0.5) * follow;
+        let scale = 1.0 + (scale - 1.0) * follow;
         let (dx, dy) = if vertical {
             (across_shift, along_shift)
         } else {

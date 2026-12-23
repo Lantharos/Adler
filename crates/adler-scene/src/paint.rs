@@ -360,13 +360,27 @@ impl Painter<'_> {
                 x + layout.padding.left + layout.border.left,
                 y + layout.padding.top + layout.border.top,
             );
+            let (content, scale, glyph_transform) = if self
+                .popup
+                .is_some_and(|frame| frame.content == affine && affine.scale() > 1.0)
+            {
+                let (x, y) = affine.apply(content);
+                let stretch = affine.scale();
+                (
+                    (x / stretch, y / stretch),
+                    scale * stretch,
+                    Affine::IDENTITY,
+                )
+            } else {
+                (content, scale, drawn.affine)
+            };
             let list = &mut self.list;
             let color = drawn.fade(typography.color);
             let emit_foreground = |list: &mut DisplayList, placed: PlacedGlyph| match placed.glyph {
                 Rasterized::Mask(glyph) => {
                     let size = [glyph.width as f32, glyph.height as f32];
                     let (rect, [cos, sin]) =
-                        drawn.affine.fold([placed.x, placed.y, size[0], size[1]]);
+                        glyph_transform.fold([placed.x, placed.y, size[0], size[1]]);
                     list.push_glyph(GlyphQuad {
                         rect,
                         uv: [glyph.u as f32, glyph.v as f32, size[0], size[1]],
@@ -376,7 +390,8 @@ impl Painter<'_> {
                 }
                 Rasterized::Color(glyph) => {
                     let [width, height] = glyph.size;
-                    let (rect, [cos, sin]) = drawn.affine.fold([placed.x, placed.y, width, height]);
+                    let (rect, [cos, sin]) =
+                        glyph_transform.fold([placed.x, placed.y, width, height]);
                     let image = Image {
                         id: glyph.id,
                         width: glyph.width,
@@ -404,7 +419,7 @@ impl Painter<'_> {
                 text_layout.glyphs(content, scale, self.atlas, |placed| {
                     if let Rasterized::Mask(glyph) = placed.glyph {
                         let size = [glyph.width as f32, glyph.height as f32];
-                        let (rect, [cos, sin]) = drawn.affine.fold(grown(
+                        let (rect, [cos, sin]) = glyph_transform.fold(grown(
                             [placed.x, placed.y, size[0], size[1]],
                             by,
                             shift,
