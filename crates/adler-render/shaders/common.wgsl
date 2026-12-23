@@ -1,6 +1,8 @@
 struct Frame {
     viewport: vec2<f32>,
     atlas: vec2<f32>,
+    fade: vec4<f32>,
+    cutout: vec4<f32>,
     clip_rect: vec4<f32>,
     clip_shape: vec4<f32>,
 }
@@ -50,14 +52,29 @@ fn clip_squircle_params() -> vec2<f32> {
 }
 
 fn clip_coverage_fast(pixel: vec2<f32>, clip_params: vec2<f32>) -> f32 {
+    var coverage = 1.0;
+    if frame.fade.z > 0.0 {
+        coverage *= smoothstep(0.0, frame.fade.z, pixel.y - frame.fade.x);
+    }
+    if frame.fade.w > 0.0 {
+        coverage *= smoothstep(0.0, frame.fade.w, frame.fade.y - pixel.y);
+    }
+    if frame.cutout.z > 0.0 {
+        let half_extent = frame.cutout.zw * 0.5;
+        let local = pixel - frame.cutout.xy - half_extent;
+        if all(abs(local) < half_extent + 0.5) {
+            let params = squircle_params(half_extent, frame.clip_shape.y);
+            coverage *= clamp(0.5 + squircle_distance_fast(local, half_extent, params), 0.0, 1.0);
+        }
+    }
     if clip_params.x <= 0.0 {
-        return 1.0;
+        return coverage;
     }
     let half_size = frame.clip_rect.zw * 0.5;
     let offset = pixel - frame.clip_rect.xy - half_size;
     let turn = frame.clip_shape.zw;
     let local = vec2<f32>(turn.x * offset.x + turn.y * offset.y, turn.x * offset.y - turn.y * offset.x);
-    return clamp(0.5 - squircle_distance_fast(local, half_size, clip_params), 0.0, 1.0);
+    return coverage * clamp(0.5 - squircle_distance_fast(local, half_size, clip_params), 0.0, 1.0);
 }
 
 const MOST_SHADOW_TAPS: i32 = 4;

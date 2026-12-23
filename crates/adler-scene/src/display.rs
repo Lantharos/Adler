@@ -26,6 +26,7 @@ impl GlassMaterial {
 pub struct GlassDrop {
     pub side: Side,
     pub center: i32,
+    pub tip: Option<i32>,
     pub width: i32,
     pub depth: i32,
     pub progress: i32,
@@ -93,12 +94,16 @@ pub struct ImageQuad {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct Rounding {
+    pub fade: [f32; 4],
+    pub cutout: [f32; 4],
     pub rect: [f32; 4],
     pub shape: [f32; 4],
 }
 
 impl Rounding {
     pub const NONE: Self = Self {
+        fade: [0.0; 4],
+        cutout: [0.0; 4],
         rect: [0.0; 4],
         shape: [0.0; 4],
     };

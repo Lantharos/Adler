@@ -604,6 +604,7 @@ impl App {
         let drop = list.drop.map(|drop| GlassDrop {
             side: side(drop.side),
             center: drop.center,
+            tip: drop.tip,
             width: drop.width,
             depth: drop.depth,
             progress: drop.progress,

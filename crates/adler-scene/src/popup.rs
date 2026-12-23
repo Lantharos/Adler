@@ -39,6 +39,12 @@ pub struct PopupPlacement {
     pub fluid: Option<FluidTarget>,
 }
 
+impl PopupPlacement {
+    pub fn point_anchor(self, rect: [f32; 4]) -> bool {
+        self.align == Align::Start && rect[2] <= 1.0 && rect[3] <= 1.0
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Popup {
     pub root: Node,

@@ -407,6 +407,7 @@ impl Scene {
             glass_material,
             popup,
             lifted: None,
+            lifted_lens: None,
             list: DisplayList::default(),
         };
         painter.node(

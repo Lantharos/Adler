@@ -193,6 +193,11 @@ impl Props {
                         props.visual.radius = radius;
                     }
                 }
+                "scrollFade" => {
+                    if let Some(fade) = as_sides::<2>(scope, val) {
+                        props.visual.scroll_fade = fade;
+                    }
+                }
                 "glass" => props.visual.glass = val.is_true(),
                 "glassShade" => props.visual.glass_shade = as_number(scope, val),
                 "glassFade" => {

@@ -196,6 +196,7 @@ pub fn run_script(
                 Request::FocusLayer(_) => {}
                 Request::Cursor(cursor) => window.set_cursor(match cursor {
                     Cursor::Default => CursorShape::Default,
+                    Cursor::Text => CursorShape::Text,
                     Cursor::Crosshair => CursorShape::Crosshair,
                     Cursor::Hidden => CursorShape::Hidden,
                     Cursor::Move => CursorShape::Move,

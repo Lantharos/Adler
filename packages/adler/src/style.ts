@@ -65,6 +65,7 @@ export interface Style extends Surface {
   boxShadow?: Shadow;
   iconShadow?: Shadow;
   clip?: boolean;
+  scrollFade?: [number, number];
   origin?: [number, number];
   delay?: number;
   settle?: "snappy" | "release" | "thrown" | "arrive" | "follow" | "smooth";

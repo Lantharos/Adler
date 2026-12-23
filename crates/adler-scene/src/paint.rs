@@ -28,6 +28,7 @@ pub(crate) struct Painter<'a> {
     pub(crate) list: DisplayList,
     pub(crate) popup: Option<DropFrame>,
     pub(crate) lifted: Option<(NodeId, Placement)>,
+    pub(crate) lifted_lens: Option<usize>,
 }
 
 #[derive(Clone, Copy)]
@@ -449,6 +450,7 @@ impl Painter<'_> {
             self.list.rounding = Rounding {
                 rect: pane,
                 shape: [frame.radius * scale, 0.0, 1.0, 0.0],
+                ..outer_rounding
             };
         } else if clips(scene, id) {
             let (folded, [cos, sin]) = drawn.affine.fold(pixels(rect, scale));
@@ -457,7 +459,14 @@ impl Painter<'_> {
                 self.list.rounding = Rounding {
                     rect: folded,
                     shape: [visual.radius * scale * drawn.affine.scale(), 0.0, cos, sin],
+                    ..outer_rounding
                 };
+            }
+            if visual.scroll_fade != [0.0; 2] {
+                let [top, bottom] = visual.scroll_fade.map(|length| {
+                    (length * scale * drawn.affine.scale()).clamp(0.0, folded[3] * 0.5)
+                });
+                self.list.rounding.fade = [folded[1], folded[1] + folded[3], top, bottom];
             }
         }
         self.children(id, inner, popup.is_some());

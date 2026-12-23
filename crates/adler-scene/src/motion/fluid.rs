@@ -49,6 +49,7 @@ pub(crate) struct DropFrame {
 pub(crate) struct Bridge {
     side: Side,
     center: f32,
+    tip: Option<f32>,
     width: f32,
     end: f32,
     overlap: f32,
@@ -68,6 +69,7 @@ impl Bridge {
         GlassDrop {
             side: self.side,
             center: self.center.round() as i32,
+            tip: self.tip.map(|tip| tip.round() as i32),
             width: self.width.round() as i32,
             depth: depth + self.overlap as i32,
             progress: (self.progress * 1000.0).round() as i32,
@@ -217,9 +219,11 @@ impl Fluid {
         } else {
             rect[axis]
         };
+        let point = placement.point_anchor(anchor);
         let seed = source.clamp(88.0, 136.0).min(span * 0.8);
         let pivot = match self.pointer {
             Some(point) => point[cross] - self.origin[cross] - across,
+            None if point => anchor[cross] - self.origin[cross] - across,
             None if source <= 1.0 || placement.from_center => {
                 anchor[cross] + source * 0.5 - self.origin[cross] - across
             }
@@ -269,13 +273,16 @@ impl Fluid {
                     (false, false) => Side::Left,
                 },
                 center,
+                tip: point.then_some(across + pivot),
                 width: wide,
-                end: if reverse {
+                end: if point {
+                    anchor[axis] - self.origin[axis]
+                } else if reverse {
                     along + length + gap
                 } else {
                     along - gap
                 },
-                overlap: placement.overlap,
+                overlap: if point { 0.0 } else { placement.overlap },
                 progress: phase,
             })
         } else {

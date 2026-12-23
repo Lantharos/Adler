@@ -16,6 +16,7 @@ impl Painter<'_> {
                 self.motions.lifted = Some(drag.node);
             }
         }
+        let first = self.list.batches.len();
         for index in 0..tree.child_count(id) {
             let child = tree.get_child_id(id, index);
             if self.motions.lifted == Some(child) {
@@ -27,7 +28,9 @@ impl Painter<'_> {
         if panel {
             self.motions.lifted = None;
             if let Some((child, placement)) = self.lifted.take() {
+                self.lifted_lens = Some(first);
                 self.node(child, placement);
+                self.lifted_lens = None;
                 let motion = &tree.get_node_context(child).expect("painted child").motion;
                 if motion.settle == crate::Spring::FOLLOW
                     || motion
@@ -131,6 +134,13 @@ impl Painter<'_> {
                 .with_alpha(visual.background.a * self.glass_material.tint());
         }
         if visual.lens {
+            if let Some(first) = self.lifted_lens.take() {
+                let cutout = pixels(rect, self.scale);
+                for batch in &mut self.list.batches[first..] {
+                    batch.rounding.cutout = cutout;
+                    batch.rounding.shape[1] = radius * self.scale;
+                }
+            }
             self.lens(rect, radius, opacity);
         }
     }

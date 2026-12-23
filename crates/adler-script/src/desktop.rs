@@ -102,6 +102,7 @@ pub enum Request {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cursor {
     Default,
+    Text,
     Crosshair,
     Hidden,
     Move,

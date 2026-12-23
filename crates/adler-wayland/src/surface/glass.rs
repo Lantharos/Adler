@@ -54,6 +54,7 @@ pub use kestrel_glass_v1::DropSide;
 pub struct GlassDrop {
     pub side: DropSide,
     pub center: i32,
+    pub tip: Option<i32>,
     pub width: i32,
     pub depth: i32,
     pub progress: i32,
@@ -101,13 +102,24 @@ impl Glass {
             && let Some(glass) = &self.glass
         {
             if let Some(drop) = drop {
-                glass.set_drop(
-                    drop.side,
-                    drop.center,
-                    drop.width,
-                    drop.depth,
-                    drop.progress,
-                );
+                if let Some(tip) = drop.tip {
+                    glass.set_point_drop(
+                        drop.side,
+                        drop.center,
+                        drop.width,
+                        drop.depth,
+                        drop.progress,
+                        tip,
+                    );
+                } else {
+                    glass.set_drop(
+                        drop.side,
+                        drop.center,
+                        drop.width,
+                        drop.depth,
+                        drop.progress,
+                    );
+                }
             } else {
                 glass.set_drop(DropSide::Top, 0, 0, 0, 0);
             }
