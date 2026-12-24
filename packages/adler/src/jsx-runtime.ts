@@ -47,6 +47,7 @@ function describe(id: number, props: AccessibleProps) {
 }
 
 export interface ViewProps extends AccessibleProps {
+  popupTarget?: string;
   class?: string;
   classes?: Style;
   style?: Style | (() => Style);
@@ -89,6 +90,7 @@ export interface PopupProps {
   fromCenter?: boolean;
   grab?: boolean;
   onKey?: (key: Key) => void;
+  onParentPress?: (target?: string) => void;
   onClose?: () => void;
   children?: Child;
 }
@@ -209,6 +211,7 @@ function view(props: ViewProps): AdlerNode {
   applyStyle(id, props);
   describe(id, props);
   if (onClick) host.on(id, "click", onClick);
+  if (props.popupTarget) host.popupTarget(id, props.popupTarget);
   if (onMiddleClick) host.on(id, "middleclick", onMiddleClick);
   if (onDrag) listenToDrag(id, onDrag);
   if (onScroll) host.on(id, "scroll", onScroll);
@@ -240,7 +243,7 @@ function popup(props: PopupProps): AdlerNode {
   const { fluid } = props;
   const margin = fluid === undefined ? 0 : 8;
   const overlap = margin && gap > 0 ? 2 : 0;
-  const place = (open?: boolean | number) => host.popup(id, side, align, gap, overlap, margin, shift, fromCenter, grab, props.fluidShape === "sheet", open);
+  const place = (open?: boolean | number) => host.popup(id, side, align, gap, overlap, margin, shift, fromCenter, grab, !!props.onParentPress, props.fluidShape === "sheet", open);
   if (typeof fluid === "function") createEffect(() => place(fluid()));
   else place(fluid);
   if (margin) {
@@ -258,6 +261,7 @@ function popup(props: PopupProps): AdlerNode {
       applyStyle(id, { style: pad({ ...props.classes, ...own }) });
     }
   } else applyStyle(id, props);
+  if (props.onParentPress) host.onParentPress(id, props.onParentPress);
   if (onClose) host.handle(id, "close", onClose);
   if (props.onKey) host.onSurfaceKey(id, props.onKey, true);
   adopt(id, children);

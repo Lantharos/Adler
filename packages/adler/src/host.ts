@@ -230,6 +230,7 @@ let nextId = 1;
 type Handler = (...args: number[]) => void;
 export type Listener = "click" | "middleclick" | "drag" | "scroll" | "menu" | "move" | "hover" | "files" | "givefiles" | "layout";
 
+const popupTargets = new Map<number, string>();
 const handlers = new Map<number, Map<string, Handler>>();
 const inkDrawnHandlers = new Map<number, (stroke: number, numbers: Float32Array) => void>();
 const inkErasedHandlers = new Map<number, (strokes: Uint32Array) => void>();
@@ -282,6 +283,7 @@ function forget(id: number) {
   children.get(id)?.forEach(forget);
   children.delete(id);
   parents.delete(id);
+  popupTargets.delete(id);
   handlers.delete(id);
   inkDrawnHandlers.delete(id);
   inkErasedHandlers.delete(id);
@@ -337,8 +339,14 @@ export const host = {
     ops.push(Op.Image, id, source, fit, tint);
     scheduleFlush();
   },
-  popup(id: number, side: string, align: string, gap: number, overlap: number, margin: number, shift: number, fromCenter: boolean, grab: boolean, sheet: boolean, fluid?: boolean | number) {
-    ops.push(Op.Popup, id, side, align, gap, overlap, margin, shift, fromCenter, grab, sheet, fluid);
+  popupTarget(id: number, name: string) {
+    popupTargets.set(id, name);
+  },
+  onParentPress(id: number, handler: (target?: string) => void) {
+    host.handle(id, "parentpress", target => handler(popupTargets.get(target)));
+  },
+  popup(id: number, side: string, align: string, gap: number, overlap: number, margin: number, shift: number, fromCenter: boolean, grab: boolean, parentPress: boolean, sheet: boolean, fluid?: boolean | number) {
+    ops.push(Op.Popup, id, side, align, gap, overlap, margin, shift, fromCenter, grab, parentPress, sheet, fluid);
     scheduleFlush();
   },
   decoration(id: number, toplevel: number) {

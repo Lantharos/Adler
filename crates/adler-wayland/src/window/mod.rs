@@ -117,6 +117,7 @@ impl Window {
             kestrel_glass: globals
                 .bind::<kestrel_glass_manager_v1::KestrelGlassManagerV1, _, _>(&qh, 1..=1, ())
                 .ok(),
+            window_manager: globals.bind(&qh, 3..=3, ()).ok(),
             window_previews: globals.bind(&qh, 1..=3, ()).ok(),
             wm_base: globals.bind(&qh, 3..=6, ()).ok(),
             seat: globals.bind::<wl_seat::WlSeat, _, _>(&qh, 1..=9, ())?,
@@ -280,6 +281,7 @@ impl Window {
         parent: SurfaceId,
         position: PopupPosition,
         grab: bool,
+        parent_press: bool,
     ) -> Result<SurfaceId, Error> {
         let wm_base = self
             .globals
@@ -321,6 +323,9 @@ impl Window {
         }
         if grab {
             popup.grab(&self.globals.seat, self.state.last_serial);
+            if parent_press && let Some(manager) = &self.globals.window_manager {
+                manager.handle_parent_press(&popup);
+            }
         }
         pane.surface.commit();
         pane.popup = Some(PopupObjects::new(xdg_surface, popup));

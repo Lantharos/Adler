@@ -37,6 +37,7 @@ pub struct PopupPlacement {
     pub shift: f32,
     pub from_center: bool,
     pub grab: bool,
+    pub parent_press: bool,
     pub sheet: bool,
     pub fluid: Option<FluidTarget>,
 }
@@ -61,11 +62,8 @@ impl Scene {
         self.roots.insert(node.0, root);
     }
 
-    pub fn anchor_popup(&mut self, popup: Popup, [x, y, w, h]: [f32; 4]) {
-        if popup.placement.fluid.is_none() {
-            return;
-        }
-        let parent = self.root_of(popup.anchor);
+    pub fn anchor_popup(&mut self, root: Node, anchor: Node, [x, y, w, h]: [f32; 4]) {
+        let parent = self.root_of(anchor);
         let pointer = [self.pointer_at, self.other.pointer_at]
             .into_iter()
             .flatten()
@@ -73,10 +71,7 @@ impl Scene {
                 root == parent && (x..=x + w).contains(&px) && (y..=y + h).contains(&py)
             })
             .map(|(_, point)| point);
-        let surface = self
-            .roots
-            .get_mut(&popup.root.0)
-            .expect("popup is attached");
+        let surface = self.roots.get_mut(&root.0).expect("popup is attached");
         surface.fluid.get_or_insert_with(Box::default).pointer = pointer;
     }
 

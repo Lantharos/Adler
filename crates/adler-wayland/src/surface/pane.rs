@@ -1,6 +1,7 @@
 use kestrel_protocols::alert_shell::client::kestrel_alert_sheet_v1::KestrelAlertSheetV1;
 use kestrel_protocols::decoration::client::kestrel_decoration_v1::KestrelDecorationV1;
 use kestrel_protocols::glass::client::{kestrel_glass_manager_v1, kestrel_glass_v1};
+use kestrel_protocols::window::client::kestrel_window_manager_v1::KestrelWindowManagerV1;
 use kestrel_protocols::window_preview::client::kestrel_window_preview_manager_v1::KestrelWindowPreviewManagerV1;
 use wayland_client::protocol::{wl_compositor, wl_seat, wl_surface};
 use wayland_client::{Proxy, QueueHandle};
@@ -43,6 +44,7 @@ pub(crate) struct Globals {
     pub(crate) syncobj: wp_linux_drm_syncobj_manager_v1::WpLinuxDrmSyncobjManagerV1,
     pub(crate) effects: Option<ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1>,
     pub(crate) kestrel_glass: Option<kestrel_glass_manager_v1::KestrelGlassManagerV1>,
+    pub(crate) window_manager: Option<KestrelWindowManagerV1>,
     pub(crate) window_previews: Option<KestrelWindowPreviewManagerV1>,
     pub(crate) wm_base: Option<xdg_wm_base::XdgWmBase>,
     pub(crate) seat: wl_seat::WlSeat,

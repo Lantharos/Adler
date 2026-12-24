@@ -6,11 +6,9 @@ use crate::app::{App, Kind, Shown};
 use crate::placement::position;
 
 impl App {
-    pub(crate) fn pointing_at_popup_layer(&self) -> bool {
-        let Some(layer) = self.scene.pointer_layer() else {
-            return false;
-        };
-        self.scene.popups().any(|popup| {
+    pub(crate) fn popup_over_pointer_layer(&self) -> Option<Popup> {
+        let layer = self.scene.pointer_layer()?;
+        self.scene.popups().find(|popup| {
             popup.placement.grab
                 && !self.dismissed.contains(&popup.root)
                 && self.scene.root_of(popup.anchor) == layer
@@ -76,7 +74,10 @@ impl App {
         match self.surface_of(popup.root) {
             Some(id) => {
                 let shown = &self.surfaces[&id];
-                if shown.frame_pending || !shown.configured {
+                if shown.frame_pending
+                    || !shown.configured
+                    || (shown.needs_commit && self.scene.resizing(popup.root))
+                {
                     return Ok(true);
                 }
                 let (width, height) = self.scene.content_size(popup.root);
@@ -94,12 +95,17 @@ impl App {
             }
             None => {
                 let wanted = position(rect, self.scene.frame_size(popup.root), popup.placement);
-                let id = self
-                    .window
-                    .open_popup(parent, wanted, popup.placement.grab)?;
+                let id = self.window.open_popup(
+                    parent,
+                    wanted,
+                    popup.placement.grab,
+                    popup.placement.parent_press,
+                )?;
                 self.renderer
                     .add_surface(id.0, self.window.physical_size(id));
-                self.scene.anchor_popup(popup, rect);
+                if popup.placement.fluid.is_some() {
+                    self.scene.anchor_popup(popup.root, popup.anchor, rect);
+                }
                 self.surfaces.insert(id, Shown::popup(popup.root, wanted));
             }
         }

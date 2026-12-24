@@ -21,6 +21,7 @@ pub enum Event {
     Inked(Node, Inked),
     Files(Node, Vec<String>, [f32; 2]),
     Dismissed(Node),
+    ParentPress(Node, Option<Node>),
     SheetColor(Node, [u32; 3]),
     Key(Key),
     KeyReleased(Key),
@@ -465,9 +466,13 @@ impl App {
                 pressed,
             } => {
                 if !agent {
-                    if pressed && self.pointing_at_popup_layer() {
+                    if pressed && let Some(popup) = self.popup_over_pointer_layer() {
                         self.dismiss_press = true;
-                        return self.scene.press_hovered();
+                        let target = self.scene.press_hovered();
+                        if popup.placement.parent_press {
+                            events.push(Event::ParentPress(popup.root, target));
+                        }
+                        return;
                     }
                     if !pressed && std::mem::take(&mut self.dismiss_press) {
                         return self.scene.cancel_pointer_press();

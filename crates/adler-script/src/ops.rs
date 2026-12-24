@@ -157,6 +157,9 @@ pub(crate) fn decode<'s>(
                 let Some(grab) = next(scope, &mut index) else {
                     break;
                 };
+                let Some(parent_press) = next(scope, &mut index) else {
+                    break;
+                };
                 let Some(sheet) = next(scope, &mut index) else {
                     break;
                 };
@@ -185,6 +188,7 @@ pub(crate) fn decode<'s>(
                         shift: shift.number_value(scope).unwrap_or_default() as f32,
                         from_center: from_center.boolean_value(scope),
                         grab: grab.boolean_value(scope),
+                        parent_press: parent_press.boolean_value(scope),
                         sheet: sheet.boolean_value(scope),
                         fluid: if fluid.is_number() {
                             Some(FluidTarget::Track(

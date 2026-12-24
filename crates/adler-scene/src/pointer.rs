@@ -170,7 +170,7 @@ impl Scene {
         Some(root)
     }
 
-    pub fn press_hovered(&mut self) {
+    pub fn press_hovered(&mut self) -> Option<Node> {
         self.pressed = self.hovered;
         if let Some(id) = self.pressed
             && self
@@ -186,6 +186,7 @@ impl Scene {
             });
         }
         self.restyle(self.pressed);
+        self.pressed.map(Node)
     }
 
     pub fn pointer_button(&mut self, pressed: bool) -> Vec<PointerEvent> {

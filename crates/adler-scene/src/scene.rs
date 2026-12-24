@@ -9,7 +9,7 @@ use crate::damage::DamageTracker;
 use crate::element::States;
 use crate::ink::{Ink, Inked, Pen};
 use crate::interaction::Group;
-use crate::motion::{Affine, DropFrame, Fluid, Motions, Resize};
+use crate::motion::{Affine, DropFrame, Fluid, Motions, Pose, Resize};
 use crate::paint::{Painter, Placement};
 use crate::pointer::{Drag, Tap};
 use crate::popup::PopupPlacement;
@@ -218,17 +218,31 @@ impl Scene {
             || surface.frame.as_ref().is_some_and(Resize::moving)
     }
 
+    pub fn resizing(&self, root: Node) -> bool {
+        self.surface(root)
+            .frame
+            .as_ref()
+            .is_some_and(Resize::moving)
+    }
+
+    fn popup_holder(&self, root: Node) -> Option<NodeId> {
+        (self.tree.child_count(root.0) > 0).then(|| self.tree.get_child_id(root.0, 0))
+    }
+
     pub fn frame_size(&mut self, root: Node) -> (f32, f32) {
         let (width, height) = self.content_size(root);
-        let still = self.still;
-        let surface = self.surface_mut(root);
+        let still = self.still || self.reduced;
+        let surface = self.surface(root);
         let forming = surface.popup.is_some_and(|popup| popup.fluid.is_some())
             && surface
                 .fluid
                 .as_ref()
                 .and_then(|fluid| fluid.shown)
-                .is_none_or(|frame| frame.opacity < 1.0);
-        if still || forming {
+                .is_none_or(|frame| {
+                    frame.opacity < 1.0 && self.popup_holder(root) == Some(frame.holder)
+                });
+        let surface = self.surface_mut(root);
+        if still || (forming && !surface.frame.as_ref().is_some_and(Resize::moving)) {
             surface.frame = None;
         }
         let frame = surface
@@ -349,16 +363,22 @@ impl Scene {
         let open = placement.fluid?;
         let owner = surface.owner?;
         let anchor = self.rect(Node(owner))?;
-        if self.tree.child_count(root.0) == 0 {
-            return None;
-        }
-        let holder = self.tree.get_child_id(root.0, 0);
+        let holder = self.popup_holder(root)?;
         let radius = self.tree.get_node_context(holder)?.visual.radius;
         let mut rect = self.rect(Node(holder))?;
+        let replaced = surface
+            .fluid
+            .as_ref()
+            .and_then(|fluid| fluid.shown)
+            .is_some_and(|frame| frame.holder != holder);
+        let width = rect[2];
         if let Some(frame) = &surface.frame {
             let size = self.tree.layout(root.0).ok()?.size;
             rect[2] = (rect[2] + frame.shown[0] - size.width).max(0.0);
             rect[3] = (rect[3] + frame.shown[1] - size.height).max(0.0);
+        }
+        if replaced {
+            self.anchor_popup(root, Node(owner), anchor);
         }
         let instant = self.still || self.reduced;
         let fluid = self
@@ -366,7 +386,11 @@ impl Scene {
             .fluid
             .get_or_insert_with(Box::default);
         let progress = fluid.progress(open, instant);
-        let frame = fluid.frame(holder, placement, anchor, rect, radius, progress);
+        let mut frame = fluid.frame(holder, placement, anchor, rect, radius, progress);
+        if placement.sheet && width != rect[2] {
+            let center = Pose::new((rect[2] - width) * 0.5, 0.0, 1.0, 0.0, 1.0);
+            frame.content = frame.content.then(Affine::around((0.0, 0.0), center));
+        }
         fluid.shown = Some(frame);
         Some(frame)
     }

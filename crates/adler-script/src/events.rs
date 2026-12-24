@@ -378,6 +378,23 @@ impl Script {
         })
     }
 
+    pub fn parent_press(&mut self, node: Node, target: Option<Node>) -> Result<(), Error> {
+        let Some(&id) = self.ids.get(&node) else {
+            return Ok(());
+        };
+        let target = target.and_then(|target| self.ids.get(&target).copied());
+        self.call("dispatch", |scope| {
+            let mut args = vec![
+                v8::Integer::new_from_unsigned(scope, id).into(),
+                v8::String::new(scope, "parentpress").expect("short").into(),
+            ];
+            if let Some(target) = target {
+                args.push(v8::Integer::new_from_unsigned(scope, target).into());
+            }
+            args
+        })
+    }
+
     pub fn dispatch(&mut self, node: Node, event: &str, numbers: &[f32]) -> Result<(), Error> {
         let Some(&id) = self.ids.get(&node) else {
             return Ok(());

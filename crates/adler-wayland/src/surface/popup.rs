@@ -1,8 +1,11 @@
+use kestrel_protocols::window::client::kestrel_window_manager_v1::KestrelWindowManagerV1;
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
 use wayland_protocols::xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_wm_base};
 
 use crate::state::State;
 use crate::surface::pane::SurfaceId;
+
+delegate_noop!(State: KestrelWindowManagerV1);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Direction {

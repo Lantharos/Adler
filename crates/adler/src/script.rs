@@ -73,6 +73,7 @@ pub fn run_script(
                 Event::Pointer(pointer) => script.pointer(pointer)?,
                 Event::Inked(node, inked) => script.inked(node, &inked)?,
                 Event::Files(node, uris, position) => script.files(node, &uris, position)?,
+                Event::ParentPress(node, target) => script.parent_press(node, target)?,
                 Event::Dismissed(node) => script.dispatch(node, "close", &[])?,
                 Event::SheetColor(node, color) => {
                     script.dispatch(node, "color", &color.map(|channel| channel as f32))?
