@@ -15,7 +15,7 @@ use crate::icu;
 use crate::natives;
 use crate::ops::{Detached, Op, Pending};
 use crate::timers::Timers;
-use adler_apps::Apps;
+use adler_apps::{AppChanges, Apps};
 
 pub struct ScriptKey<'a> {
     pub name: &'a str,
@@ -138,6 +138,16 @@ impl Script {
             }
             smallvec![object.into()]
         })
+    }
+
+    pub fn apps_changed(&mut self, scene: &mut Scene, changes: AppChanges) -> Result<bool, Error> {
+        let apps = self.isolate.get_slot_mut::<Apps>().expect("set at startup");
+        let updated = apps.invalidate(&changes);
+        let windows = self.images.refresh(scene, &changes);
+        if updated {
+            self.call("appsChanged", |_| smallvec![])?;
+        }
+        Ok(updated || windows)
     }
 
     pub fn toplevels(&mut self, toplevels: &[Toplevel]) -> Result<(), Error> {
@@ -477,6 +487,7 @@ impl Script {
                     };
                     let removed = scene.remove(node);
                     for node in removed {
+                        self.images.removed(node);
                         if let Some(id) = self.ids.remove(&node) {
                             self.nodes.remove(&id);
                             self.popups.remove(&id);
@@ -508,7 +519,7 @@ impl Script {
                 }
                 Op::Image(id, source, fit, tint) => {
                     if let Some(&node) = self.nodes.get(&id) {
-                        self.images.apply(scene, node, &source, fit, tint);
+                        self.images.apply(scene, node, source, fit, tint);
                     }
                 }
                 Op::Preview(id, toplevel) => {

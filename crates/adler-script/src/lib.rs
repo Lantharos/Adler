@@ -8,8 +8,8 @@ mod runtime;
 mod timers;
 
 pub use adler_apps::{
-    FoundApp, InstalledApp, data_folders, find_app, find_icon, installed_apps,
-    set_launch_environment,
+    AppChanges, AppWatch, FoundApp, InstalledApp, data_folders, find_app, find_icon,
+    installed_apps, set_launch_environment,
 };
 pub use desktop::{Cursor, LayerSize, Request, Toplevel};
 pub use events::{ListedProperty, ListedSource, ScreenOutput};

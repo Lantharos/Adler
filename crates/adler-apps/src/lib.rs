@@ -2,6 +2,8 @@ mod entry;
 mod icons;
 mod programs;
 mod steam;
+mod watch;
+pub use watch::{AppChanges, AppWatch};
 
 pub use entry::Action;
 pub use icons::find_icon;
@@ -28,6 +30,7 @@ pub fn set_launch_environment(variables: Vec<(String, String)>) {
 
 #[derive(Clone, Debug, Default)]
 pub struct AppInfo {
+    icon_name: Option<String>,
     pub comment: Option<String>,
     pub actions: Vec<Action>,
     pub name: String,
@@ -173,7 +176,11 @@ fn info_of(dirs: &[PathBuf], entry: Entry) -> Option<AppInfo> {
         comment: entry.comment,
         keywords: entry.keywords,
         actions: entry.actions,
-        icon: entry.icon.and_then(|icon| icons::app_icon(dirs, &icon)),
+        icon: entry
+            .icon
+            .as_deref()
+            .and_then(|icon| icons::app_icon(dirs, icon)),
+        icon_name: entry.icon,
         opens_files: entry.exec.as_deref().is_some_and(opens_files),
         exec: entry.exec,
         categories: entry.categories,

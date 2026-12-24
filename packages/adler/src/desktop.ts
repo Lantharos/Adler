@@ -7,11 +7,12 @@ const [starting, setStarting] = createSignal<string[]>([]);
 const [screenSize, setScreenSize] = createSignal<Screen>({ width: 0, height: 0 });
 const [outputList, setOutputs] = createSignal<Output[]>([]);
 const [displaysAwake, setDisplaysAwake] = createSignal(true);
-const [appLanguage, setAppLanguageSignal] = createSignal("");
+const [appRevision, setAppRevision] = createSignal(0);
 const [workspaceList, setWorkspaces] = createSignal<Workspaces>({ count: 1, active: 0 });
 const pointedListeners = new Set<(workspaces: Workspaces) => void>();
 const feeds = new Map<string, [Accessor<unknown>, Setter<unknown>]>();
 
+adler.appsChanged = () => setAppRevision((revision) => revision + 1);
 adler.toplevels = setList;
 adler.launching = setStarting;
 adler.screen = (width, height) =>
@@ -61,7 +62,7 @@ export function controlToplevel(id: number, action: ToplevelAction): void {
 }
 
 export function app(appId: string): AppInfo {
-  appLanguage();
+  appRevision();
   return adler.app(appId);
 }
 
@@ -70,13 +71,13 @@ export function appRunning(program: string): string | null {
 }
 
 export function apps(): AppInfo[] {
-  appLanguage();
+  appRevision();
   return adler.apps();
 }
 
 export function setAppLanguage(tag: string): void {
   adler.appLanguage(tag);
-  setAppLanguageSignal(tag);
+  adler.appsChanged();
 }
 
 export function symbol(name: string): string {

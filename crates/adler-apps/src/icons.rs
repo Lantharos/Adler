@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 
 use super::entry::data_dirs;
 
-const ICON_SIZES: [&str; 7] = [
+pub(crate) const ICON_SIZES: [&str; 7] = [
     "scalable", "512x512", "256x256", "128x128", "96x96", "64x64", "48x48",
 ];
 const SYMBOL_THEMES: [&str; 2] = ["Mochi", "Adwaita"];

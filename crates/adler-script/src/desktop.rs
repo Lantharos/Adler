@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
+use adler_apps::AppChanges;
 use adler_scene::{Color, Fit, Image, Node, Picture, Scene};
 
 const SVG_SIZE: u32 = 256;
@@ -133,6 +134,7 @@ const MAX_CACHED_ICONS: usize = 512;
 #[derive(Default)]
 pub(crate) struct Images {
     loaded: HashMap<String, Option<Image>>,
+    icons: HashMap<Node, (String, Fit, Option<Color>)>,
     window_icons: HashMap<u32, (Arc<[u8]>, String)>,
     icon_names: HashMap<String, Option<String>>,
 }
@@ -214,20 +216,61 @@ impl Images {
         loaded
     }
 
+    pub(crate) fn removed(&mut self, node: Node) {
+        self.icons.remove(&node);
+    }
+
+    pub(crate) fn refresh(&mut self, scene: &mut Scene, changes: &AppChanges) -> bool {
+        let before = self.icon_names.len();
+        self.icon_names.retain(|name, resolved| {
+            !(changes.changed_icon(name) || changes.retry_missing() && resolved.is_none())
+        });
+        let changed = |source: &str| changes.changed_path(Path::new(source));
+        let reload: Vec<_> = self
+            .icons
+            .iter()
+            .filter(|(_, (source, _, _))| {
+                changed(source)
+                    || changes.retry_missing() && matches!(self.loaded.get(source), Some(None))
+            })
+            .map(|(&node, picture)| (node, picture.clone()))
+            .collect();
+        self.loaded.retain(|source, image| {
+            !(app_image(source) && (changed(source) || changes.retry_missing() && image.is_none()))
+        });
+        for (node, (source, fit, tint)) in reload {
+            if Path::new(&source).is_file() {
+                self.apply(scene, node, source, fit, tint);
+            } else {
+                scene.set_image(node, None);
+            }
+        }
+        before != self.icon_names.len()
+    }
+
     pub(crate) fn apply(
         &mut self,
         scene: &mut Scene,
         node: Node,
-        source: &str,
+        source: String,
         fit: Fit,
         tint: Option<Color>,
     ) {
         let picture = (!source.is_empty())
-            .then(|| self.load(source))
+            .then(|| self.load(&source))
             .flatten()
             .map(|image| Picture { image, fit, tint });
+        if app_image(&source) {
+            self.icons.insert(node, (source, fit, tint));
+        } else {
+            self.icons.remove(&node);
+        }
         scene.set_image(node, picture);
     }
+}
+
+fn app_image(source: &str) -> bool {
+    source.starts_with('/') && (source.contains("/icons/hicolor/") || source.contains("/pixmaps/"))
 }
 
 fn open(source: &str) -> Result<Image, adler_scene::Error> {

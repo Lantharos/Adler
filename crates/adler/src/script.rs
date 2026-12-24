@@ -1,11 +1,14 @@
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
+use std::os::fd::AsFd;
+use std::time::{Duration, Instant};
 
 use adler_scene::taffy::prelude::*;
 use adler_scene::{Node, Scene, Visual};
 use adler_script::{
-    Cursor, ListedProperty, ListedSource, Request, ScreenOutput, Script, ScriptKey, Toplevel,
+    AppChanges, AppWatch, Cursor, ListedProperty, ListedSource, Request, ScreenOutput, Script,
+    ScriptKey, Toplevel,
 };
 use adler_wayland::{
     CursorShape, DragIcon, Motion, Peek, Placement, ShortcutOptions, ShortcutPhase, SurfaceId,
@@ -34,6 +37,12 @@ pub fn run_script(
         },
         Visual::default(),
     );
+    let mut watch = options
+        .list_toplevels
+        .then(|| AppWatch::new(None))
+        .transpose()?;
+    let mut changes = AppChanges::default();
+    let mut refresh = None;
     let mut script = {
         let first: Vec<Update> = feeds.iter_mut().flat_map(|feed| feed.read()).collect();
         let topics: Vec<_> = first
@@ -58,6 +67,10 @@ pub fn run_script(
                 watched.push(index);
                 wake.fds.push(fd);
             }
+        }
+        if let Some(watch) = &watch {
+            wake.fds.push(watch.as_fd());
+            wake.deadline = wake.deadline.into_iter().chain(refresh).min();
         }
         let Some(events) = app.wait(wake)? else {
             return Ok(());
@@ -92,8 +105,25 @@ pub fn run_script(
                     script.key(script_key(&key, false), app.keyboard_root(key.agent))?
                 }
                 Event::Scroll(delta) => script.scroll(delta)?,
+                Event::Ready(index) if index == watched.len() => {
+                    if let Some(watch) = &mut watch {
+                        watch.drain(&mut changes)?;
+                        if !changes.is_empty() {
+                            refresh
+                                .get_or_insert_with(|| Instant::now() + Duration::from_millis(150));
+                        }
+                    }
+                }
                 Event::Ready(index) => emit(&mut script, feeds[watched[index]].read())?,
-                Event::Due => script.fire_due()?,
+                Event::Due => {
+                    if refresh.is_some_and(|deadline| deadline <= Instant::now()) {
+                        refresh = None;
+                        if script.apps_changed(app.scene(), std::mem::take(&mut changes))? {
+                            relist(&app, &mut script, &mut last_launching)?;
+                        }
+                    }
+                    script.fire_due()?;
+                }
                 Event::Shortcut(event) => script.shortcut(
                     event.id,
                     phase_name(event.phase),

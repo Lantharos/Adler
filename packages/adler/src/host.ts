@@ -203,6 +203,7 @@ declare global {
     files(node: number, uris: string[], x: number, y: number): void;
     key(key: Key & { root: number }): void;
     scroll(delta: number): void;
+    appsChanged(): void;
     toplevels(toplevels: Toplevel[]): void;
     launching(appIds: string[]): void;
     screen(width: number, height: number): void;
