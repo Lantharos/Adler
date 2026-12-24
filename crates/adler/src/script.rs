@@ -34,24 +34,31 @@ pub fn run_script(
         },
         Visual::default(),
     );
-    let first: Vec<Update> = feeds.iter_mut().flat_map(|feed| feed.read()).collect();
-    let topics: Vec<(&str, &str)> = first
-        .iter()
-        .map(|update| (update.topic, update.json.as_str()))
-        .collect();
-    let mut script = Script::new(source, &topics)?;
+    let mut script = {
+        let first: Vec<Update> = feeds.iter_mut().flat_map(|feed| feed.read()).collect();
+        let topics: Vec<_> = first
+            .iter()
+            .map(|update| (update.topic, update.json.as_str()))
+            .collect();
+        Script::new(source, &topics)?
+    };
     script.apply(&mut scene);
     let mut app = App::with_text(options, scene, script.fonts())?;
     let mut placed = HashMap::new();
     let mut last_launching: Option<Vec<String>> = None;
+    let mut watched = Vec::with_capacity(feeds.len());
     loop {
-        let watched: Vec<usize> = (0..feeds.len())
-            .filter(|&index| feeds[index].fd().is_some())
-            .collect();
-        let wake = Wake {
+        let mut wake = Wake {
             deadline: script.next_deadline(),
-            fds: feeds.iter().filter_map(|feed| feed.fd()).collect(),
+            fds: Default::default(),
         };
+        watched.clear();
+        for (index, feed) in feeds.iter().enumerate() {
+            if let Some(fd) = feed.fd() {
+                watched.push(index);
+                wake.fds.push(fd);
+            }
+        }
         let Some(events) = app.wait(wake)? else {
             return Ok(());
         };

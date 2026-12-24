@@ -5,6 +5,7 @@ use std::sync::Once;
 
 use adler_scene::taffy::Style;
 use adler_scene::{Element, Image, Node, PopupPlacement, Scene, TextSystem};
+use smallvec::{SmallVec, smallvec};
 
 use std::time::Instant;
 
@@ -108,7 +109,6 @@ impl Script {
             .unwrap_or(0);
         self.call("key", |scope| {
             let object = v8::Object::new(scope);
-            let text = key.text.map(String::from);
             let set = |scope: &mut v8::PinScope, name: &str, value: v8::Local<v8::Value>| {
                 let name = v8::String::new(scope, name).expect("short");
                 object.set(scope, name.into(), value);
@@ -117,8 +117,10 @@ impl Script {
                 .expect("key names are short")
                 .into();
             set(scope, "key", name);
-            let text = match text {
-                Some(text) => v8::String::new(scope, &text).expect("one character").into(),
+            let text = match key.text {
+                Some(text) => v8::String::new(scope, text.encode_utf8(&mut [0; 4]))
+                    .expect("one character")
+                    .into(),
                 None => v8::null(scope).into(),
             };
             set(scope, "text", text);
@@ -134,7 +136,7 @@ impl Script {
                 let value = v8::Boolean::new(scope, value).into();
                 set(scope, field, value);
             }
-            vec![object.into()]
+            smallvec![object.into()]
         })
     }
 
@@ -274,13 +276,13 @@ impl Script {
                     object.into()
                 })
                 .collect();
-            vec![v8::Array::new_with_elements(scope, &items).into()]
+            smallvec![v8::Array::new_with_elements(scope, &items).into()]
         })
     }
 
     pub fn scroll(&mut self, delta: f32) -> Result<(), Error> {
         self.call("scroll", |scope| {
-            vec![v8::Number::new(scope, f64::from(delta)).into()]
+            smallvec![v8::Number::new(scope, f64::from(delta)).into()]
         })
     }
 
@@ -288,7 +290,7 @@ impl Script {
         self.call("emit", |scope| {
             let topic = v8::String::new(scope, topic).expect("topics are short");
             let value = parse_json_or_null(scope, json);
-            vec![topic.into(), value]
+            smallvec![topic.into(), value]
         })
     }
 
@@ -313,7 +315,7 @@ impl Script {
                 .iter()
                 .map(|&id| v8::Integer::new_from_unsigned(scope, id).into())
                 .collect();
-            vec![v8::Array::new_with_elements(scope, &ids).into()]
+            smallvec![v8::Array::new_with_elements(scope, &ids).into()]
         })
     }
 
@@ -553,7 +555,9 @@ impl Script {
     pub(crate) fn call(
         &mut self,
         name: &'static str,
-        arguments: impl for<'s> FnOnce(&mut v8::PinScope<'s, '_>) -> Vec<v8::Local<'s, v8::Value>>,
+        arguments: impl for<'s> FnOnce(
+            &mut v8::PinScope<'s, '_>,
+        ) -> SmallVec<[v8::Local<'s, v8::Value>; 8]>,
     ) -> Result<(), Error> {
         v8::scope!(let scope, &mut self.isolate);
         let context = v8::Local::new(scope, &self.context);

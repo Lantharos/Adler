@@ -2,6 +2,7 @@ use std::os::fd::OwnedFd;
 use std::time::Instant;
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use smallvec::SmallVec;
 
 use std::collections::HashMap;
 use wayland_client::backend::WaylandError;
@@ -423,7 +424,7 @@ impl Window {
 
     pub fn wait(&mut self, wake: Wake<'_>) -> Result<Changes, Error> {
         self.queue.dispatch_pending(&mut self.state)?;
-        let mut ready = Vec::new();
+        let mut ready = SmallVec::new();
         let mut due = false;
         while self.state.changes.is_empty()
             && self.state.input.is_empty()
@@ -462,8 +463,7 @@ impl Window {
                 } else {
                     PollFlags::IN
                 };
-                let mut fds: Vec<PollFd> =
-                    Vec::with_capacity(2 + usize::from(dropped.is_some()) + wake.fds.len());
+                let mut fds = SmallVec::<[PollFd; 36]>::new();
                 fds.push(PollFd::new(&connection, conn_flags));
                 if let Some(dropped) = &dropped {
                     fds.push(PollFd::new(dropped, PollFlags::IN));
@@ -489,10 +489,9 @@ impl Window {
                         .filter(|(_, fd)| !fd.revents().is_empty())
                         .map(|(index, _)| index),
                 );
-                if fds[0].revents().contains(PollFlags::IN)
-                    || fds[0].revents().contains(PollFlags::HUP)
-                    || fds[0].revents().contains(PollFlags::ERR)
-                {
+                let events = fds[0].revents();
+                drop(fds);
+                if events.intersects(PollFlags::IN | PollFlags::HUP | PollFlags::ERR) {
                     match guard.read() {
                         Ok(_) => {}
                         Err(WaylandError::Io(error))

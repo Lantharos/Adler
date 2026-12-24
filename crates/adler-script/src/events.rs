@@ -1,5 +1,7 @@
 use adler_scene::{Inked, Node, PointerEvent};
 
+use smallvec::smallvec;
+
 use crate::{Error, Script};
 
 pub struct ListedSource<'a> {
@@ -71,7 +73,7 @@ impl Script {
                     let buffer = v8::ArrayBuffer::with_backing_store(scope, &store);
                     let array = v8::Float32Array::new(scope, buffer, 0, count)
                         .expect("backing store matches float count");
-                    vec![
+                    smallvec![
                         v8::Integer::new_from_unsigned(scope, node_id).into(),
                         v8::Integer::new_from_unsigned(scope, stroke_id).into(),
                         array.into(),
@@ -89,7 +91,7 @@ impl Script {
                     let buffer = v8::ArrayBuffer::with_backing_store(scope, &store);
                     let array = v8::Uint32Array::new(scope, buffer, 0, count)
                         .expect("backing store matches u32 count");
-                    vec![
+                    smallvec![
                         v8::Integer::new_from_unsigned(scope, node_id).into(),
                         array.into(),
                     ]
@@ -104,7 +106,7 @@ impl Script {
 
     pub fn screen(&mut self, (width, height): (u32, u32)) -> Result<(), Error> {
         self.call("screen", |scope| {
-            vec![
+            smallvec![
                 v8::Integer::new_from_unsigned(scope, width).into(),
                 v8::Integer::new_from_unsigned(scope, height).into(),
             ]
@@ -157,7 +159,7 @@ impl Script {
                     object.into()
                 })
                 .collect();
-            vec![v8::Array::new_with_elements(scope, &items).into()]
+            smallvec![v8::Array::new_with_elements(scope, &items).into()]
         })
     }
 
@@ -173,7 +175,7 @@ impl Script {
                 Some(name) => v8::String::new(scope, name).expect("short").into(),
                 None => v8::undefined(scope).into(),
             };
-            vec![
+            smallvec![
                 v8::Integer::new_from_unsigned(scope, id).into(),
                 v8::String::new(scope, phase).expect("short").into(),
                 output,
@@ -184,7 +186,7 @@ impl Script {
 
     pub fn lock_keys(&mut self, caps_lock: bool, num_lock: bool) -> Result<(), Error> {
         self.call("lockKeys", |scope| {
-            vec![
+            smallvec![
                 v8::Boolean::new(scope, caps_lock).into(),
                 v8::Boolean::new(scope, num_lock).into(),
             ]
@@ -193,13 +195,13 @@ impl Script {
 
     pub fn displays(&mut self, on: bool) -> Result<(), Error> {
         self.call("displaysEvent", |scope| {
-            vec![v8::Boolean::new(scope, on).into()]
+            smallvec![v8::Boolean::new(scope, on).into()]
         })
     }
 
     pub fn workspaces(&mut self, count: u32, active: u32) -> Result<(), Error> {
         self.call("workspacesEvent", |scope| {
-            vec![
+            smallvec![
                 v8::Integer::new_from_unsigned(scope, count).into(),
                 v8::Integer::new_from_unsigned(scope, active).into(),
             ]
@@ -208,7 +210,7 @@ impl Script {
 
     pub fn workspace_pointed(&mut self, active: u32, count: u32) -> Result<(), Error> {
         self.call("workspacePointedEvent", |scope| {
-            vec![
+            smallvec![
                 v8::Integer::new_from_unsigned(scope, active).into(),
                 v8::Integer::new_from_unsigned(scope, count).into(),
             ]
@@ -223,7 +225,7 @@ impl Script {
         velocity: f32,
     ) -> Result<(), Error> {
         self.call("swipeEvent", |scope| {
-            vec![
+            smallvec![
                 v8::Integer::new_from_unsigned(scope, id).into(),
                 v8::String::new(scope, phase).expect("short").into(),
                 v8::Number::new(scope, f64::from(progress)).into(),
@@ -234,13 +236,13 @@ impl Script {
 
     pub fn motion(&mut self, motion: &str) -> Result<(), Error> {
         self.call("motionEvent", |scope| {
-            vec![v8::String::new(scope, motion).expect("short").into()]
+            smallvec![v8::String::new(scope, motion).expect("short").into()]
         })
     }
 
     pub fn idle(&mut self, id: u32, idled: bool) -> Result<(), Error> {
         self.call("idleEvent", |scope| {
-            vec![
+            smallvec![
                 v8::Integer::new_from_unsigned(scope, id).into(),
                 v8::Boolean::new(scope, idled).into(),
             ]
@@ -274,7 +276,7 @@ impl Script {
                     v8::Array::new_with_elements(scope, &numbers).into()
                 })
                 .collect();
-            vec![
+            smallvec![
                 v8::Integer::new_from_unsigned(scope, id).into(),
                 v8::Array::new_with_elements(scope, &windows).into(),
             ]
@@ -334,7 +336,7 @@ impl Script {
                     object.into()
                 })
                 .collect();
-            vec![
+            smallvec![
                 v8::Array::new_with_elements(scope, &sources).into(),
                 v8::Integer::new_from_unsigned(scope, current as u32).into(),
                 v8::Array::new_with_elements(scope, &properties).into(),
@@ -356,7 +358,7 @@ impl Script {
                 .iter()
                 .map(|app_id| v8::String::new(scope, app_id).expect("app ids fit").into())
                 .collect();
-            vec![v8::Array::new_with_elements(scope, &app_ids).into()]
+            smallvec![v8::Array::new_with_elements(scope, &app_ids).into()]
         })
     }
 
@@ -369,7 +371,7 @@ impl Script {
                 .iter()
                 .map(|uri| v8::String::new(scope, uri).expect("uris fit").into())
                 .collect();
-            vec![
+            smallvec![
                 v8::Integer::new_from_unsigned(scope, id).into(),
                 v8::Array::new_with_elements(scope, &uris).into(),
                 v8::Number::new(scope, f64::from(x)).into(),
@@ -384,7 +386,7 @@ impl Script {
         };
         let target = target.and_then(|target| self.ids.get(&target).copied());
         self.call("dispatch", |scope| {
-            let mut args = vec![
+            let mut args = smallvec![
                 v8::Integer::new_from_unsigned(scope, id).into(),
                 v8::String::new(scope, "parentpress").expect("short").into(),
             ];
@@ -400,7 +402,7 @@ impl Script {
             return Ok(());
         };
         self.call("dispatch", |scope| {
-            let mut arguments: Vec<v8::Local<v8::Value>> = vec![
+            let mut arguments = smallvec![
                 v8::Integer::new_from_unsigned(scope, id).into(),
                 v8::String::new(scope, event).expect("short").into(),
             ];

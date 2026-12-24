@@ -57,14 +57,17 @@ impl Bridge {
     pub(crate) fn wait(
         &self,
         window: &mut Window,
-        mut wake: Wake<'_>,
+        wake: Wake<'_>,
     ) -> Result<(adler_wayland::Changes, bool), Error> {
         let index = wake.fds.len();
-        let mut fds = std::mem::take(&mut wake.fds);
-        fds.push(self.incoming.as_fd());
         let mut changes = window.wait(Wake {
             deadline: wake.deadline,
-            fds,
+            fds: wake
+                .fds
+                .iter()
+                .copied()
+                .chain([self.incoming.as_fd()])
+                .collect(),
         })?;
         let ready = changes.ready.last() == Some(&index);
         if ready {

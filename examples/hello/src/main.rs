@@ -200,6 +200,7 @@ fn main() -> Result<(), adler::Error> {
         | Event::Screen
         | Event::Outputs
         | Event::Dismissed(_)
+        | Event::ParentPress(..)
         | Event::SheetColor(..)
         | Event::Pointer(_)
         | Event::Inked(..)

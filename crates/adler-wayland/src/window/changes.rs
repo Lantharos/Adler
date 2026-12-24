@@ -1,6 +1,8 @@
 use std::os::fd::BorrowedFd;
 use std::time::Instant;
 
+use smallvec::SmallVec;
+
 use crate::input::InputEvent;
 use crate::input::swipes::SwipeEvent;
 use crate::shortcuts::{LockKeys, ShortcutEvent};
@@ -17,7 +19,7 @@ pub struct Changes {
     pub input: Vec<InputEvent>,
     pub inspections: Vec<std::os::fd::OwnedFd>,
     pub agent_input: Vec<InputEvent>,
-    pub ready: Vec<usize>,
+    pub ready: SmallVec<[usize; 4]>,
     pub due: bool,
     pub screen: bool,
     pub outputs: bool,
@@ -38,7 +40,7 @@ pub struct Changes {
 #[derive(Default)]
 pub struct Wake<'a> {
     pub deadline: Option<Instant>,
-    pub fds: Vec<BorrowedFd<'a>>,
+    pub fds: SmallVec<[BorrowedFd<'a>; 32]>,
 }
 
 impl Changes {

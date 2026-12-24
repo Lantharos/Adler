@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+smallvec.workspace = true
 adler-apps.workspace = true
 adler-scene.workspace = true
 libc.workspace = true

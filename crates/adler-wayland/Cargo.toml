@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+smallvec.workspace = true
 wayland-client.workspace = true
 wayland-scanner = "0.31.11"
 wayland-backend = "0.3.17"
