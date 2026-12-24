@@ -332,8 +332,8 @@ export const host = {
     ops.push(Op.Image, id, source, fit, tint);
     scheduleFlush();
   },
-  popup(id: number, side: string, align: string, gap: number, overlap: number, margin: number, shift: number, fromCenter: boolean, grab: boolean, fluid?: boolean | number) {
-    ops.push(Op.Popup, id, side, align, gap, overlap, margin, shift, fromCenter, grab, fluid);
+  popup(id: number, side: string, align: string, gap: number, overlap: number, margin: number, shift: number, fromCenter: boolean, grab: boolean, sheet: boolean, fluid?: boolean | number) {
+    ops.push(Op.Popup, id, side, align, gap, overlap, margin, shift, fromCenter, grab, sheet, fluid);
     scheduleFlush();
   },
   decoration(id: number, toplevel: number) {

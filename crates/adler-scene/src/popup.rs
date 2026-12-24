@@ -37,6 +37,7 @@ pub struct PopupPlacement {
     pub shift: f32,
     pub from_center: bool,
     pub grab: bool,
+    pub sheet: bool,
     pub fluid: Option<FluidTarget>,
 }
 

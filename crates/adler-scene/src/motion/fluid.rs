@@ -249,17 +249,36 @@ impl Fluid {
         };
         let room = pivot.min(span - pivot).max(0.0);
         let seed = seed.min((2.0 * room).max(60.0));
-        let bud = seed * (0.16 + 0.84 * smooth(rise / 0.55));
-        let spread = spread * (0.55 + 0.45 * spread);
-        let bloom = expand(spread);
+        let (bud, spread, growth, reach, release) = if placement.sheet {
+            let t = rise.min(1.0);
+            (
+                span * 0.36,
+                spread,
+                t * (0.48 + 0.52 * t),
+                0.0,
+                smooth((t - 0.55) / 0.45),
+            )
+        } else {
+            let growth = expand(rise);
+            let lift = smooth(rise / 0.55) * (1.0 - smooth((rise - 0.68) / 0.32));
+            (
+                seed * (0.16 + 0.84 * smooth(rise / 0.55)),
+                spread * (0.55 + 0.45 * spread),
+                growth,
+                (seed * 0.52).min(gap * 6.0).min(length * 0.32) * lift,
+                growth,
+            )
+        };
+        let bloom = if placement.sheet {
+            spread.min(1.0)
+        } else {
+            expand(spread)
+        };
         let breadth = bud + (span - bud) * bloom;
         let offset = (pivot - bud * 0.5).clamp(0.0, span - bud) * (1.0 - bloom);
         let left = across + offset;
-        let growth = expand(rise);
-        let lift = smooth(rise / 0.55) * (1.0 - smooth((rise - 0.68) / 0.32));
-        let reach = (seed * 0.52).min(gap * 6.0).min(length * 0.32) * lift;
         let depth = (length - reach) * growth;
-        let pull = gap * (1.0 - growth) - reach;
+        let pull = gap * (1.0 - release) - reach;
         let top = along
             + if reverse {
                 length - depth + pull
@@ -281,7 +300,7 @@ impl Fluid {
         let phase = progress * rise;
         let distance = (pivot - offset).min(offset + breadth - pivot);
         let wide = seed.min(breadth).min((2.0 * distance).max(bud)) * smooth(rise / 0.16);
-        let bridge = if phase.abs() < 0.9 && gap > 0.0 && wide > 0.5 {
+        let bridge = if !placement.sheet && phase.abs() < 0.9 && gap > 0.0 && wide > 0.5 {
             let inset = wide * 0.5;
             let center =
                 (across + pivot).clamp(left + inset, (left + breadth - inset).max(left + inset));

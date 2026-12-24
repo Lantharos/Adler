@@ -77,6 +77,7 @@ export interface ImageProps extends AccessibleProps {
 export const fluidCloseMs = 255;
 
 export interface PopupProps {
+  fluidShape?: "drop" | "sheet";
   fluid?: boolean | (() => boolean | number);
   class?: string;
   classes?: Style;
@@ -238,7 +239,7 @@ function popup(props: PopupProps): AdlerNode {
   const { fluid } = props;
   const margin = fluid === undefined ? 0 : 8;
   const overlap = margin && gap > 0 ? 2 : 0;
-  const place = (open?: boolean | number) => host.popup(id, side, align, gap, overlap, margin, shift, fromCenter, grab, open);
+  const place = (open?: boolean | number) => host.popup(id, side, align, gap, overlap, margin, shift, fromCenter, grab, props.fluidShape === "sheet", open);
   if (typeof fluid === "function") createEffect(() => place(fluid()));
   else place(fluid);
   if (margin) {
