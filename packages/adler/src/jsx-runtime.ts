@@ -88,6 +88,7 @@ export interface PopupProps {
   shift?: number;
   fromCenter?: boolean;
   grab?: boolean;
+  onKey?: (key: Key) => void;
   onClose?: () => void;
   children?: Child;
 }
@@ -258,6 +259,7 @@ function popup(props: PopupProps): AdlerNode {
     }
   } else applyStyle(id, props);
   if (onClose) host.handle(id, "close", onClose);
+  if (props.onKey) host.onSurfaceKey(id, props.onKey, true);
   adopt(id, children);
   return { id };
 }

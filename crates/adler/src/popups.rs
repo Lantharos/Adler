@@ -21,7 +21,7 @@ impl App {
         let popups: Vec<Popup> = self.scene.popups().collect();
         self.dismissed
             .retain(|root| popups.iter().any(|popup| popup.root == *root));
-        let gone: Vec<SurfaceId> = self
+        let mut gone: Vec<SurfaceId> = self
             .surfaces
             .iter()
             .filter(|(_, shown)| {
@@ -29,6 +29,7 @@ impl App {
             })
             .map(|(&id, _)| id)
             .collect();
+        gone.sort_unstable_by_key(|id| std::cmp::Reverse(id.0));
         for id in gone {
             self.close_surface(id)?;
         }

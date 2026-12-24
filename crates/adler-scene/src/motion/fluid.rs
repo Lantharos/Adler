@@ -53,7 +53,6 @@ pub(crate) struct Bridge {
     tip: Option<f32>,
     width: f32,
     end: f32,
-    overlap: f32,
     pub(crate) progress: f32,
 }
 
@@ -72,7 +71,7 @@ impl Bridge {
             center: self.center.round() as i32,
             tip: self.tip.map(|tip| tip.round() as i32),
             width: self.width.round() as i32,
-            depth: depth + self.overlap as i32,
+            depth,
             progress: (self.progress * 1000.0).round() as i32,
         }
     }
@@ -249,31 +248,22 @@ impl Fluid {
         };
         let room = pivot.min(span - pivot).max(0.0);
         let seed = seed.min((2.0 * room).max(60.0));
-        let (bud, spread, growth, reach, release) = if placement.sheet {
-            let t = rise.min(1.0);
-            (
-                span * 0.36,
-                spread,
-                t * (0.48 + 0.52 * t),
-                0.0,
-                smooth((t - 0.55) / 0.45),
-            )
+        let sheet = if placement.sheet {
+            smooth((span - 160.0) / 500.0)
         } else {
-            let growth = expand(rise);
-            let lift = smooth(rise / 0.55) * (1.0 - smooth((rise - 0.68) / 0.32));
-            (
-                seed * (0.16 + 0.84 * smooth(rise / 0.55)),
-                spread * (0.55 + 0.45 * spread),
-                growth,
-                (seed * 0.52).min(gap * 6.0).min(length * 0.32) * lift,
-                growth,
-            )
+            0.0
         };
-        let bloom = if placement.sheet {
-            spread.min(1.0)
-        } else {
-            expand(spread)
-        };
+        let blend = |drop: f32, wide: f32| drop + (wide - drop) * sheet;
+        let t = rise.min(1.0);
+        let emerge = smooth(t / 0.55);
+        let bud = blend(seed * (0.16 + 0.84 * emerge), span * 0.36);
+        let spread = blend(spread * (0.55 + 0.45 * spread), spread);
+        let bloom = blend(expand(spread), spread.min(1.0));
+        let growth = blend(expand(t), t * (0.48 + 0.52 * t));
+        let release = blend(expand(t), smooth((t - 0.55) / 0.45));
+        let lift = emerge * (1.0 - smooth((t - 0.68) / 0.32));
+        let height = 10.0 + (seed * 0.52 - 10.0) * (1.0 - sheet).powi(2);
+        let reach = height.min(gap * 6.0).min(length * 0.32) * lift;
         let breadth = bud + (span - bud) * bloom;
         let offset = (pivot - bud * 0.5).clamp(0.0, span - bud) * (1.0 - bloom);
         let left = across + offset;
@@ -299,8 +289,11 @@ impl Fluid {
             .min(breadth.min(depth) * 0.5);
         let phase = progress * rise;
         let distance = (pivot - offset).min(offset + breadth - pivot);
-        let wide = seed.min(breadth).min((2.0 * distance).max(bud)) * smooth(rise / 0.16);
-        let bridge = if !placement.sheet && phase.abs() < 0.9 && gap > 0.0 && wide > 0.5 {
+        let wide = blend(seed, span * 0.30)
+            .min(breadth)
+            .min((2.0 * distance).max(blend(bud, 48.0)))
+            * smooth(rise / 0.16);
+        let bridge = if phase.abs() < 0.9 && gap > 0.0 && wide > 0.5 {
             let inset = wide * 0.5;
             let center =
                 (across + pivot).clamp(left + inset, (left + breadth - inset).max(left + inset));
@@ -321,7 +314,6 @@ impl Fluid {
                 } else {
                     along - gap
                 },
-                overlap: if point { 0.0 } else { placement.overlap },
                 progress: phase,
             })
         } else {

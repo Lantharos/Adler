@@ -239,7 +239,7 @@ const children = new Map<number, Set<number>>();
 const parents = new Map<number, number>();
 const keyListeners = new Set<(key: Key) => void>();
 const releaseListeners = new Set<(key: Key) => void>();
-const surfaceKeyListeners = new Map<number, (key: Key) => void>();
+const surfaceKeyListeners = new Map<number, { listener: (key: Key) => void; exclusive: boolean }>();
 const scrollListeners = new Set<(delta: number) => void>();
 
 const logLine = (...parts: unknown[]) => adler.log(parts.map(String).join(" "));
@@ -249,9 +249,14 @@ adler.inkDrawn = (node, stroke, numbers) => inkDrawnHandlers.get(node)?.(stroke,
 adler.inkErased = (node, strokes) => inkErasedHandlers.get(node)?.(strokes);
 adler.files = (node, uris, x, y) => fileHandlers.get(node)?.(uris, x, y);
 adler.key = ({ root, ...key }) => {
+  const surface = surfaceKeyListeners.get(root);
+  if (surface?.exclusive) {
+    if (key.pressed) surface.listener(key);
+    return;
+  }
   const listening = key.pressed ? keyListeners : releaseListeners;
   for (const listener of [...listening]) if (listening.has(listener)) listener(key);
-  if (key.pressed) surfaceKeyListeners.get(root)?.(key);
+  if (key.pressed) surfaceKeyListeners.get(root)?.listener(key);
 };
 adler.scroll = (delta) => {
   for (const listener of [...scrollListeners]) if (scrollListeners.has(listener)) listener(delta);
@@ -418,8 +423,8 @@ export const host = {
     keyListeners.add(listener);
     return () => keyListeners.delete(listener);
   },
-  onSurfaceKey(id: number, listener: (key: Key) => void) {
-    surfaceKeyListeners.set(id, listener);
+  onSurfaceKey(id: number, listener: (key: Key) => void, exclusive = false) {
+    surfaceKeyListeners.set(id, { listener, exclusive });
   },
   onKeyRelease(listener: (key: Key) => void): () => void {
     releaseListeners.add(listener);
