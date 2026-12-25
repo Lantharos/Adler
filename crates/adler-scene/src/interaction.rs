@@ -135,21 +135,6 @@ impl Scene {
         Some([x, y, size.width, size.height])
     }
 
-    fn local_affine(
-        &self,
-        motions: &Motions,
-        id: NodeId,
-        [x, y, width, height]: [f32; 4],
-    ) -> Affine {
-        let data = self
-            .tree
-            .get_node_context(id)
-            .expect("every node carries its data");
-        let pose = motions.shown(id, data.motion.layout_id.as_deref());
-        let [origin_x, origin_y] = data.motion.origin;
-        Affine::around((x + width * origin_x, y + height * origin_y), pose)
-    }
-
     pub(crate) fn hit(
         &self,
         motions: &Motions,
@@ -161,14 +146,19 @@ impl Scene {
         let layout = self.tree.layout(id).ok()?;
         let x = origin.0 + layout.location.x;
         let y = origin.1 + layout.location.y;
-        let rect = [x, y, layout.size.width, layout.size.height];
-        let affine = parent.then(self.local_affine(motions, id, rect));
+        let data = self.tree.get_node_context(id)?;
+        let pose = motions.shown(id, data.motion.layout_id.as_deref());
+        let [origin_x, origin_y] = data.motion.origin;
+        let pivot = (
+            x + layout.size.width * origin_x,
+            y + layout.size.height * origin_y,
+        );
+        let affine = parent.then(Affine::around(pivot, pose));
         let (local_x, local_y) = affine.unapply(point);
         let inside = local_x >= x
             && local_y >= y
             && local_x < x + layout.size.width
             && local_y < y + layout.size.height;
-        let data = self.tree.get_node_context(id)?;
         if !inside && !data.spills {
             return None;
         }
