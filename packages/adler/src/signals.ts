@@ -12,7 +12,32 @@ interface Computation {
   cleanups: (() => void)[];
   children: Computation[];
   destroyed: boolean;
+  queued: boolean;
   memo: boolean;
+}
+
+/** Computations waiting to run, owners before what they own and what was made first before what reads it. */
+class Queue {
+  private waiting: Computation[] = [];
+  private sorted = true;
+
+  add(computation: Computation) {
+    if (computation.queued) return;
+    computation.queued = true;
+    const next = this.waiting.at(-1);
+    this.sorted &&= !next || next.order > computation.order;
+    this.waiting.push(computation);
+  }
+
+  runNext(): boolean {
+    if (!this.sorted) {
+      this.waiting.sort((a, b) => b.order - a.order);
+      this.sorted = true;
+    }
+    const next = this.waiting.pop();
+    if (next?.queued) attempt(next.run);
+    return next !== undefined;
+  }
 }
 
 let observer: Computation | null = null;
@@ -20,15 +45,14 @@ let context: Context = new Map();
 let tracking = false;
 let batching = 0;
 let created = 0;
-const queuedMemos = new Set<Computation>();
-const queuedEffects = new Set<Computation>();
+const memos = new Queue();
+const effects = new Queue();
 
 export type Accessor<T> = () => T;
 export type Setter<T> = (next: T | ((previous: T) => T)) => void;
 
 function schedule(computation: Computation) {
-  if (computation.memo) queuedMemos.add(computation);
-  else queuedEffects.add(computation);
+  (computation.memo ? memos : effects).add(computation);
 }
 
 function follow(subscribers: Subscribers) {
@@ -78,6 +102,7 @@ export function createEffect(effect: () => void): void {
   const computation: Computation = {
     order: created++,
     run: () => {
+      computation.queued = false;
       if (computation.destroyed) return;
       dispose(computation);
       const parent = observer;
@@ -99,6 +124,7 @@ export function createEffect(effect: () => void): void {
     cleanups: [],
     children: [],
     destroyed: false,
+    queued: false,
     memo: false,
   };
   observer?.children.push(computation);
@@ -114,6 +140,7 @@ export function createRoot<T>(work: (dispose: () => void) => T): T {
     cleanups: [],
     children: [],
     destroyed: false,
+    queued: false,
     memo: false,
   };
   const parent = observer;
@@ -135,6 +162,7 @@ export function createMemo<T>(compute: () => T): Accessor<T> {
   const computation: Computation = {
     order: created++,
     run: () => {
+      computation.queued = false;
       if (computation.destroyed) return;
       dispose(computation);
       const parent = observer;
@@ -163,12 +191,13 @@ export function createMemo<T>(compute: () => T): Accessor<T> {
     cleanups: [],
     children: [],
     destroyed: false,
+    queued: false,
     memo: true,
   };
   observer?.children.push(computation);
   computation.run();
   return () => {
-    if (queuedMemos.delete(computation)) computation.run();
+    if (computation.queued) computation.run();
     follow(subscribers);
     return value;
   };
@@ -219,22 +248,9 @@ export function onCleanup(cleanup: () => void): void {
 }
 
 function flushQueued() {
-  while (queuedMemos.size > 0 || queuedEffects.size > 0) {
-    batching++;
-    try {
-      for (const computation of queuedMemos) {
-        queuedMemos.delete(computation);
-        attempt(computation.run);
-      }
-      if (queuedEffects.size > 0) {
-        const effects = [...queuedEffects].sort((a, b) => a.order - b.order);
-        queuedEffects.clear();
-        for (const computation of effects) attempt(computation.run);
-      }
-    } finally {
-      batching--;
-    }
-  }
+  batching++;
+  while (memos.runNext() || effects.runNext()) {}
+  batching--;
 }
 
 function dispose(computation: Computation) {
@@ -247,7 +263,6 @@ function dispose(computation: Computation) {
 
 function destroy(computation: Computation) {
   computation.destroyed = true;
-  queuedMemos.delete(computation);
-  queuedEffects.delete(computation);
+  computation.queued = false;
   dispose(computation);
 }
