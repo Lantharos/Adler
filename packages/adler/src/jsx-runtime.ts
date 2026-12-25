@@ -396,7 +396,7 @@ function region(parent: number, read: () => Child) {
 }
 
 export function nodes(child: Child): number[] {
-  if (child === null || child === undefined || typeof child === "boolean") return [];
+  if (child === null || child === undefined || child === "" || typeof child === "boolean") return [];
   if (Array.isArray(child)) return child.flatMap(nodes);
   if (typeof child === "function") return nodes(child());
   if (isText(child)) {
@@ -408,5 +408,5 @@ export function nodes(child: Child): number[] {
 }
 
 function isText(child: Child): child is string | number {
-  return typeof child === "string" || typeof child === "number";
+  return (typeof child === "string" && child !== "") || typeof child === "number";
 }
