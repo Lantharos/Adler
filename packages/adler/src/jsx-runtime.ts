@@ -1,6 +1,6 @@
 import { host, type InkTool, type Key, type LayerPlace } from "./host.ts";
 import { resolve, tone, toned, type Color } from "./scheme.ts";
-import { createEffect, untrack } from "./signals.ts";
+import { createEffect, createMemo, untrack, type Accessor } from "./signals.ts";
 import type { Style } from "./style.ts";
 
 export interface AdlerNode {
@@ -360,19 +360,40 @@ function adopt(parent: number, child: Child) {
   else nodes(child).forEach((node) => host.append(parent, node));
 }
 
+/** What a child holds in order: nodes, and the reactive pieces that each follow what they read on their own. */
+type Part = number | Accessor<Part[]>;
+
+function parts(child: Child): Part[] {
+  if (Array.isArray(child)) return child.flatMap(parts);
+  if (typeof child === "function") return [piece(child)];
+  return nodes(child);
+}
+
+function piece(read: () => Child): Accessor<Part[]> {
+  let text: number[] | null = null;
+  return createMemo(() => {
+    const value = read();
+    if (isText(value) && text) {
+      host.text(text[0]!, String(value));
+      return text;
+    }
+    const next = parts(value);
+    text = isText(value) ? (next as number[]) : null;
+    return next;
+  });
+}
+
+function flatten(list: Part[]): number[] {
+  return list.flatMap((part) => (typeof part === "function" ? flatten(part()) : part));
+}
+
 function region(parent: number, read: () => Child) {
   const end = host.create();
   host.style(end, { display: "none" });
   host.append(parent, end);
   let current: number[] = [];
   let textNode: number | null = null;
-  createEffect(() => {
-    const value = read();
-    if (isText(value) && textNode !== null) {
-      host.text(textNode, String(value));
-      return;
-    }
-    const next = nodes(value);
+  const show = (next: number[]) => {
     const nextSet = new Set(next);
     const keptOrder: number[] = [];
     for (const child of current) {
@@ -391,6 +412,16 @@ function region(parent: number, read: () => Child) {
       anchor = child;
     }
     current = next;
+  };
+  createEffect(() => {
+    const value = read();
+    if (isText(value) && textNode !== null) {
+      host.text(textNode, String(value));
+      return;
+    }
+    const list = parts(value);
+    if (list.every((part) => typeof part === "number")) show(list);
+    else createEffect(() => show(flatten(list)));
     textNode = isText(value) ? current[0]! : null;
   });
 }
