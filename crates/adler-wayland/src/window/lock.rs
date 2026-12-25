@@ -4,6 +4,7 @@ use crate::sources::{InputSources, ListedSources};
 use crate::state::{PaneState, SessionLock};
 use crate::surface::glass::GlassRole;
 use crate::surface::pane::{Pane, SurfaceId};
+use crate::surface::ready::announce_lifting;
 
 use super::Window;
 
@@ -63,6 +64,7 @@ impl Window {
         if let Some(reveal) = &self.reveal {
             reveal.reveal();
         }
+        announce_lifting();
     }
 
     pub fn finish(&mut self) -> Result<(), Error> {
@@ -72,10 +74,11 @@ impl Window {
         while self.state.session_lock == SessionLock::Pending {
             self.queue.blocking_dispatch(&mut self.state)?;
         }
-        if self.state.session_lock == SessionLock::Locked {
-            lock.unlock_and_destroy();
-            self.connection.roundtrip()?;
+        if self.state.session_lock == SessionLock::Refused {
+            return Err("something else keeps the session locked".into());
         }
+        lock.unlock_and_destroy();
+        self.connection.roundtrip()?;
         Ok(())
     }
 }
