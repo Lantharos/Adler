@@ -1,8 +1,10 @@
 mod icu;
+mod interface;
 mod tasks;
 
 use std::sync::Once;
 
+pub use interface::{Interface, compile};
 pub use tasks::Tasks;
 
 use tasks::{Foreground, TASKS};

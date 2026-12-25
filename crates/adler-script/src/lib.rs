@@ -11,7 +11,7 @@ pub use adler_apps::{
     AppChanges, AppWatch, FoundApp, InstalledApp, data_folders, find_app, find_icon,
     installed_apps, open, run, set_launch_environment,
 };
-pub use adler_engine::Tasks;
+pub use adler_engine::{Interface, Tasks, interface};
 pub use desktop::{Cursor, LayerSize, Request, Toplevel};
 pub use events::{ListedProperty, ListedSource, ScreenOutput};
 pub use runtime::{Script, ScriptKey};

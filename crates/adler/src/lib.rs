@@ -17,8 +17,8 @@ pub use adler_scene::{
     Variants, Visual, taffy,
 };
 pub use adler_script::{
-    FoundApp, InstalledApp, data_folders, find_app, find_icon, installed_apps,
-    set_launch_environment,
+    FoundApp, InstalledApp, Interface, data_folders, find_app, find_icon, installed_apps,
+    interface, set_launch_environment,
 };
 pub use adler_text::{FontFamily, TextAlign, TextStyle};
 pub use adler_wayland::{

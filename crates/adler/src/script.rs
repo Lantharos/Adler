@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use adler_scene::taffy::prelude::*;
 use adler_scene::{Node, Scene, Visual};
 use adler_script::{
-    AppChanges, AppWatch, Cursor, ListedProperty, ListedSource, Request, ScreenOutput, Script,
-    ScriptKey, Toplevel,
+    AppChanges, AppWatch, Cursor, Interface, ListedProperty, ListedSource, Request, ScreenOutput,
+    Script, ScriptKey, Toplevel,
 };
 use adler_wayland::{
     CursorShape, DragIcon, Motion, Peek, Placement, ShortcutOptions, ShortcutPhase, SurfaceId,
@@ -22,7 +22,7 @@ const MAX_COPY_FILE_BYTES: u64 = 64 * 1024 * 1024;
 
 pub fn run_script(
     options: AppOptions,
-    source: &str,
+    interface: Interface,
     mut feeds: Vec<Box<dyn Feed>>,
 ) -> Result<(), Error> {
     let mut scene = Scene::new(
@@ -48,7 +48,7 @@ pub fn run_script(
             .iter()
             .map(|update| (update.topic, update.json.as_str()))
             .collect();
-        Script::new(source, &topics)?
+        Script::new(interface, &topics)?
     };
     script.apply(&mut scene);
     let mut app = App::with_text(options, scene, script.fonts())?;

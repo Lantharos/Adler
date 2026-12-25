@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
 
-use adler_engine::Tasks;
+use adler_engine::{Interface, Tasks};
 use adler_scene::taffy::Style;
 use adler_scene::{Element, Node, Picture, Pictures, PopupPlacement, Scene, Source, TextSystem};
 use smallvec::{SmallVec, smallvec};
@@ -57,7 +57,7 @@ extern "C" fn on_promise_reject(message: v8::PromiseRejectMessage) {
 }
 
 impl Script {
-    pub fn new(source: &str, feeds: &[(&str, &str)]) -> Result<Self, Error> {
+    pub fn new(interface: Interface, feeds: &[(&str, &str)]) -> Result<Self, Error> {
         let tasks = adler_engine::start();
         let mut isolate =
             v8::Isolate::new(v8::CreateParams::default().heap_limits(0, MAX_HEAP_BYTES));
@@ -92,7 +92,7 @@ impl Script {
             popups: HashMap::new(),
             detached: HashMap::new(),
         };
-        script.evaluate(source)?;
+        script.evaluate(interface)?;
         Ok(script)
     }
 
@@ -429,14 +429,12 @@ impl Script {
         }
     }
 
-    fn evaluate(&mut self, source: &str) -> Result<(), Error> {
+    fn evaluate(&mut self, interface: Interface) -> Result<(), Error> {
         v8::scope!(let scope, &mut self.isolate);
         let context = v8::Local::new(scope, &self.context);
         let scope = &mut v8::ContextScope::new(scope, context);
         v8::tc_scope!(let scope, scope);
-        let code = v8::String::new(scope, source).ok_or("the script is too large")?;
-        let ran = v8::Script::compile(scope, code, None).and_then(|script| script.run(scope));
-        if ran.is_none() || scope.has_caught() {
+        if interface.run(scope).is_none() || scope.has_caught() {
             return Err(exception(scope).into());
         }
         scope.perform_microtask_checkpoint();
