@@ -3,8 +3,8 @@ use std::ffi::CStr;
 use ash::vk;
 use ash::vk::TaggedStructure;
 
-use crate::Error;
 use crate::render_node::RenderNode;
+use crate::{Error, driver};
 
 const DEVICE_EXTENSIONS: [&CStr; 5] = [
     ash::khr::external_memory_fd::NAME,
@@ -35,12 +35,7 @@ impl Gpu {
             .application_name(c"Adler")
             .engine_name(c"Adler")
             .api_version(vk::API_VERSION_1_4);
-        let instance = unsafe {
-            entry.create_instance(
-                &vk::InstanceCreateInfo::default().application_info(&app),
-                None,
-            )?
-        };
+        let instance = driver::create_instance(&entry, &app, main_device)?;
         let (physical, family, render_minor) = pick_device(&instance, main_device)?;
         let render_node = RenderNode::open(render_minor)?;
         let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
