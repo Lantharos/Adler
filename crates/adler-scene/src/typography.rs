@@ -96,6 +96,12 @@ impl Scene {
         }
     }
 
+    pub fn reshape(&mut self) {
+        for root in self.roots.keys().copied().collect::<Vec<_>>() {
+            self.reshape_below(root);
+        }
+    }
+
     pub(crate) fn resolved_typography(&self, id: NodeId) -> ResolvedTypography {
         let mut chain = vec![id];
         while let Some(parent) = self

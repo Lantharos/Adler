@@ -182,6 +182,7 @@ interface Native {
   stepWorkspace(steps: number): void;
   consumeHeld(id: number, serial: number): void;
   unbindShortcut(id: number): void;
+  textScale(scale: number): void;
   measureText(text: string, style: Style, maxWidth?: number): Measured;
 }
 

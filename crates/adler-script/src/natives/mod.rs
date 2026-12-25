@@ -9,7 +9,7 @@ use adler_scene::TextSystem;
 mod desktop;
 
 use crate::desktop::{Cursor, LayerSize, Request, Requests, decode_request};
-use crate::ops::{Pending, decode};
+use crate::ops::{Op, Pending, decode};
 use crate::props::Props;
 use crate::timers::Timers;
 use adler_apps::{AppInfo, Apps};
@@ -69,6 +69,7 @@ pub(crate) fn install<'s>(
         ),
         ("timer", v8::Function::new(scope, timer)),
         ("cancelTimer", v8::Function::new(scope, cancel_timer)),
+        ("textScale", v8::Function::new(scope, text_scale)),
         ("measureText", v8::Function::new(scope, measure_text)),
     ];
     for (name, function) in natives.into_iter().chain(desktop::natives(scope)) {
@@ -461,6 +462,19 @@ fn cancel_timer(
             .get_slot_mut::<Timers>()
             .expect("set at startup")
             .cancel(id);
+    }
+}
+
+fn text_scale(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    if let Some(scale) = arguments.get(0).number_value(scope) {
+        let fonts = &scope.get_slot::<Fonts>().expect("set at startup").0;
+        fonts.borrow_mut().set_scale(scale as f32);
+        let pending = scope.get_slot_mut::<Pending>().expect("set at startup");
+        pending.0.push(Op::Reshape);
     }
 }
 

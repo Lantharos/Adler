@@ -6,11 +6,14 @@ export type Scheme = "light" | "dark";
 export interface Toned {
   light: string;
   dark: string;
+  lightContrast?: string;
+  darkContrast?: string;
 }
 
 export type Color = string | Toned;
 
 export const [scheme, setScheme] = createSignal<Scheme>("dark");
+export const [highContrast, setHighContrast] = createSignal(false);
 
 const scoped = createContext<Accessor<Scheme>>(scheme);
 
@@ -25,7 +28,9 @@ export function withScheme<T>(chosen: Accessor<Scheme> | null, render: () => T):
 }
 
 export function tone(color: Color): string {
-  return typeof color === "string" ? color : color[scoped.use()()];
+  if (typeof color === "string") return color;
+  const shown = scoped.use()();
+  return (highContrast() ? color[`${shown}Contrast`] : undefined) ?? color[shown];
 }
 
 const SURFACE_COLORS = ["background", "borderColor", "tint"] as const;
