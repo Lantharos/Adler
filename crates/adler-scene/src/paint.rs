@@ -355,10 +355,12 @@ impl Painter<'_> {
             }
         }
 
-        if let Some(text_layout) = data.text.as_ref().and_then(|text| text.layout.as_ref()) {
+        if let Some(text) = &data.text
+            && let Some(text_layout) = &text.layout
+        {
             let content = (
-                x + layout.padding.left + layout.border.left,
-                y + layout.padding.top + layout.border.top,
+                x + layout.padding.left + layout.border.left + text.offset[0],
+                y + layout.padding.top + layout.border.top + text.offset[1],
             );
             let (content, scale, glyph_transform) = if self
                 .popup

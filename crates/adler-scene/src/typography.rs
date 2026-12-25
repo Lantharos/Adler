@@ -1,5 +1,6 @@
 use adler_text::{FontFamily, TextAlign, TextStyle};
-use taffy::NodeId;
+use taffy::style::{AlignContentKeyword, AlignItemsKeyword};
+use taffy::{FlexDirection, NodeId, Point, Style};
 
 use crate::{Color, Node, Scene};
 
@@ -71,6 +72,35 @@ impl ResolvedTypography {
 impl Typography {
     pub fn style(self) -> TextStyle {
         ResolvedTypography::default().inherit(self).style
+    }
+}
+
+/// How much of the room around its text a box puts before it on each axis,
+/// where the box places the text the way it would place a child.
+pub(crate) fn share_of_room(style: &Style) -> Point<Option<f32>> {
+    let along = match style.justify_content.keyword {
+        AlignContentKeyword::Normal => None,
+        AlignContentKeyword::Center
+        | AlignContentKeyword::SpaceAround
+        | AlignContentKeyword::SpaceEvenly => Some(0.5),
+        AlignContentKeyword::End | AlignContentKeyword::FlexEnd => Some(1.0),
+        _ => Some(0.0),
+    };
+    let across = match style.align_items.keyword {
+        AlignItemsKeyword::Center => Some(0.5),
+        AlignItemsKeyword::End | AlignItemsKeyword::FlexEnd => Some(1.0),
+        AlignItemsKeyword::Start | AlignItemsKeyword::FlexStart => Some(0.0),
+        _ => None,
+    };
+    match style.flex_direction {
+        FlexDirection::Row | FlexDirection::RowReverse => Point {
+            x: along,
+            y: across,
+        },
+        FlexDirection::Column | FlexDirection::ColumnReverse => Point {
+            x: across,
+            y: along,
+        },
     }
 }
 
