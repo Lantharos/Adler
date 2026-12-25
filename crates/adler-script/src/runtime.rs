@@ -12,6 +12,7 @@ use std::time::Instant;
 
 use crate::Error;
 use crate::desktop::{Request, Requests, Toplevel};
+use crate::failures::{Failures, describe, failed};
 use crate::natives;
 use crate::ops::{Detached, Op, Pending};
 use crate::timers::Timers;
@@ -51,9 +52,9 @@ extern "C" fn on_promise_reject(message: v8::PromiseRejectMessage) {
     v8::callback_scope!(unsafe let scope, &message);
     let reason = message.get_value().map_or_else(
         || "unknown rejection".to_owned(),
-        |value| value.to_rust_string_lossy(scope),
+        |value| describe(scope, value),
     );
-    eprintln!("adler: unhandled promise rejection: {reason}");
+    failed(scope, &reason);
 }
 
 impl Script {
@@ -67,6 +68,7 @@ impl Script {
         isolate.set_slot(Requests::default());
         isolate.set_slot(Apps::default());
         isolate.set_slot(Timers::default());
+        isolate.set_slot(Failures::default());
         isolate.set_slot(natives::Quit::default());
         isolate.set_slot(natives::Fonts::default());
         let (context, adler) = {
@@ -435,11 +437,11 @@ impl Script {
         let scope = &mut v8::ContextScope::new(scope, context);
         v8::tc_scope!(let scope, scope);
         if interface.run(scope).is_none() || scope.has_caught() {
-            return Err(exception(scope).into());
+            return Err(stopped(scope));
         }
         scope.perform_microtask_checkpoint();
         if scope.has_caught() {
-            return Err(exception(scope).into());
+            return Err(stopped(scope));
         }
         Ok(())
     }
@@ -470,8 +472,9 @@ impl Script {
         };
         let arguments = arguments(scope);
         if function.call(scope, adler.into(), &arguments).is_none() {
-            eprintln!("adler: {}", exception(scope));
+            let error = exception(scope);
             scope.reset();
+            failed(scope, &error);
         }
         scope.perform_microtask_checkpoint();
         Ok(())
@@ -489,6 +492,12 @@ pub(crate) fn parse_json_or_null<'s>(
     v8::tc_scope!(let tc, scope);
     let parsed = v8::String::new(tc, json).and_then(|text| v8::json::parse(tc, text));
     parsed.unwrap_or_else(|| v8::null(tc).into())
+}
+
+fn stopped(scope: &mut v8::PinnedRef<'_, v8::TryCatch<'_, '_, v8::HandleScope<'_>>>) -> Error {
+    let error = exception(scope);
+    failed(scope, &error);
+    "the script stopped with an error".into()
 }
 
 fn exception(scope: &mut v8::PinnedRef<'_, v8::TryCatch<'_, '_, v8::HandleScope<'_>>>) -> String {

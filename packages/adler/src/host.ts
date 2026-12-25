@@ -146,6 +146,7 @@ export type ToplevelAction = "move" | "resize" | "float" | "park" | `${"tile" | 
 interface Native {
   flush(ops: unknown[]): void;
   log(message: string): void;
+  failed(error: unknown): void;
   toplevel(id: number, action: ToplevelAction): void;
   app(appId: string): AppInfo;
   appRunning(program: string): string | null;

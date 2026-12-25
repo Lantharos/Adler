@@ -2,7 +2,7 @@ export function attempt<T extends unknown[]>(work: (...values: T) => void, ...va
   try {
     work(...values);
   } catch (error) {
-    adler.log(`adler: ${error instanceof Error ? error.stack : error}`);
+    adler.failed(error);
   }
 }
 

@@ -9,6 +9,7 @@ use adler_scene::TextSystem;
 mod desktop;
 
 use crate::desktop::{Cursor, LayerSize, Request, Requests, decode_request};
+use crate::failures::{describe, failed};
 use crate::ops::{Pending, decode};
 use crate::props::Props;
 use crate::timers::Timers;
@@ -37,6 +38,7 @@ pub(crate) fn install<'s>(
     let natives = [
         ("flush", v8::Function::new(scope, flush)),
         ("log", v8::Function::new(scope, log)),
+        ("failed", v8::Function::new(scope, script_failed)),
         ("toplevel", v8::Function::new(scope, toplevel)),
         ("app", v8::Function::new(scope, app)),
         ("appRunning", v8::Function::new(scope, app_running)),
@@ -106,6 +108,15 @@ fn flush<'s>(
 
 fn log(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
     eprintln!("{}", arguments.get(0).to_rust_string_lossy(scope));
+}
+
+fn script_failed(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    let error = describe(scope, arguments.get(0));
+    failed(scope, &error);
 }
 
 fn toplevel(
