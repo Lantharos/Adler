@@ -70,6 +70,10 @@ pub(crate) fn install<'s>(
         ),
         ("timer", v8::Function::new(scope, timer)),
         ("cancelTimer", v8::Function::new(scope, cancel_timer)),
+        (
+            "timeZoneChanged",
+            v8::Function::new(scope, time_zone_changed),
+        ),
         ("measureText", v8::Function::new(scope, measure_text)),
         ("places", v8::Function::new(scope, places)),
     ];
@@ -478,6 +482,14 @@ fn cancel_timer(
             .expect("set at startup")
             .cancel(id);
     }
+}
+
+fn time_zone_changed(
+    scope: &mut v8::PinScope,
+    _: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    scope.date_time_configuration_change_notification(v8::TimeZoneDetection::Redetect);
 }
 
 fn measure_text(

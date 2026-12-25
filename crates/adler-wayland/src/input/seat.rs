@@ -245,7 +245,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
                 compose::prepare();
             }
             wl_keyboard::Event::Leave { .. } => {
-                state.keyboard_surface = None;
+                state.changes.blurred = state.keyboard_surface.take();
                 state.keyboard.leave();
             }
             _ => {}

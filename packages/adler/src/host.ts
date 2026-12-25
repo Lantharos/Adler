@@ -171,6 +171,7 @@ interface Native {
   activateInputProperty(key: string, checked: boolean): void;
   timer(milliseconds: number): number;
   cancelTimer(id: number): void;
+  timeZoneChanged(): void;
   shortcut(id: number, accelerator: string, unmaskable: boolean, lockScreen: boolean, repeats: boolean): void;
   idle(id: number, milliseconds: number): void;
   unwatchIdle(id: number): void;

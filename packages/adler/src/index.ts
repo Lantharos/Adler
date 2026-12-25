@@ -16,7 +16,7 @@ export type { AppAction, AppInfo, Direction, Edge, Key, LayerPlace, Output, Plac
 export { activateWorkspace, app, appRunning, apps, controlToplevel, copyFile, cursor, displaysOn, feed, focusLayer, forgetImage, hideLayer, launch, launching, open, measureToplevels, onWorkspacePointed, outputs, post, quit, revealSession, run, screen, setAppLanguage, showLayer, spawn, stepWorkspace, symbol, toplevels, workspaces, type Cursor, type Margin } from "./desktop.ts";
 export { measureText, type Measured } from "./text.ts";
 export { holds, places, type PlacedView } from "./places.ts";
-export { after, every } from "./timers.ts";
+export { after, every, timeZoneChanged } from "./timers.ts";
 export { idle, type IdleHandlers } from "./idle.ts";
 export { peek, windowsOver, type Area } from "./overlap.ts";
 export { inputMode, type InputMode } from "./inputMode.ts";

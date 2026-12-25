@@ -15,6 +15,7 @@ pub struct Changes {
     pub sheet_colors: Vec<(SurfaceId, [u32; 3])>,
     pub close: bool,
     pub lost: Vec<SurfaceId>,
+    pub blurred: Option<SurfaceId>,
     pub materials: Vec<SurfaceId>,
     pub toplevels: bool,
     pub input: Vec<InputEvent>,
@@ -57,6 +58,7 @@ impl Changes {
             && self.sheet_colors.is_empty()
             && !self.close
             && self.lost.is_empty()
+            && self.blurred.is_none()
             && self.materials.is_empty()
             && !self.toplevels
             && self.input.is_empty()
