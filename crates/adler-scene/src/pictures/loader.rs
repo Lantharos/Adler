@@ -69,6 +69,10 @@ impl Loader {
         .is_ok_and(|ready| ready > 0)
     }
 
+    pub(super) fn wake(&self) {
+        self.0.wake();
+    }
+
     pub(super) fn take(&self) -> Vec<Done> {
         let _ = rustix::io::read(&self.0.ready, &mut [0; 8]);
         std::mem::take(&mut self.0.done.lock().expect(UNPOISONED))
@@ -102,7 +106,11 @@ impl Shared {
                 source: job.source,
                 decoded,
             });
-            let _ = rustix::io::write(&self.ready, &1u64.to_ne_bytes());
+            self.wake();
         }
+    }
+
+    fn wake(&self) {
+        let _ = rustix::io::write(&self.ready, &1u64.to_ne_bytes());
     }
 }

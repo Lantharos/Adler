@@ -179,8 +179,8 @@ impl Scene {
         self.pictures_finished(&pictures.finished());
     }
 
-    pub(crate) fn pictures_finished(&mut self, finished: &[u64]) {
-        self.look_again(|_, shown| shown.awaits(finished));
+    pub(crate) fn pictures_finished(&mut self, finished: &[u64]) -> Vec<NodeId> {
+        self.look_again(|_, shown| shown.awaits(finished))
     }
 
     pub fn reload_pictures(
@@ -192,7 +192,7 @@ impl Scene {
         self.look_again(|source, shown| changed(source, shown.failed()));
     }
 
-    fn look_again(&mut self, wanted: impl Fn(&str, &Shown) -> bool) {
+    fn look_again(&mut self, wanted: impl Fn(&str, &Shown) -> bool) -> Vec<NodeId> {
         let mut found = Vec::new();
         for (&id, shown) in &mut self.shown_pictures {
             let Some(Picture {
@@ -211,9 +211,10 @@ impl Scene {
                 found.push(id);
             }
         }
-        for id in found {
+        for &id in &found {
             self.touch(id);
         }
+        found
     }
 
     pub fn set_preview(&mut self, node: Node, toplevel: u32) {

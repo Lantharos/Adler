@@ -203,6 +203,12 @@ impl Pictures {
         finished
     }
 
+    /// Wakes whoever waits on these pictures, for a surface that was already drawn without one that has
+    /// arrived since.
+    pub(crate) fn wake(&self) {
+        self.loader.wake();
+    }
+
     pub(crate) fn finished(&mut self) -> Vec<u64> {
         let done = self.loader.take();
         self.loading -= done.len();

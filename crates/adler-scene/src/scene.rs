@@ -410,9 +410,12 @@ impl Scene {
         self.surface_mut(root).changed = false;
         let mut list = self.paint_once(root, scale, atlas, pictures, popup);
         let finished = pictures.wait();
-        self.pictures_finished(&finished);
-        let arrived = std::mem::take(&mut self.surface_mut(root).changed);
-        if arrived || atlas.overflowed() {
+        let arrived = self.pictures_finished(&finished);
+        if arrived.iter().any(|&id| self.root_of(Node(id)) != root) {
+            pictures.wake();
+        }
+        let changed = std::mem::take(&mut self.surface_mut(root).changed);
+        if changed || atlas.overflowed() {
             let missed = std::mem::take(&mut list.damage);
             list = self.paint_once(root, scale, atlas, pictures, popup);
             list.damage.extend(missed);
