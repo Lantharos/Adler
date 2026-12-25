@@ -141,7 +141,7 @@ export interface Place {
   height: number;
 }
 
-export type ToplevelAction = "move" | "resize" | "float" | "park" | `${"tile" | "snap"}:${number},${number},${number},${number}` | "activate" | "minimize" | "maximize" | "alwaysOnTop" | "notAlwaysOnTop" | "close" | "wait" | "forceQuit" | "sticky" | "notSticky" | `workspace:${number}` | `display:${Direction}`;
+export type ToplevelAction = "move" | "resize" | "float" | "park" | `${"tile" | "snap"}:${number},${number},${number},${number}` | "activate" | "minimize" | "maximize" | "unmaximize" | "alwaysOnTop" | "notAlwaysOnTop" | "close" | "wait" | "forceQuit" | "sticky" | "notSticky" | `workspace:${number}` | `display:${Direction}`;
 
 interface Native {
   flush(ops: unknown[]): void;

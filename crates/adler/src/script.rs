@@ -298,7 +298,7 @@ pub fn run_script(
                 }
                 Request::Activate(id) => window.activate_toplevel(id),
                 Request::Minimize(id) => window.minimize_toplevel(id),
-                Request::ToggleMaximized(id) => window.toggle_maximized(id),
+                Request::SetMaximized(id, on) => window.set_maximized(id, on),
                 Request::SetAlwaysOnTop(id, on) => window.set_always_on_top(id, on),
                 Request::Close(id) => window.close_toplevel(id),
                 Request::Wait(id) => window.wait_for_toplevel(id),

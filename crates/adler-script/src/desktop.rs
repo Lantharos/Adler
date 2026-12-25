@@ -33,7 +33,7 @@ pub struct Toplevel<'a> {
 pub enum Request {
     Activate(u32),
     Minimize(u32),
-    ToggleMaximized(u32),
+    SetMaximized(u32, bool),
     SetAlwaysOnTop(u32, bool),
     Close(u32),
     Wait(u32),
@@ -160,7 +160,8 @@ pub(crate) fn decode_request(action: &str, id: u32) -> Option<Request> {
         "park" => Some(Request::Arrange(id, 5, [0; 4])),
         "activate" => Some(Request::Activate(id)),
         "minimize" => Some(Request::Minimize(id)),
-        "maximize" => Some(Request::ToggleMaximized(id)),
+        "maximize" => Some(Request::SetMaximized(id, true)),
+        "unmaximize" => Some(Request::SetMaximized(id, false)),
         "alwaysOnTop" => Some(Request::SetAlwaysOnTop(id, true)),
         "notAlwaysOnTop" => Some(Request::SetAlwaysOnTop(id, false)),
         "close" => Some(Request::Close(id)),

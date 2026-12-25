@@ -177,7 +177,7 @@ impl Window {
             let decorations = globals.bind(&qh, 1..=2, ()).ok();
             let sheets = globals.bind(&qh, 1..=1, ()).ok();
             let controls: Option<KestrelToplevelControlManagerV1> =
-                globals.bind(&qh, 1..=10, ()).ok();
+                globals.bind(&qh, 17..=17, ()).ok();
             state.toplevels = Some(Toplevels::new(list, controls, decorations, sheets));
             let version = if options.reopen_lost { 3 } else { 2 };
             state.launches = globals.bind(&qh, version..=version, ()).ok();
@@ -365,17 +365,6 @@ impl Window {
         }
     }
 
-    pub fn toggle_maximized(&self, toplevel: u32) {
-        if let Some((decoration, _)) = self
-            .panes
-            .values()
-            .filter_map(|pane| pane.decoration.as_ref())
-            .find(|(_, decorated)| *decorated == toplevel)
-        {
-            decoration.toggle_maximized();
-        }
-    }
-
     fn decoration(&self, id: SurfaceId) -> Option<&(KestrelDecorationV1, u32)> {
         self.panes.get(&id)?.decoration.as_ref()
     }
@@ -558,6 +547,12 @@ impl Window {
     pub fn minimize_toplevel(&self, id: u32) {
         if let Some(toplevels) = &self.state.toplevels {
             toplevels.minimize(id);
+        }
+    }
+
+    pub fn set_maximized(&self, id: u32, on: bool) {
+        if let Some(toplevels) = &self.state.toplevels {
+            toplevels.set_maximized(id, on);
         }
     }
 

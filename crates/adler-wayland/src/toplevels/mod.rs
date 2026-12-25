@@ -3,7 +3,7 @@ use std::os::unix::fs::FileExt;
 use std::sync::Arc;
 
 use wayland_client::protocol::wl_surface::WlSurface;
-use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum, event_created_child};
+use wayland_client::{Connection, Dispatch, QueueHandle, WEnum, event_created_child};
 use wayland_protocols::ext::foreign_toplevel_list::v1::client::{
     ext_foreign_toplevel_handle_v1::{self, ExtForeignToplevelHandleV1},
     ext_foreign_toplevel_list_v1::{self, ExtForeignToplevelListV1},
@@ -22,8 +22,6 @@ mod workspaces;
 
 pub use kestrel_protocols::toplevel_control::client::kestrel_toplevel_control_manager_v1::Peek;
 pub(crate) use workspaces::Workspaces;
-
-const GEOMETRY_SINCE: u32 = 8;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Toplevel {
@@ -185,9 +183,7 @@ impl Toplevels {
             .iter()
             .filter_map(|entry| entry.control.as_ref())
         {
-            if control.version() >= GEOMETRY_SINCE {
-                control.get_geometry();
-            }
+            control.get_geometry();
         }
     }
 
@@ -200,6 +196,12 @@ impl Toplevels {
     pub(crate) fn minimize(&self, id: u32) {
         if let Some(control) = self.control(id) {
             control.minimize();
+        }
+    }
+
+    pub(crate) fn set_maximized(&self, id: u32, on: bool) {
+        if let Some(control) = self.control(id) {
+            control.set_maximized(u32::from(on));
         }
     }
 
@@ -216,11 +218,7 @@ impl Toplevels {
     }
 
     pub(crate) fn peek(&self, mode: Peek) {
-        if let Some(controls) = self
-            .controls
-            .as_ref()
-            .filter(|controls| controls.version() >= 5)
-        {
+        if let Some(controls) = &self.controls {
             controls.peek(mode);
         }
     }
