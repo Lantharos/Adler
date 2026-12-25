@@ -108,6 +108,8 @@ pub(crate) struct State {
     pub(crate) input_sources: Option<InputSources>,
     pub(crate) token: Option<String>,
     pub(crate) outputs: Outputs,
+    pub(crate) lock_output: Option<u32>,
+    pub(crate) main_lost: bool,
     pub(crate) displays_on: bool,
     pub(crate) session_lock: SessionLock,
     pub(crate) drops: Option<Drops>,
@@ -119,7 +121,10 @@ pub(crate) struct State {
 }
 
 impl State {
-    pub(crate) fn new(cursor_shapes: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1) -> Self {
+    pub(crate) fn new(
+        cursor_shapes: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
+        outputs: Outputs,
+    ) -> Self {
         Self {
             panes: HashMap::new(),
             surface_ids: HashMap::new(),
@@ -152,7 +157,9 @@ impl State {
             overlaps: None,
             input_mode: InputMode::default(),
             token: None,
-            outputs: Outputs::default(),
+            outputs,
+            lock_output: None,
+            main_lost: false,
             displays_on: true,
             session_lock: SessionLock::Pending,
             drops: None,
@@ -162,6 +169,11 @@ impl State {
             launches: None,
             lost: Vec::new(),
         }
+    }
+
+    pub(crate) fn lose(&mut self, id: SurfaceId) {
+        self.main_lost |= id == SurfaceId::MAIN;
+        self.changes.lost.push(id);
     }
 }
 
@@ -184,7 +196,11 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
                 state.outputs.add(name, output, qh);
             }
             wl_registry::Event::GlobalRemove { name } => {
-                state.changes.outputs |= state.outputs.remove(name);
+                state.outputs.remove(name, &mut state.changes);
+                if state.lock_output == Some(name) {
+                    state.lock_output = None;
+                    state.lose(SurfaceId::MAIN);
+                }
             }
             _ => {}
         }

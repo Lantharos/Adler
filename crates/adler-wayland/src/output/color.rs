@@ -25,12 +25,7 @@ impl Dispatch<KestrelColorOutputV1, u32> for State {
             Mode::Default => DEFAULT,
             _ => return,
         };
-        let Some(output) = state
-            .outputs
-            .list
-            .iter_mut()
-            .find(|output| output.name == name)
-        else {
+        let Some(output) = state.outputs.output_mut(name) else {
             return;
         };
         if output.color_mode != color_mode {

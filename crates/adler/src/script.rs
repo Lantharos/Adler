@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
 use std::os::fd::AsFd;
@@ -53,7 +52,6 @@ pub fn run_script(
     };
     script.apply(&mut scene);
     let mut app = App::with_text(options, scene, script.fonts())?;
-    let mut placed = HashMap::new();
     let mut last_launching: Option<Vec<String>> = None;
     let mut watched = Vec::with_capacity(feeds.len());
     loop {
@@ -332,7 +330,7 @@ pub fn run_script(
         script.apply(app.scene());
         app.present()?;
         report_layouts(&mut app, &mut script)?;
-        place(&mut app, &script, &mut placed);
+        place(&mut app, &script);
     }
 }
 
@@ -444,7 +442,7 @@ fn toplevels(listed: &[adler_wayland::Toplevel]) -> Vec<Toplevel<'_>> {
         .collect()
 }
 
-fn place(app: &mut App, script: &Script, placed: &mut HashMap<u32, (SurfaceId, [i32; 4])>) {
+fn place(app: &mut App, script: &Script) {
     let represented: Vec<(SurfaceId, Node, u32)> = script
         .represented()
         .filter_map(|(node, id)| {
@@ -452,7 +450,8 @@ fn place(app: &mut App, script: &Script, placed: &mut HashMap<u32, (SurfaceId, [
             Some((app.surface_of(root)?, node, id))
         })
         .collect();
-    placed.retain(|id, _| represented.iter().any(|&(_, _, shown)| shown == *id));
+    app.placed
+        .retain(|id, _| represented.iter().any(|&(_, _, shown)| shown == *id));
     for (surface, node, id) in represented {
         let Some([x, y, width, height]) = app.scene().rect(node) else {
             continue;
@@ -463,7 +462,7 @@ fn place(app: &mut App, script: &Script, placed: &mut HashMap<u32, (SurfaceId, [
             width.round() as i32,
             height.round() as i32,
         ];
-        if placed.insert(id, (surface, rect)) != Some((surface, rect)) {
+        if app.placed.insert(id, (surface, rect)) != Some((surface, rect)) {
             app.window().place_toplevel(id, surface, rect);
         }
     }

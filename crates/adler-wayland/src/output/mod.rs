@@ -4,8 +4,11 @@ mod power;
 use kestrel_protocols::color::client::kestrel_color_manager_v1::KestrelColorManagerV1;
 use kestrel_protocols::color::client::kestrel_color_output_v1::KestrelColorOutputV1;
 use wayland_client::protocol::{wl_output, wl_surface};
-use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum};
+use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, delegate_noop};
+use wayland_protocols::xdg::xdg_output::zv1::client::zxdg_output_manager_v1::ZxdgOutputManagerV1;
+use wayland_protocols::xdg::xdg_output::zv1::client::zxdg_output_v1::{self, ZxdgOutputV1};
 
+use crate::Changes;
 use crate::state::State;
 use crate::surface::pane::SurfaceId;
 
@@ -23,27 +26,47 @@ pub struct OutputInfo {
     pub color_mode: &'static str,
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct Area {
+    origin: (i32, i32),
+    size: (u32, u32),
+}
+
 pub(crate) struct Output {
-    name: u32,
+    pub(crate) name: u32,
     pub(crate) object: wl_output::WlOutput,
+    logical: ZxdgOutputV1,
     connector: String,
     description: String,
-    origin: (i32, i32),
-    mode: (i32, i32),
-    scale: i32,
-    shown: Option<(u32, u32)>,
+    pending: Area,
+    area: Area,
     color: Option<KestrelColorOutputV1>,
     color_mode: &'static str,
 }
 
-#[derive(Default)]
+impl Output {
+    fn size(&self) -> Option<(u32, u32)> {
+        (self.area.size.0 > 0).then_some(self.area.size)
+    }
+}
+
 pub(crate) struct Outputs {
     list: Vec<Output>,
     main: Option<u32>,
-    pub(crate) colors: Option<KestrelColorManagerV1>,
+    logical: ZxdgOutputManagerV1,
+    colors: Option<KestrelColorManagerV1>,
 }
 
 impl Outputs {
+    pub(crate) fn new(logical: ZxdgOutputManagerV1, colors: Option<KestrelColorManagerV1>) -> Self {
+        Self {
+            list: Vec::new(),
+            main: None,
+            logical,
+            colors,
+        }
+    }
+
     pub(crate) fn add(&mut self, name: u32, object: wl_output::WlOutput, qh: &QueueHandle<State>) {
         self.main.get_or_insert(name);
         let color = self
@@ -52,33 +75,38 @@ impl Outputs {
             .map(|colors| colors.get_output(&object, qh, name));
         self.list.push(Output {
             name,
+            logical: self.logical.get_xdg_output(&object, qh, name),
             object,
             connector: String::new(),
             description: String::new(),
-            origin: (0, 0),
-            mode: (0, 0),
-            scale: 1,
-            shown: None,
+            pending: Area::default(),
+            area: Area::default(),
             color,
             color_mode: color::DEFAULT,
         });
     }
 
-    pub(crate) fn remove(&mut self, name: u32) -> bool {
+    pub(crate) fn remove(&mut self, name: u32, changes: &mut Changes) {
         let Some(index) = self.list.iter().position(|output| output.name == name) else {
-            return false;
+            return;
         };
         let output = self.list.remove(index);
         if let Some(color) = output.color {
             color.destroy();
         }
+        output.logical.destroy();
         if output.object.version() >= 3 {
             output.object.release();
         }
+        changes.outputs = true;
         if self.main == Some(name) {
             self.main = self.list.first().map(|output| output.name);
+            changes.screen = true;
         }
-        true
+    }
+
+    fn output_mut(&mut self, name: u32) -> Option<&mut Output> {
+        self.list.iter_mut().find(|output| output.name == name)
     }
 
     fn entered(&mut self, object: &wl_output::WlOutput) -> bool {
@@ -104,7 +132,7 @@ impl Outputs {
     }
 
     pub(crate) fn size(&self) -> Option<(u32, u32)> {
-        self.main()?.shown
+        self.main()?.size()
     }
 
     pub(crate) fn listed(&self) -> Vec<OutputInfo> {
@@ -115,8 +143,8 @@ impl Outputs {
                     id: output.name,
                     name: output.connector.clone(),
                     description: output.description.clone(),
-                    origin: output.origin,
-                    size: output.shown?,
+                    origin: output.area.origin,
+                    size: output.size()?,
                     main: Some(output.name) == self.main,
                     color_mode: output.color_mode,
                 })
@@ -135,44 +163,45 @@ impl Dispatch<wl_output::WlOutput, u32> for State {
         _: &QueueHandle<Self>,
     ) {
         let main = state.outputs.main == Some(name);
-        let Some(output) = state
-            .outputs
-            .list
-            .iter_mut()
-            .find(|output| output.name == name)
-        else {
+        let Some(output) = state.outputs.output_mut(name) else {
             return;
         };
         match event {
-            wl_output::Event::Geometry { x, y, .. } => {
-                state.changes.outputs |= output.origin != (x, y);
-                output.origin = (x, y);
-            }
-            wl_output::Event::Mode {
-                flags: WEnum::Value(flags),
-                width,
-                height,
-                ..
-            } if flags.contains(wl_output::Mode::Current) => output.mode = (width, height),
-            wl_output::Event::Scale { factor } => output.scale = factor,
             wl_output::Event::Name { name } => output.connector = name,
             wl_output::Event::Description { description } => output.description = description,
-            wl_output::Event::Done => {
-                let scale = output.scale.max(1);
-                let size = Some((
-                    (output.mode.0 / scale).max(0) as u32,
-                    (output.mode.1 / scale).max(0) as u32,
-                ));
-                if output.shown != size {
-                    output.shown = size;
-                    state.changes.outputs = true;
-                    state.changes.screen |= main;
-                }
+            wl_output::Event::Done if output.area != output.pending => {
+                state.changes.outputs = true;
+                state.changes.screen |= main && output.area.size != output.pending.size;
+                output.area = output.pending;
             }
             _ => {}
         }
     }
 }
+
+impl Dispatch<ZxdgOutputV1, u32> for State {
+    fn event(
+        state: &mut Self,
+        _: &ZxdgOutputV1,
+        event: zxdg_output_v1::Event,
+        &name: &u32,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let Some(output) = state.outputs.output_mut(name) else {
+            return;
+        };
+        match event {
+            zxdg_output_v1::Event::LogicalPosition { x, y } => output.pending.origin = (x, y),
+            zxdg_output_v1::Event::LogicalSize { width, height } => {
+                output.pending.size = (width.max(0) as u32, height.max(0) as u32);
+            }
+            _ => {}
+        }
+    }
+}
+
+delegate_noop!(State: ZxdgOutputManagerV1);
 
 impl Dispatch<wl_surface::WlSurface, ()> for State {
     fn event(

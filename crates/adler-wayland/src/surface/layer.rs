@@ -7,7 +7,7 @@ use crate::state::State;
 use crate::surface::pane::SurfaceId;
 use crate::surface::role::{Edges, KeyboardMode, Layer, LayerOptions, Placement};
 
-pub(crate) enum Cover {
+pub(crate) enum RoleSurface {
     Lock(ExtSessionLockSurfaceV1),
     Layer(zwlr_layer_surface_v1::ZwlrLayerSurfaceV1),
 }
@@ -20,7 +20,7 @@ pub(crate) struct OwnLayer {
     pub(crate) keyboard: KeyboardMode,
 }
 
-impl Cover {
+impl RoleSurface {
     pub(crate) fn destroy(self) {
         match self {
             Self::Lock(surface) => surface.destroy(),
@@ -114,9 +114,7 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, SurfaceId> for State {
                     pane.settle(size, &mut state.changes, id);
                 }
             }
-            zwlr_layer_surface_v1::Event::Closed if id == SurfaceId::MAIN => {
-                state.changes.close = true;
-            }
+            zwlr_layer_surface_v1::Event::Closed => state.lose(id),
             _ => {}
         }
     }

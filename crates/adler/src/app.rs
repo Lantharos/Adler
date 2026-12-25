@@ -80,11 +80,8 @@ pub(crate) struct Shown {
 }
 
 impl Shown {
-    fn main(root: Node) -> Self {
-        Self {
-            configured: true,
-            ..Self::new(root, Kind::Main, None)
-        }
+    pub(crate) fn main(root: Node) -> Self {
+        Self::new(root, Kind::Main, None)
     }
 
     pub(crate) fn popup(root: Node, position: PopupPosition) -> Self {
@@ -112,10 +109,10 @@ impl Shown {
 
     fn new(root: Node, kind: Kind, position: Option<PopupPosition>) -> Self {
         Self {
-            presented: false,
             root,
             kind,
             configured: false,
+            presented: false,
             mapped: false,
             frame_pending: false,
             needs_redraw: true,
@@ -140,6 +137,7 @@ pub struct App {
     dismiss_press: bool,
     pub(crate) bar: BarPointer,
     pub(crate) layer_hidden: bool,
+    pub(crate) placed: HashMap<u32, (SurfaceId, [i32; 4])>,
 }
 
 impl App {
@@ -174,12 +172,19 @@ impl App {
             scene,
             text,
             atlas: GlyphAtlas::new(ATLAS_SIZE),
-            surfaces: HashMap::from([(SurfaceId::MAIN, Shown::main(root))]),
+            surfaces: HashMap::from([(
+                SurfaceId::MAIN,
+                Shown {
+                    configured: true,
+                    ..Shown::main(root)
+                },
+            )]),
             dismissed: HashSet::new(),
             dismiss_press: false,
             bar: BarPointer::default(),
             agent_giving: false,
             layer_hidden: false,
+            placed: HashMap::new(),
         })
     }
 
@@ -244,16 +249,17 @@ impl App {
         if changes.close {
             return Ok(None);
         }
+        self.replace_lost(&changes.lost)?;
         for id in changes.frames {
             if let Some(shown) = self.surfaces.get_mut(&id) {
                 shown.frame_pending = false;
+                shown.mapped = shown.presented;
             }
         }
         for id in changes.materials {
             if let Some(shown) = self.surfaces.get(&id) {
                 let material = match self.window.glass_material(id) {
                     GlassMaterial::Luca => adler_scene::GlassMaterial::Luca,
-                shown.mapped = shown.presented;
                     GlassMaterial::Rina => adler_scene::GlassMaterial::Rina,
                     GlassMaterial::Maris => adler_scene::GlassMaterial::Maris,
                 };
@@ -416,14 +422,14 @@ impl App {
                 for shown in self.surfaces.values_mut() {
                     if matches!(shown.kind, Kind::Main | Kind::Cover) {
                         shown.configured = false;
+                        shown.presented = false;
+                        shown.mapped = false;
                         shown.frame_pending = false;
                     }
                 }
             }
         }
     }
-                        shown.presented = false;
-                        shown.mapped = false;
 
     pub(crate) fn close_surface(&mut self, id: SurfaceId) -> Result<(), Error> {
         if let Some(shown) = self.surfaces.remove(&id) {
@@ -438,7 +444,7 @@ impl App {
         Ok(())
     }
 
-    fn release_buffers(&mut self) {
+    pub(crate) fn release_buffers(&mut self) {
         for target in self.renderer.take_retired() {
             self.window.remove_buffer(target);
         }

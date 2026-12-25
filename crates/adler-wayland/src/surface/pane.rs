@@ -16,7 +16,7 @@ use wayland_protocols::xdg::shell::client::xdg_wm_base;
 
 use crate::state::State;
 use crate::surface::glass::{Glass, GlassArea, GlassDrop, GlassLens, GlassRole};
-use crate::surface::layer::{Cover, OwnLayer};
+use crate::surface::layer::{OwnLayer, RoleSurface};
 use crate::surface::popup::PopupObjects;
 use crate::surface::present::Buffers;
 use crate::surface::previews::Previews;
@@ -58,7 +58,7 @@ pub(crate) struct Pane {
     surface_sync: WpLinuxDrmSyncobjSurfaceV1,
     pub(crate) popup: Option<PopupObjects>,
     pub(crate) decoration: Option<(KestrelDecorationV1, u32)>,
-    pub(crate) cover: Option<Cover>,
+    pub(crate) role: Option<RoleSurface>,
     pub(crate) sheet: Option<(KestrelAlertSheetV1, u32)>,
     pub(crate) layer: Option<OwnLayer>,
     pub(crate) previews: Previews,
@@ -96,7 +96,7 @@ impl Pane {
             surface_sync,
             popup: None,
             decoration: None,
-            cover: None,
+            role: None,
             sheet: None,
             layer: None,
             previews: Previews::default(),
@@ -119,6 +119,10 @@ impl Pane {
     pub(crate) fn request_frame(&self, id: SurfaceId, qh: &QueueHandle<State>) {
         self.surface.frame(qh, id);
         self.surface.commit();
+    }
+
+    pub(crate) fn is_role_layer(&self) -> bool {
+        matches!(self.role, Some(RoleSurface::Layer(_)))
     }
 
     pub(crate) fn commit(&self) {
@@ -162,8 +166,8 @@ impl Pane {
         if let Some((decoration, _)) = self.decoration.take() {
             decoration.destroy();
         }
-        if let Some(cover) = self.cover.take() {
-            cover.destroy();
+        if let Some(role) = self.role.take() {
+            role.destroy();
         }
         if let Some((sheet, _)) = self.sheet.take() {
             sheet.destroy();

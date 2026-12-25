@@ -3,13 +3,13 @@ use wayland_client::{Connection, Dispatch, QueueHandle};
 use wayland_protocols::ext::session_lock::v1::client::{
     ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1,
 };
-use wayland_protocols::xdg::shell::client::{xdg_popup, xdg_surface, xdg_toplevel, xdg_wm_base};
-use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
+use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1;
 
 use crate::Error;
 use crate::state::{SessionLock, State};
 use crate::surface::glass::GlassRole;
-use crate::surface::layer::{Cover, layer_surface, place_layer};
+use crate::surface::layer::{RoleSurface, layer_surface, place_layer};
 use crate::surface::pane::SurfaceId;
 use crate::surface::ready::announce_locked;
 
@@ -86,14 +86,10 @@ pub(crate) enum RoleObjects {
     },
     Layer {
         shell: zwlr_layer_shell_v1::ZwlrLayerShellV1,
-        surface: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
         options: LayerOptions,
         placement: Placement,
     },
-    Lock {
-        lock: ext_session_lock_v1::ExtSessionLockV1,
-        _surface: ext_session_lock_surface_v1::ExtSessionLockSurfaceV1,
-    },
+    Lock(ext_session_lock_v1::ExtSessionLockV1),
 }
 
 impl RoleObjects {
@@ -101,7 +97,6 @@ impl RoleObjects {
         role: Role,
         size: (u32, u32),
         surface: &wl_surface::WlSurface,
-        output: &wl_output::WlOutput,
         wm_base: Option<&xdg_wm_base::XdgWmBase>,
         globals: &wayland_client::globals::GlobalList,
         qh: &QueueHandle<State>,
@@ -118,39 +113,21 @@ impl RoleObjects {
                     xdg_surface,
                 }
             }
-            Role::Layer(options) => {
-                let shell: zwlr_layer_shell_v1::ZwlrLayerShellV1 = globals.bind(qh, 4..=5, ())?;
-                let placement = Placement {
+            Role::Layer(options) => Self::Layer {
+                shell: globals.bind(qh, 4..=5, ())?,
+                placement: Placement {
                     size,
                     exclusive_zone: options.exclusive_zone,
                     margin: [0; 4],
-                };
-                let surface = layer_surface(
-                    &shell,
-                    surface,
-                    None,
-                    &options,
-                    placement,
-                    SurfaceId::MAIN,
-                    qh,
-                );
-                Self::Layer {
-                    shell,
-                    surface,
-                    options,
-                    placement,
-                }
-            }
+                },
+                options,
+            },
             Role::Lock => {
                 let manager: ext_session_lock_manager_v1::ExtSessionLockManagerV1 =
                     globals.bind(qh, 1..=1, ())?;
                 let lock = manager.lock(qh, ());
                 manager.destroy();
-                let surface = lock.get_lock_surface(surface, output, qh, SurfaceId::MAIN);
-                Self::Lock {
-                    lock,
-                    _surface: surface,
-                }
+                Self::Lock(lock)
             }
         })
     }
@@ -158,7 +135,15 @@ impl RoleObjects {
     pub(crate) fn xdg_surface(&self) -> Option<&xdg_surface::XdgSurface> {
         match self {
             Self::Toplevel { xdg_surface, .. } => Some(xdg_surface),
-            Self::Layer { .. } | Self::Lock { .. } => None,
+            Self::Layer { .. } | Self::Lock(_) => None,
+        }
+    }
+
+    pub(crate) fn glass(&self) -> GlassRole {
+        match self {
+            Self::Toplevel { .. } => GlassRole::Window,
+            Self::Layer { options, .. } => options.glass,
+            Self::Lock(_) => GlassRole::Transient,
         }
     }
 
@@ -168,30 +153,24 @@ impl RoleObjects {
 
     pub(crate) fn lock(&self) -> Option<&ext_session_lock_v1::ExtSessionLockV1> {
         match self {
-            Self::Lock { lock, .. } => Some(lock),
+            Self::Lock(lock) => Some(lock),
             _ => None,
         }
     }
 
-    pub(crate) fn resize_layer(&mut self, wanted: Placement) {
-        if let Self::Layer {
-            surface,
-            options,
-            placement,
-            ..
-        } = self
-        {
-            *placement = wanted;
-            place_layer(surface, options.anchor, wanted);
-        }
-    }
-
-    pub(crate) fn place_cover(&self, cover: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1) {
+    pub(crate) fn resize_layers<'a>(
+        &mut self,
+        wanted: Placement,
+        surfaces: impl Iterator<Item = &'a RoleSurface>,
+    ) {
         if let Self::Layer {
             options, placement, ..
         } = self
         {
-            place_layer(cover, options.anchor, *placement);
+            *placement = wanted;
+            for surface in surfaces.filter_map(RoleSurface::layer) {
+                place_layer(surface, options.anchor, wanted);
+            }
         }
     }
 
@@ -202,37 +181,33 @@ impl RoleObjects {
         }
     }
 
-    pub(crate) fn hold(&self, popup: &xdg_popup::XdgPopup) {
-        if let Self::Layer { surface, .. } = self {
-            surface.get_popup(popup);
-        }
-    }
-
-    pub(crate) fn cover(
+    pub(crate) fn take(
         &self,
         surface: &wl_surface::WlSurface,
         output: &wl_output::WlOutput,
         id: SurfaceId,
         qh: &QueueHandle<State>,
-    ) -> Option<Cover> {
+    ) -> Option<RoleSurface> {
         match self {
-            Self::Lock { lock, .. } => {
-                Some(Cover::Lock(lock.get_lock_surface(surface, output, qh, id)))
-            }
+            Self::Lock(lock) => Some(RoleSurface::Lock(
+                lock.get_lock_surface(surface, output, qh, id),
+            )),
             Self::Layer {
                 shell,
                 options,
                 placement,
-                ..
             } => {
+                let (output, keyboard) = match id {
+                    SurfaceId::MAIN => (None, options.keyboard),
+                    _ => (Some(output), KeyboardMode::None),
+                };
                 let options = LayerOptions {
-                    keyboard: KeyboardMode::None,
+                    keyboard,
                     ..options.clone()
                 };
-                let cover =
-                    layer_surface(shell, surface, Some(output), &options, *placement, id, qh);
-                surface.commit();
-                Some(Cover::Layer(cover))
+                Some(RoleSurface::Layer(layer_surface(
+                    shell, surface, output, &options, *placement, id, qh,
+                )))
             }
             Self::Toplevel { .. } => None,
         }

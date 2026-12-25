@@ -4,6 +4,7 @@ mod covers;
 mod decorations;
 mod feed;
 mod layers;
+mod lost;
 mod placement;
 mod popups;
 mod script;

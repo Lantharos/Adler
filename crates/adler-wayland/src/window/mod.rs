@@ -25,7 +25,7 @@ use crate::input::CursorShape;
 use crate::input::copy::Clipboard;
 use crate::input::drop::Drops;
 use crate::input::tablet::Tablets;
-use crate::output::{NEWEST_OUTPUT, OLDEST_OUTPUT};
+use crate::output::{NEWEST_OUTPUT, OLDEST_OUTPUT, Outputs};
 use crate::state::{PaneState, SCALE_DENOMINATOR, SessionLock, State};
 use crate::surface::glass::{GlassArea, GlassDrop, GlassLens, GlassMaterial, GlassRole};
 use crate::surface::pane::{Frame, Globals, Pane, SurfaceId};
@@ -44,8 +44,7 @@ use crate::input::swipes::Swipes;
 use crate::overlap::OverlapWatches;
 use crate::shortcuts::{ShortcutOptions, Shortcuts};
 use crate::sources::InputSources;
-use crate::surface::layer::Cover;
-use crate::surface::role::{Placement, Role, RoleObjects};
+use crate::surface::role::{Role, RoleObjects};
 use crate::toplevels::{Toplevel, Toplevels, Workspaces};
 use kestrel_protocols::motion::client::kestrel_motion_v1::KestrelMotionV1;
 
@@ -55,6 +54,7 @@ mod desktop;
 mod give;
 mod layers;
 mod lock;
+mod main_surface;
 mod sheets;
 mod workspaces;
 
@@ -124,10 +124,13 @@ impl Window {
             seat: globals.bind::<wl_seat::WlSeat, _, _>(&qh, 1..=9, ())?,
         };
 
-        let main = Pane::new(&shared, SurfaceId::MAIN, options.role.glass(), &qh);
+        let mut main = Pane::new(&shared, SurfaceId::MAIN, options.role.glass(), &qh);
         let feedback = shared.dmabuf.get_surface_feedback(&main.surface, &qh, ());
-        let mut state = State::new(cursor_shapes);
-        state.outputs.colors = globals.bind(&qh, 1..=1, ()).ok();
+        let outputs = Outputs::new(
+            globals.bind(&qh, 3..=3, ())?,
+            globals.bind(&qh, 1..=1, ()).ok(),
+        );
+        let mut state = State::new(cursor_shapes, outputs);
         let mut primary = true;
         for global in globals.contents().clone_list() {
             if global.interface == "wl_seat" {
@@ -151,21 +154,16 @@ impl Window {
                 state.outputs.add(global.name, output, &qh);
             }
         }
-        let output = &state.outputs.main().ok_or("there is no output")?.object;
         let size = (options.width, options.height);
         let taskbar = options.role.glass() == GlassRole::Taskbar;
         let role = RoleObjects::new(
             options.role,
             size,
             &main.surface,
-            output,
             shared.wm_base.as_ref(),
             &globals,
             &qh,
         )?;
-        if role.lock().is_none() {
-            main.surface.commit();
-        }
 
         state.panes.insert(SurfaceId::MAIN, PaneState::new(size));
         if let Ok(provider) = globals
@@ -217,10 +215,12 @@ impl Window {
                 let device = manager.get_data_device(&shared.seat, &qh, ());
                 Drops::new(manager, device)
             });
+        let mut placed = false;
         while !(state.panes[&SurfaceId::MAIN].configured
             || state.session_lock == SessionLock::Refused)
             || state.formats.is_none()
         {
+            placed = placed || main_surface::place(&mut main, &role, &mut state, true, &qh);
             queue.blocking_dispatch(&mut state)?;
         }
         let formats = state.formats.take().expect("the loop waited for formats");
@@ -313,11 +313,10 @@ impl Window {
         placed.destroy();
         match self.decoration(parent) {
             Some((decoration, _)) => decoration.get_popup(&popup),
-            None if parent == SurfaceId::MAIN => self.role.hold(&popup),
             None => {
                 let pane = &self.panes[&parent];
                 let layer = pane.layer.as_ref().map(|layer| &layer.surface);
-                if let Some(layer) = layer.or_else(|| pane.cover.as_ref()?.layer()) {
+                if let Some(layer) = layer.or_else(|| pane.role.as_ref()?.layer()) {
                     layer.get_popup(&popup);
                 }
             }
@@ -698,33 +697,6 @@ impl Window {
     pub fn present(&mut self, id: SurfaceId, frame: Frame, damage: &[[i32; 4]]) {
         let size = self.state.panes[&id].size;
         self.panes[&id].present(id, size, frame, &self.buffers, damage, &self.queue.handle());
-    }
-
-    pub fn show_layer(&mut self, placement: Placement) {
-        self.role.resize_layer(placement);
-        for pane in self.panes.values() {
-            if let Some(Cover::Layer(cover)) = &pane.cover {
-                self.role.place_cover(cover);
-            }
-        }
-        for (&id, pane) in &self.panes {
-            if id == SurfaceId::MAIN || matches!(pane.cover, Some(Cover::Layer(_))) {
-                pane.commit();
-            }
-        }
-    }
-
-    pub fn hide_layer(&mut self) {
-        for (id, pane) in &self.panes {
-            if *id != SurfaceId::MAIN && !matches!(pane.cover, Some(Cover::Layer(_))) {
-                continue;
-            }
-            pane.surface.attach(None, 0, 0);
-            pane.commit();
-            if let Some(shown) = self.state.panes.get_mut(id) {
-                shown.size = (0, 0);
-            }
-        }
     }
 
     pub fn commit(&mut self, id: SurfaceId) {
