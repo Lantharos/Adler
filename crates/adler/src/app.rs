@@ -507,6 +507,7 @@ impl App {
             InputEvent::KeyPressed(key) => return events.push(Event::Key(key)),
             InputEvent::KeyReleased(key) => return events.push(Event::KeyReleased(key)),
             InputEvent::Modifiers(modifiers) => return events.push(Event::Modifiers(modifiers)),
+            InputEvent::Scroll { dy: 0.0, .. } => return,
             InputEvent::Scroll { dy, .. } => {
                 return events.push(
                     self.scene
