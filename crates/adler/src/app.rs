@@ -29,7 +29,7 @@ pub enum Event {
     Toplevels,
     Screen,
     Outputs,
-    Scroll(f32),
+    Scroll([f32; 2]),
     Ready(usize),
     Due,
     Shortcut(ShortcutEvent),

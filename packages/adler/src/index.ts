@@ -54,7 +54,7 @@ export function onModifiers(listener: (modifiers: Modifiers) => void): void {
   onCleanup(listenModifiers(listener));
 }
 
-export function onScroll(listener: (delta: number) => void): void {
+export function onScroll(listener: (delta: number, sideways: number) => void): void {
   onCleanup(host.onScroll(listener));
 }
 export { motion, onSwipe, slideWorkspaces, settleWorkspaces } from "./gestures.ts";

@@ -6,6 +6,6 @@ export function attempt<T extends unknown[]>(work: (...values: T) => void, ...va
   }
 }
 
-export function notify<T>(listeners: Set<(value: T) => void>, value: T): void {
-  for (const listener of [...listeners]) if (listeners.has(listener)) attempt(listener, value);
+export function notify<T extends unknown[]>(listeners: Set<(...values: T) => void>, ...values: T): void {
+  for (const listener of [...listeners]) if (listeners.has(listener)) attempt(listener, ...values);
 }

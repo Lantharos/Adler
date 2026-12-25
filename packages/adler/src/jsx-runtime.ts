@@ -54,7 +54,7 @@ export interface ViewProps extends AccessibleProps {
   onClick?: () => void;
   onMiddleClick?: () => void;
   onDrag?: Drag;
-  onScroll?: (delta: number) => void;
+  onScroll?: (delta: number, sideways: number) => void;
   onMenu?: (x: number, y: number) => void;
   onMove?: (x: number, y: number) => void;
   onHover?: (hovered: boolean) => void;

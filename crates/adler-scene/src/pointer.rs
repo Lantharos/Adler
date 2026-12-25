@@ -18,7 +18,7 @@ pub enum PointerEvent {
     DragMove(Node, [f32; 2]),
     DragEnd(Node, [f32; 2]),
     DragCancel(Node),
-    Scroll(Node, f32),
+    Scroll(Node, [f32; 2]),
     Menu(Node, [f32; 2]),
     MiddleClick(Node),
     Move(Node, [f32; 2]),
@@ -222,7 +222,7 @@ impl Scene {
             .collect()
     }
 
-    pub fn pointer_scroll(&self, delta: f32) -> Option<PointerEvent> {
+    pub fn pointer_scroll(&self, delta: [f32; 2]) -> Option<PointerEvent> {
         let id = self.listener(Listen::Scroll)?;
         Some(PointerEvent::Scroll(Node(id), delta))
     }

@@ -167,9 +167,12 @@ impl Script {
         }
     }
 
-    pub fn scroll(&mut self, delta: f32) -> Result<(), Error> {
+    pub fn scroll(&mut self, [dx, dy]: [f32; 2]) -> Result<(), Error> {
         self.call("scroll", |scope| {
-            smallvec![v8::Number::new(scope, f64::from(delta)).into()]
+            smallvec![
+                v8::Number::new(scope, f64::from(dy)).into(),
+                v8::Number::new(scope, f64::from(dx)).into()
+            ]
         })
     }
 

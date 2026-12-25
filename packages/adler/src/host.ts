@@ -205,7 +205,7 @@ declare global {
     inkErased(node: number, strokes: Uint32Array): void;
     files(node: number, uris: string[], x: number, y: number): void;
     key(key: Key & { root: number }): void;
-    scroll(delta: number): void;
+    scroll(delta: number, sideways: number): void;
     appsChanged(): void;
     toplevels(changed: (Pick<Toplevel, "id"> & Partial<Toplevel>)[], order: number[] | null): void;
     launching(appIds: string[]): void;
@@ -245,7 +245,7 @@ const parents = new Map<number, number>();
 const keyListeners = new Set<(key: Key) => void>();
 const releaseListeners = new Set<(key: Key) => void>();
 const surfaceKeyListeners = new Map<number, { listener: (key: Key) => void; exclusive: boolean }>();
-const scrollListeners = new Set<(delta: number) => void>();
+const scrollListeners = new Set<(delta: number, sideways: number) => void>();
 
 const logLine = (...parts: unknown[]) => adler.log(parts.map(String).join(" "));
 globalThis.console = { log: logLine, warn: logLine, error: logLine } as Console;
@@ -259,7 +259,7 @@ adler.key = ({ root, ...key }) => {
   const focused = key.pressed && surfaceKeyListeners.get(root);
   if (focused) focused.listener(key);
 };
-adler.scroll = (delta) => notify(scrollListeners, delta);
+adler.scroll = (delta, sideways) => notify(scrollListeners, delta, sideways);
 
 function scheduleFlush() {
   if (!scheduled) {
@@ -436,7 +436,7 @@ export const host = {
     releaseListeners.add(listener);
     return () => releaseListeners.delete(listener);
   },
-  onScroll(listener: (delta: number) => void): () => void {
+  onScroll(listener: (delta: number, sideways: number) => void): () => void {
     scrollListeners.add(listener);
     return () => scrollListeners.delete(listener);
   },

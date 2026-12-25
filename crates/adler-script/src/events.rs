@@ -43,7 +43,7 @@ impl Script {
             PointerEvent::DragMove(node, [x, y]) => self.dispatch(node, "dragmove", &[x, y]),
             PointerEvent::DragCancel(node) => self.dispatch(node, "dragcancel", &[]),
             PointerEvent::DragEnd(node, [x, y]) => self.dispatch(node, "dragend", &[x, y]),
-            PointerEvent::Scroll(node, delta) => self.dispatch(node, "scroll", &[delta]),
+            PointerEvent::Scroll(node, [dx, dy]) => self.dispatch(node, "scroll", &[dy, dx]),
             PointerEvent::Menu(node, [x, y]) => self.dispatch(node, "menu", &[x, y]),
             PointerEvent::MiddleClick(node) => self.dispatch(node, "middleclick", &[]),
             PointerEvent::Move(node, [x, y]) => self.dispatch(node, "move", &[x, y]),

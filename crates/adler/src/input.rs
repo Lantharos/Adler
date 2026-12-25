@@ -156,12 +156,13 @@ impl App {
             InputEvent::KeyPressed(key) => return events.push(Event::Key(key)),
             InputEvent::KeyReleased(key) => return events.push(Event::KeyReleased(key)),
             InputEvent::Modifiers(modifiers) => return events.push(Event::Modifiers(modifiers)),
-            InputEvent::Scroll { dy, .. } => {
+            InputEvent::Scroll { dx: 0.0, dy: 0.0 } => return,
+            InputEvent::Scroll { dx, dy } => {
                 self.scrolled |= !agent;
                 return events.push(
                     self.scene
-                        .pointer_scroll(dy)
-                        .map_or(Event::Scroll(dy), Event::Pointer),
+                        .pointer_scroll([dx, dy])
+                        .map_or(Event::Scroll([dx, dy]), Event::Pointer),
                 );
             }
             InputEvent::DropMoved { surface, x, y } => {
