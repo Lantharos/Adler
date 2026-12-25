@@ -1,0 +1,130 @@
+use std::thread::sleep;
+use std::time::Duration;
+
+use adler_scene::taffy::prelude::*;
+use adler_scene::taffy::{Overflow, Point};
+use adler_scene::{
+    Color, DisplayList, Element, Node, Scene, TextSystem, Typography, Variants, Visual,
+};
+use adler_text::GlyphAtlas;
+
+const SIZE: (f32, f32) = (400.0, 100.0);
+const LETTERS: &str = "abcdefghijklmnopqrstuvwxyz";
+
+struct Page {
+    scene: Scene,
+    fonts: TextSystem,
+    atlas: GlyphAtlas,
+}
+
+impl Page {
+    fn new(atlas: u32) -> Self {
+        let scene = Scene::new(
+            Style {
+                size: Size::from_percent(1.0, 1.0),
+                flex_direction: FlexDirection::Column,
+                overflow: Point {
+                    x: Overflow::Hidden,
+                    y: Overflow::Hidden,
+                },
+                ..Default::default()
+            },
+            Visual::default(),
+        );
+        Self {
+            scene,
+            fonts: TextSystem::default(),
+            atlas: GlyphAtlas::new(atlas),
+        }
+    }
+
+    fn label(&mut self, content: &str) -> Node {
+        let root = self.scene.root();
+        let label = self.scene.add(root, Element::new(Style::default()));
+        self.scene.set_text(label, content);
+        label
+    }
+
+    fn paint(&mut self) -> DisplayList {
+        let root = self.scene.root();
+        self.scene.compute(root, Some(SIZE), &mut self.fonts);
+        self.scene.paint(root, 1.0, &mut self.atlas)
+    }
+
+    fn reset_the_atlas(&mut self, label: Node, mut check: impl FnMut(&mut Self, DisplayList)) {
+        for step in 0.. {
+            if self.atlas.epoch() > 2 {
+                break;
+            }
+            self.scene.set_typography(
+                label,
+                Typography {
+                    size: Some(10.0 + (step % 16) as f32 * 0.25),
+                    ..Typography::default()
+                },
+            );
+            let list = self.paint();
+            check(self, list);
+        }
+    }
+
+    fn settle(&mut self) -> DisplayList {
+        loop {
+            let list = self.paint();
+            if !self.scene.animating(self.scene.root()) {
+                return list;
+            }
+            sleep(Duration::from_millis(16));
+        }
+    }
+}
+
+fn starting_clear() -> Variants {
+    Variants {
+        starting: Some(Visual {
+            opacity: 0.0,
+            ..Visual::default()
+        }),
+        ..Variants::default()
+    }
+}
+
+#[test]
+fn text_is_whole_in_every_frame_that_resets_the_atlas() {
+    let mut page = Page::new(128);
+    let label = page.label(LETTERS);
+    page.reset_the_atlas(label, |_, list| {
+        assert_eq!(list.glyphs.len(), LETTERS.len());
+    });
+}
+
+#[test]
+fn settled_elements_stay_put_when_the_atlas_is_reset() {
+    let mut page = Page::new(128);
+    let label = page.label(LETTERS);
+    page.scene.set_states(label, starting_clear());
+    page.settle();
+    page.reset_the_atlas(label, |page, _| {
+        assert!(!page.scene.animating(page.scene.root()));
+    });
+}
+
+#[test]
+fn text_that_shrinks_as_the_atlas_is_reset_clears_its_old_place() {
+    let mut page = Page::new(128);
+    let changing = page.label("");
+    let filler = page.label(LETTERS);
+    let mut long = false;
+    let mut reach = 0;
+    page.reset_the_atlas(filler, |page, _| {
+        long = !long;
+        page.scene
+            .set_text(changing, if long { LETTERS } else { "a" });
+        let list = page.paint();
+        let right = list.damage.iter().map(|region| region.x1).max();
+        if long {
+            reach = right.unwrap_or_default();
+        }
+        assert_eq!(right, Some(reach));
+    });
+}
