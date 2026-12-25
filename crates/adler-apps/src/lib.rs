@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::env;
 use std::io;
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::RwLock;
 
@@ -126,6 +126,8 @@ impl Apps {
 }
 
 pub struct FoundApp {
+    /// The desktop file's name without `.desktop`.
+    pub id: Option<String>,
     pub name: String,
     pub icon: Option<PathBuf>,
 }
@@ -133,6 +135,12 @@ pub struct FoundApp {
 pub fn find_app(app_id: &str) -> Option<FoundApp> {
     let info = lookup(app_id.strip_suffix(".desktop").unwrap_or(app_id))?;
     Some(FoundApp {
+        id: info
+            .file
+            .as_deref()
+            .and_then(Path::file_stem)
+            .and_then(|stem| stem.to_str())
+            .map(str::to_owned),
         name: info.name,
         icon: info.icon,
     })
