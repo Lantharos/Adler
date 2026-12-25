@@ -24,3 +24,8 @@ export function every(milliseconds: number, callback: () => void): () => void {
   });
   return () => cancel();
 }
+
+/** Makes dates follow the computer's new time zone. */
+export function timeZoneChanged(): void {
+  adler.timeZoneChanged();
+}
