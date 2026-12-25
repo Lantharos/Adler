@@ -31,6 +31,7 @@ impl Scene {
                 Some(Text {
                     content,
                     layout: None,
+                    offset: [0.0; 2],
                 }),
             ),
             None => (Typography::default(), None),
@@ -50,6 +51,7 @@ impl Scene {
                     preview: None,
                     accessibility: None,
                     ink: None,
+                    spills: false,
                 },
             )
             .expect("taffy accepts new leaves");
@@ -239,6 +241,7 @@ impl Scene {
                 *slot = Some(Text {
                     content: content.to_owned(),
                     layout: None,
+                    offset: [0.0; 2],
                 });
                 self.text_nodes.push(node.0);
             }

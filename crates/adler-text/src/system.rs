@@ -207,6 +207,10 @@ impl TextLayout {
         (self.layout.width() > max_width).then_some((max_width, ellipsis))
     }
 
+    pub fn natural_width(&self) -> f32 {
+        self.unconstrained_width
+    }
+
     pub fn height(&self) -> f32 {
         self.layout.height()
     }

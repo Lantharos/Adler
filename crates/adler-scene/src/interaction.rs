@@ -1,6 +1,7 @@
 use taffy::{NodeId, TraversePartialTree};
 
 use crate::motion::{Affine, Motions, Phase};
+use crate::paint::clips;
 use crate::{Listen, Motion, Node, Scene, Variants, Visual};
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -163,21 +164,6 @@ impl Scene {
         }
     }
 
-    fn local_affine(
-        &self,
-        motions: &Motions,
-        id: NodeId,
-        [x, y, width, height]: [f32; 4],
-    ) -> Affine {
-        let data = self
-            .tree
-            .get_node_context(id)
-            .expect("every node carries its data");
-        let pose = motions.shown(id, data.motion.layout_id.as_deref());
-        let [origin_x, origin_y] = data.motion.origin;
-        Affine::around((x + width * origin_x, y + height * origin_y), pose)
-    }
-
     pub(crate) fn hit(
         &self,
         motions: &Motions,
@@ -189,14 +175,20 @@ impl Scene {
         let layout = self.tree.layout(id).ok()?;
         let x = origin.0 + layout.location.x;
         let y = origin.1 + layout.location.y;
-        let rect = [x, y, layout.size.width, layout.size.height];
-        let affine = parent.then(self.local_affine(motions, id, rect));
+        let data = self.tree.get_node_context(id)?;
+        let pose = motions.shown(id, data.motion.layout_id.as_deref());
+        let [origin_x, origin_y] = data.motion.origin;
+        let pivot = (
+            x + layout.size.width * origin_x,
+            y + layout.size.height * origin_y,
+        );
+        let affine = parent.then(Affine::around(pivot, pose));
         let (local_x, local_y) = affine.unapply(point);
         let inside = local_x >= x
             && local_y >= y
             && local_x < x + layout.size.width
             && local_y < y + layout.size.height;
-        if !inside {
+        if !inside && !data.spills {
             return None;
         }
         (0..self.tree.child_count(id))
@@ -205,9 +197,31 @@ impl Scene {
                 let child = self.tree.get_child_id(id, index);
                 self.hit(motions, child, affine, (x, y), point)
             })
-            .or_else(|| {
-                let data = self.tree.get_node_context(id)?;
-                (data.states.hit_testable() || self.inks_at(id)).then_some(id)
-            })
+            .or_else(|| (inside && (data.states.hit_testable() || self.inks_at(id))).then_some(id))
+    }
+
+    pub(crate) fn mark_spills(&mut self, id: NodeId) -> bool {
+        let children = self.tree.child_count(id);
+        if children == 0 {
+            return false;
+        }
+        let size = self.tree.layout(id).expect("node is laid out").size;
+        let mut spills = false;
+        for index in 0..children {
+            let child = self.tree.get_child_id(id, index);
+            let layout = self.tree.layout(child).expect("node is laid out");
+            let (at, room) = (layout.location, layout.size);
+            spills |= at.x < 0.0
+                || at.y < 0.0
+                || at.x + room.width > size.width
+                || at.y + room.height > size.height;
+            spills |= self.mark_spills(child);
+        }
+        spills &= !clips(self, id);
+        self.tree
+            .get_node_context_mut(id)
+            .expect("every node carries its data")
+            .spills = spills;
+        spills
     }
 }

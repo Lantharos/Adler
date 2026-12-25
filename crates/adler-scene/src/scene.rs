@@ -14,7 +14,7 @@ use crate::paint::{Painter, Placement};
 use crate::pictures::Shown;
 use crate::pointer::{Drag, Tap};
 use crate::popup::PopupPlacement;
-use crate::typography::ResolvedTypography;
+use crate::typography::{ResolvedTypography, share_of_room};
 use crate::{DisplayList, GlassMaterial, Motion, Picture, Pictures, Typography, Visual};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -23,6 +23,7 @@ pub struct Node(pub(crate) NodeId);
 pub(crate) struct Text {
     pub(crate) content: String,
     pub(crate) layout: Option<TextLayout>,
+    pub(crate) offset: [f32; 2],
 }
 
 pub(crate) struct NodeData {
@@ -35,6 +36,7 @@ pub(crate) struct NodeData {
     pub(crate) motion: Motion,
     pub(crate) preview: Option<u32>,
     pub(crate) ink: Option<Box<Ink>>,
+    pub(crate) spills: bool,
 }
 
 #[derive(Default)]
@@ -119,6 +121,7 @@ impl Scene {
                     preview: None,
                     accessibility: None,
                     ink: None,
+                    spills: false,
                 },
             )
             .expect("a fresh tree accepts its root");
@@ -330,19 +333,30 @@ impl Scene {
             if self.top(id) != root.0 {
                 continue;
             }
-            let content_width = self
+            let shares = share_of_room(self.tree.style(id).expect("text node has a style"));
+            let room = self
                 .tree
                 .layout(id)
                 .expect("text node is laid out")
-                .content_box_width();
-            if let Some(layout) = self
+                .content_box_size();
+            if let Some(text) = self
                 .tree
                 .get_node_context_mut(id)
-                .and_then(|data| data.text.as_mut()?.layout.as_mut())
+                .and_then(|data| data.text.as_mut())
+                && let Some(layout) = text.layout.as_mut()
             {
-                layout.fit(Some(content_width));
+                let width = match shares.x {
+                    Some(_) => room.width.min(layout.natural_width().ceil()),
+                    None => room.width,
+                };
+                layout.fit(Some(width));
+                text.offset = [
+                    (room.width - width) * shares.x.unwrap_or_default(),
+                    (room.height - layout.height()) * shares.y.unwrap_or_default(),
+                ];
             }
         }
+        self.mark_spills(root.0);
         let surface = self.surface_mut(root);
         surface.needs_layout = false;
         surface.changed = true;
