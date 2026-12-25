@@ -32,6 +32,13 @@ fn valid_icon_name(name: &str) -> bool {
         && !name.contains('\0')
 }
 
+fn without_extension(icon: &str) -> &str {
+    [".png", ".svg", ".xpm"]
+        .iter()
+        .find_map(|extension| icon.strip_suffix(extension))
+        .unwrap_or(icon)
+}
+
 pub(crate) fn app_icon(dirs: &[PathBuf], icon: &str) -> Option<PathBuf> {
     if icon.is_empty() || icon.contains('\0') {
         return None;
@@ -40,6 +47,7 @@ pub(crate) fn app_icon(dirs: &[PathBuf], icon: &str) -> Option<PathBuf> {
     if path.is_absolute() {
         return path.is_file().then(|| path.to_owned());
     }
+    let icon = without_extension(icon);
     if !valid_icon_name(icon) {
         return None;
     }

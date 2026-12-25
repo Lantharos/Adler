@@ -2,7 +2,7 @@ use std::os::fd::AsFd;
 
 use futures_lite::StreamExt;
 use zbus::message::Type;
-use zbus::{Connection, Fd, MatchRule, MessageStream, OwnedObjectPath, Variant};
+use zbus::{Connection, Fd, MatchRule, MessageStream, OwnedObjectPath, OwnedVariant, Variant};
 
 const SYSTEMD: &str = "org.freedesktop.systemd1";
 const PATH: &str = "/org/freedesktop/systemd1";
@@ -57,6 +57,21 @@ impl Scopes {
             }
         }
         Ok(false)
+    }
+
+    pub async fn environment(&self) -> zbus::Result<Vec<String>> {
+        let reply = self
+            .0
+            .call_method(
+                Some(SYSTEMD),
+                PATH,
+                Some("org.freedesktop.DBus.Properties"),
+                "Get",
+                &(MANAGER, "Environment"),
+            )
+            .await?;
+        let environment: OwnedVariant = reply.body().deserialize()?;
+        environment.try_into()
     }
 
     pub async fn stop(&self, name: &str) -> zbus::Result<()> {

@@ -7,10 +7,9 @@ use std::path::{Path, PathBuf};
 
 use rustix::fs::inotify::{self, CreateFlags, ReadFlags, Reader, WatchFlags};
 
-use crate::{
-    Apps, data_folders,
-    icons::{self, ICON_SIZES},
-};
+use crate::entry::list;
+use crate::icons::{self, ICON_SIZES};
+use crate::{Apps, data_folders};
 
 #[derive(Default)]
 pub struct AppChanges {
@@ -39,9 +38,10 @@ impl AppChanges {
         !self.retry && !self.rescan && self.entries.is_empty() && self.icons.is_empty()
     }
 
-    fn record(&mut self, name: &str) {
-        if let Some(id) = name.strip_suffix(".desktop") {
-            self.entries.insert(id.to_owned());
+    fn record(&mut self, prefix: &str, name: &str) {
+        if let Some(stem) = name.strip_suffix(".desktop") {
+            self.entries.insert(format!("{prefix}{stem}"));
+            self.entries.insert(stem.to_owned());
         } else if name == "icon-theme.cache" || name == "index.theme" {
             self.retry = true;
         } else if let Some((icon, "png" | "svg" | "xpm")) = name.rsplit_once('.') {
@@ -56,7 +56,8 @@ impl Apps {
             self.known.clear();
             return true;
         }
-        let mut updated = !changes.entries.is_empty();
+        let listed = !changes.entries.is_empty();
+        let mut updated = listed;
         let folders = data_folders();
         self.known.retain(|id, info| {
             let entry = info
@@ -65,7 +66,7 @@ impl Apps {
                 .and_then(Path::file_stem)
                 .and_then(OsStr::to_str);
             if changes.entries.contains(id)
-                || entry.is_some_and(|name| changes.entries.contains(name))
+                || entry.map_or(listed, |name| changes.entries.contains(name))
             {
                 return false;
             }
@@ -90,6 +91,7 @@ impl Apps {
 #[derive(Default)]
 struct Folder {
     files: bool,
+    applications: Option<String>,
     children: HashSet<OsString>,
 }
 
@@ -113,7 +115,7 @@ impl AppWatch {
             extra,
         };
         for data in data_folders() {
-            watch.add(&data.join("applications"));
+            watch.add_applications(data.join("applications"));
             watch.add(&data.join("pixmaps"));
             let theme = data.join("icons/hicolor");
             watch.add(&theme);
@@ -127,7 +129,18 @@ impl AppWatch {
         Ok(watch)
     }
 
-    fn add(&mut self, path: &Path) {
+    fn add_applications(&mut self, folder: PathBuf) {
+        let mut pending = vec![(String::new(), folder)];
+        while let Some((prefix, folder)) = pending.pop() {
+            let watched = self.add(&folder);
+            pending.extend(list(&folder, &prefix).folders);
+            if let Some(watched) = watched {
+                watched.applications = Some(prefix);
+            }
+        }
+    }
+
+    fn add(&mut self, path: &Path) -> Option<&mut Folder> {
         let events = WatchFlags::CREATE
             | WatchFlags::DELETE
             | WatchFlags::MOVED_TO
@@ -143,11 +156,12 @@ impl AppWatch {
             let folder = self.folders.entry(wd).or_default();
             if let Some(child) = path.strip_prefix(parent).unwrap().iter().next() {
                 folder.children.insert(child.to_owned());
-            } else {
-                folder.files = true;
+                return None;
             }
-            break;
+            folder.files = true;
+            return Some(folder);
         }
+        None
     }
 
     pub fn drain(&mut self, changes: &mut AppChanges) -> io::Result<()> {
@@ -166,10 +180,10 @@ impl AppWatch {
                     | ReadFlags::IGNORED
                     | ReadFlags::DELETE_SELF
                     | ReadFlags::MOVE_SELF,
-            ) || folder
-                .zip(name)
-                .is_some_and(|(folder, name)| folder.children.contains(OsStr::new(name)))
-            {
+            ) || folder.zip(name).is_some_and(|(folder, name)| {
+                folder.children.contains(OsStr::new(name))
+                    || folder.applications.is_some() && event.events().contains(ReadFlags::ISDIR)
+            }) {
                 *self = Self::new(self.extra.clone())?;
                 changes.rescan = true;
                 return Ok(());
@@ -177,7 +191,8 @@ impl AppWatch {
             if let (Some(folder), Some(name)) = (folder, name)
                 && folder.files
             {
-                changes.record(name);
+                let prefix = folder.applications.as_deref().unwrap_or_default();
+                changes.record(prefix, name);
             }
         }
     }
