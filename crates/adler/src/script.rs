@@ -99,7 +99,9 @@ pub fn run_script(
                     script.dispatch(node, "color", &color.map(|channel| channel as f32))?
                 }
                 Event::Key(key) => {
-                    script.key(script_key(&key, true), app.keyboard_root(key.agent))?
+                    let root = app.keyboard_root(key.agent);
+                    script.places(app.scene(), root);
+                    script.key(script_key(&key, true), root)?
                 }
                 Event::KeyReleased(key) => {
                     script.key(script_key(&key, false), app.keyboard_root(key.agent))?

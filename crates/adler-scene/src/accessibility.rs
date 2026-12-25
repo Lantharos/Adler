@@ -29,6 +29,7 @@ impl Accessibility {
             "list" => Role::List,
             "listitem" => Role::ListItem,
             "menuitem" => Role::MenuItem,
+            "slider" => Role::Slider,
             "group" => Role::Group,
             "label" => Role::Label,
             _ if click => Role::Button,

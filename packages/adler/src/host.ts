@@ -183,6 +183,7 @@ interface Native {
   consumeHeld(id: number, serial: number): void;
   unbindShortcut(id: number): void;
   measureText(text: string, style: Style, maxWidth?: number): Measured;
+  places(): number[];
 }
 
 export interface Measured {
@@ -229,7 +230,7 @@ let ops: unknown[] = [];
 let scheduled = false;
 let nextId = 1;
 type Handler = (...args: number[]) => void;
-export type Listener = "click" | "middleclick" | "drag" | "scroll" | "menu" | "move" | "hover" | "files" | "givefiles" | "layout";
+export type Listener = "click" | "middleclick" | "drag" | "scroll" | "menu" | "move" | "hover" | "files" | "givefiles" | "layout" | "place";
 
 const popupTargets = new Map<number, string>();
 const handlers = new Map<number, Map<string, Handler>>();
@@ -331,6 +332,11 @@ export const host = {
     const parent = parents.get(id);
     if (parent !== undefined) children.get(parent)?.delete(id);
     forget(id);
+  },
+  holds(ancestor: number, id: number): boolean {
+    let current: number | undefined = id;
+    while (current !== undefined && current !== ancestor) current = parents.get(current);
+    return current === ancestor;
   },
   represent(id: number, toplevel: number) {
     ops.push(Op.Represent, id, toplevel);

@@ -103,6 +103,7 @@ pub(crate) fn decode<'s>(
                         "layout" => Listen::Layout,
                         "files" => Listen::Files,
                         "givefiles" => Listen::GiveFiles,
+                        "place" => Listen::Place,
                         _ => Listen::Click,
                     },
                 )

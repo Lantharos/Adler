@@ -110,6 +110,7 @@ impl Scene {
         }
         self.text_nodes.retain(|id| !gone_set.contains(id));
         self.layout_listeners.retain(|id| !gone_set.contains(id));
+        self.placed.retain(|id| !gone_set.contains(id));
         self.reported.retain(|id, _| !gone_set.contains(id));
         self.ink_nodes.retain(|id| !gone_set.contains(id));
         self.other.file_target = gone(self.other.file_target, &gone_set);

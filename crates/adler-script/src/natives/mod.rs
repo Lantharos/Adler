@@ -20,6 +20,9 @@ pub(crate) struct Quit(pub(crate) bool);
 #[derive(Default)]
 pub(crate) struct Fonts(pub(crate) Rc<RefCell<TextSystem>>);
 
+#[derive(Default)]
+pub(crate) struct Places(pub(crate) Vec<(u32, [f32; 4])>);
+
 pub(crate) fn install<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     context: v8::Local<'s, v8::Context>,
@@ -70,6 +73,7 @@ pub(crate) fn install<'s>(
         ("timer", v8::Function::new(scope, timer)),
         ("cancelTimer", v8::Function::new(scope, cancel_timer)),
         ("measureText", v8::Function::new(scope, measure_text)),
+        ("places", v8::Function::new(scope, places)),
     ];
     for (name, function) in natives.into_iter().chain(desktop::natives(scope)) {
         let name = v8::String::new(scope, name).expect("short");
@@ -493,6 +497,19 @@ fn measure_text(
         object.set(scope, key.into(), value.into());
     }
     result.set(object.into());
+}
+
+fn places(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, mut result: v8::ReturnValue) {
+    let listed = std::mem::take(&mut scope.get_slot_mut::<Places>().expect("set at startup").0);
+    let mut values: Vec<v8::Local<v8::Value>> = Vec::with_capacity(listed.len() * 5);
+    for (id, rect) in &listed {
+        values.push(v8::Integer::new_from_unsigned(scope, *id).into());
+        for side in rect {
+            values.push(v8::Number::new(scope, f64::from(*side)).into());
+        }
+    }
+    scope.get_slot_mut::<Places>().expect("set at startup").0 = listed;
+    result.set(v8::Array::new_with_elements(scope, &values).into());
 }
 
 pub(super) fn request(scope: &mut v8::PinScope, request: Request) {
