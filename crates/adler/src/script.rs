@@ -70,6 +70,8 @@ pub fn run_script(
             wake.fds.push(watch.as_fd());
             wake.deadline = wake.deadline.into_iter().chain(refresh).min();
         }
+        let tasks_index = wake.fds.len();
+        wake.fds.push(script.tasks().as_fd());
         let Some(events) = app.wait(wake)? else {
             return Ok(());
         };
@@ -103,6 +105,7 @@ pub fn run_script(
                     script.key(script_key(&key, false), app.keyboard_root(key.agent))?
                 }
                 Event::Scroll(delta) => script.scroll(delta)?,
+                Event::Ready(index) if index == tasks_index => script.tasks().clear_wake()?,
                 Event::Ready(index) if index == watched.len() => {
                     if let Some(watch) = &mut watch {
                         watch.drain(&mut changes)?;
@@ -130,7 +133,12 @@ pub fn run_script(
                     event.serial,
                 )?,
                 Event::LockKeys(locks) => script.lock_keys(locks.caps_lock, locks.num_lock)?,
-                Event::Displays(on) => script.displays(on)?,
+                Event::Displays(on) => {
+                    script.displays(on)?;
+                    if !on {
+                        script.free_memory();
+                    }
+                }
                 Event::Workspaces(count, active) => script.workspaces(count, active)?,
                 Event::BoardNote(id, x, y) => script.emit(
                     "board-note",
@@ -337,6 +345,7 @@ pub fn run_script(
         app.present()?;
         report_layouts(&mut app, &mut script)?;
         place(&mut app, &script);
+        script.run_tasks();
     }
 }
 

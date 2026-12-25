@@ -79,6 +79,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "adler-engine"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "rustix 1.1.7",
+ "v8",
+]
+
+[[package]]
 name = "adler-render"
 version = "0.1.0"
 dependencies = [
@@ -121,8 +130,8 @@ name = "adler-script"
 version = "0.1.0"
 dependencies = [
  "adler-apps",
+ "adler-engine",
  "adler-scene",
- "libc",
  "smallvec",
  "v8",
 ]

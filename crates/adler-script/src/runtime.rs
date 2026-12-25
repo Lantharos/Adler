@@ -2,8 +2,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
-use std::sync::Once;
 
+use adler_engine::Tasks;
 use adler_scene::taffy::Style;
 use adler_scene::{Element, Node, Picture, Pictures, PopupPlacement, Scene, Source, TextSystem};
 use smallvec::{SmallVec, smallvec};
@@ -12,7 +12,6 @@ use std::time::Instant;
 
 use crate::Error;
 use crate::desktop::{Request, Requests, Toplevel};
-use crate::icu;
 use crate::natives;
 use crate::ops::{Detached, Op, Pending};
 use crate::timers::Timers;
@@ -32,6 +31,7 @@ pub struct ScriptKey<'a> {
 const MAX_HEAP_BYTES: usize = 512 * 1024 * 1024;
 
 pub struct Script {
+    tasks: &'static Tasks,
     isolate: v8::OwnedIsolate,
     context: v8::Global<v8::Context>,
     adler: v8::Global<v8::Object>,
@@ -58,12 +58,7 @@ extern "C" fn on_promise_reject(message: v8::PromiseRejectMessage) {
 
 impl Script {
     pub fn new(source: &str, feeds: &[(&str, &str)]) -> Result<Self, Error> {
-        static PLATFORM: Once = Once::new();
-        PLATFORM.call_once(|| {
-            icu::use_system_data();
-            v8::V8::initialize_platform(v8::new_default_platform(0, false).make_shared());
-            v8::V8::initialize();
-        });
+        let tasks = adler_engine::start();
         let mut isolate =
             v8::Isolate::new(v8::CreateParams::default().heap_limits(0, MAX_HEAP_BYTES));
         isolate.set_microtasks_policy(v8::MicrotasksPolicy::Explicit);
@@ -85,6 +80,7 @@ impl Script {
             )
         };
         let mut script = Self {
+            tasks,
             isolate,
             context,
             adler,
@@ -190,6 +186,21 @@ impl Script {
             .get_slot::<Timers>()
             .expect("set at startup")
             .next_deadline()
+            .into_iter()
+            .chain(self.tasks.next_deadline())
+            .min()
+    }
+
+    pub fn tasks(&self) -> &'static Tasks {
+        self.tasks
+    }
+
+    pub fn run_tasks(&mut self) {
+        self.tasks.run_due(&mut self.isolate);
+    }
+
+    pub fn free_memory(&mut self) {
+        self.isolate.low_memory_notification();
     }
 
     pub fn fire_due(&mut self) -> Result<(), Error> {

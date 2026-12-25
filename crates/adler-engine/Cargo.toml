@@ -1,0 +1,16 @@
+[package]
+name = "adler-engine"
+description = "Starts V8 and runs its tasks on a program's own loop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+libc.workspace = true
+rustix.workspace = true
+v8.workspace = true
+
+[lints]
+workspace = true

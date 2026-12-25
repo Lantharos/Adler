@@ -12,6 +12,7 @@ repository = "https://github.com/Lantharos/Adler"
 [workspace.dependencies]
 adler = { path = "crates/adler" }
 adler-apps = { path = "crates/adler-apps" }
+adler-engine = { path = "crates/adler-engine" }
 adler-render = { path = "crates/adler-render" }
 adler-scene = { path = "crates/adler-scene" }
 adler-scopes = { path = "crates/adler-scopes" }
