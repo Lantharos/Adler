@@ -539,12 +539,8 @@ impl Window {
         }
     }
 
-    pub fn toplevels(&self) -> Vec<Toplevel> {
-        self.state
-            .toplevels
-            .as_ref()
-            .map(Toplevels::list)
-            .unwrap_or_default()
+    pub fn toplevels(&self) -> impl Iterator<Item = &Toplevel> {
+        self.state.toplevels.iter().flat_map(Toplevels::list)
     }
 
     pub fn measure_toplevels(&self) {

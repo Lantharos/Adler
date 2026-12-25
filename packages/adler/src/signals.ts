@@ -5,6 +5,7 @@ type Subscribers = Set<Computation>;
 type Context = ReadonlyMap<symbol, unknown>;
 
 interface Computation {
+  order: number;
   run: () => void;
   context: Context;
   sources: Subscribers[];
@@ -18,6 +19,7 @@ let observer: Computation | null = null;
 let context: Context = new Map();
 let tracking = false;
 let batching = 0;
+let created = 0;
 const queuedMemos = new Set<Computation>();
 const queuedEffects = new Set<Computation>();
 
@@ -29,14 +31,17 @@ function schedule(computation: Computation) {
   else queuedEffects.add(computation);
 }
 
+function follow(subscribers: Subscribers) {
+  if (!observer || !tracking || subscribers.has(observer)) return;
+  subscribers.add(observer);
+  observer.sources.push(subscribers);
+}
+
 export function createSignal<T>(initial: T): [Accessor<T>, Setter<T>] {
   let value = initial;
   const subscribers: Subscribers = new Set();
   const read = () => {
-    if (observer && tracking && !subscribers.has(observer)) {
-      subscribers.add(observer);
-      observer.sources.push(subscribers);
-    }
+    follow(subscribers);
     return value;
   };
   const write: Setter<T> = (next) => {
@@ -48,8 +53,30 @@ export function createSignal<T>(initial: T): [Accessor<T>, Setter<T>] {
   return [read, write];
 }
 
+export function createStore<T extends object>(values: T): [T, (changes: Partial<T>) => void] {
+  const fields = new Map<PropertyKey, Subscribers>();
+  const store = new Proxy(values, {
+    get(_, field) {
+      if (observer && tracking) {
+        let subscribers = fields.get(field);
+        if (!subscribers) fields.set(field, (subscribers = new Set()));
+        follow(subscribers);
+      }
+      return values[field as keyof T];
+    },
+  });
+  const update = (changes: Partial<T>) => {
+    Object.assign(values, changes);
+    batch(() => {
+      for (const field in changes) fields.get(field)?.forEach(schedule);
+    });
+  };
+  return [store, update];
+}
+
 export function createEffect(effect: () => void): void {
   const computation: Computation = {
+    order: created++,
     run: () => {
       if (computation.destroyed) return;
       dispose(computation);
@@ -80,6 +107,7 @@ export function createEffect(effect: () => void): void {
 
 export function createRoot<T>(work: (dispose: () => void) => T): T {
   const root: Computation = {
+    order: created++,
     run: () => {},
     context,
     sources: [],
@@ -105,6 +133,7 @@ export function createMemo<T>(compute: () => T): Accessor<T> {
   let initialized = false;
   const subscribers: Subscribers = new Set();
   const computation: Computation = {
+    order: created++,
     run: () => {
       if (computation.destroyed) return;
       dispose(computation);
@@ -140,10 +169,7 @@ export function createMemo<T>(compute: () => T): Accessor<T> {
   computation.run();
   return () => {
     if (queuedMemos.delete(computation)) computation.run();
-    if (observer && tracking && !subscribers.has(observer)) {
-      subscribers.add(observer);
-      observer.sources.push(subscribers);
-    }
+    follow(subscribers);
     return value;
   };
 }
@@ -196,13 +222,12 @@ function flushQueued() {
   while (queuedMemos.size > 0 || queuedEffects.size > 0) {
     batching++;
     try {
-      while (queuedMemos.size > 0) {
-        const memos = [...queuedMemos];
-        queuedMemos.clear();
-        for (const computation of memos) attempt(computation.run);
+      for (const computation of queuedMemos) {
+        queuedMemos.delete(computation);
+        attempt(computation.run);
       }
       if (queuedEffects.size > 0) {
-        const effects = [...queuedEffects];
+        const effects = [...queuedEffects].sort((a, b) => a.order - b.order);
         queuedEffects.clear();
         for (const computation of effects) attempt(computation.run);
       }

@@ -161,11 +161,8 @@ impl Toplevels {
         }
     }
 
-    pub(crate) fn list(&self) -> Vec<Toplevel> {
-        self.entries
-            .iter()
-            .filter_map(|entry| entry.shown.clone())
-            .collect()
+    pub(crate) fn list(&self) -> impl Iterator<Item = &Toplevel> {
+        self.entries.iter().filter_map(|entry| entry.shown.as_ref())
     }
 
     pub(crate) fn handle(&self, id: u32) -> Option<&ExtForeignToplevelHandleV1> {

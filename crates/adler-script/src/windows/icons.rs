@@ -15,13 +15,13 @@ struct WindowIcon {
 }
 
 #[derive(Default)]
-pub(crate) struct WindowIcons {
+pub(super) struct WindowIcons {
     named: HashMap<String, Option<String>>,
     drawn: HashMap<u32, WindowIcon>,
 }
 
 impl WindowIcons {
-    pub(crate) fn of(&mut self, toplevel: &Toplevel) -> String {
+    pub(super) fn of(&mut self, toplevel: &Toplevel) -> String {
         if let Some(path) = toplevel.icon_name.and_then(|name| self.named(name)) {
             self.drawn.remove(&toplevel.id);
             return path;
@@ -58,12 +58,12 @@ impl WindowIcons {
         self.named[name].clone()
     }
 
-    pub(crate) fn keep(&mut self, open: &[Toplevel]) {
+    pub(super) fn keep(&mut self, open: &[Toplevel]) {
         self.drawn
             .retain(|id, _| open.iter().any(|toplevel| toplevel.id == *id));
     }
 
-    pub(crate) fn invalidate(&mut self, changes: &AppChanges) -> bool {
+    pub(super) fn invalidate(&mut self, changes: &AppChanges) -> bool {
         let before = self.named.len();
         self.named.retain(|name, path| {
             !(changes.changed_icon(name) || changes.retry_missing() && path.is_none())
@@ -71,7 +71,7 @@ impl WindowIcons {
         before != self.named.len()
     }
 
-    pub(crate) fn source(&self, source: &str) -> Option<Source> {
+    pub(super) fn source(&self, source: &str) -> Option<Source> {
         if source.is_empty() {
             return None;
         }

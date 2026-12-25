@@ -206,7 +206,7 @@ declare global {
     key(key: Key & { root: number }): void;
     scroll(delta: number): void;
     appsChanged(): void;
-    toplevels(toplevels: Toplevel[]): void;
+    toplevels(changed: (Pick<Toplevel, "id"> & Partial<Toplevel>)[], order: number[] | null): void;
     launching(appIds: string[]): void;
     screen(width: number, height: number): void;
     outputs(outputs: Output[]): void;

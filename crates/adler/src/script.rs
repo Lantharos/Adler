@@ -392,8 +392,7 @@ fn relist(
     script: &mut Script,
     last_launching: &mut Option<Vec<String>>,
 ) -> Result<(), Error> {
-    let listed = app.window().toplevels();
-    script.toplevels(&toplevels(&listed))?;
+    script.toplevels(&toplevels(app.window().toplevels()))?;
     let launching = app.window().launching();
     if last_launching.as_deref() != Some(launching.as_slice()) {
         script.launching(&launching)?;
@@ -409,9 +408,8 @@ fn emit(script: &mut Script, updates: Vec<Update>) -> Result<(), Error> {
     Ok(())
 }
 
-fn toplevels(listed: &[adler_wayland::Toplevel]) -> Vec<Toplevel<'_>> {
+fn toplevels<'a>(listed: impl Iterator<Item = &'a adler_wayland::Toplevel>) -> Vec<Toplevel<'a>> {
     listed
-        .iter()
         .map(|toplevel| Toplevel {
             id: toplevel.id,
             identifier: &toplevel.identifier,

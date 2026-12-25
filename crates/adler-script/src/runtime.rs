@@ -11,12 +11,12 @@ use smallvec::{SmallVec, smallvec};
 use std::time::Instant;
 
 use crate::Error;
-use crate::desktop::{DIRECTIONS, Request, Requests, Toplevel};
+use crate::desktop::{Request, Requests, Toplevel};
 use crate::icu;
 use crate::natives;
 use crate::ops::{Detached, Op, Pending};
 use crate::timers::Timers;
-use crate::window_icons::WindowIcons;
+use crate::windows::Windows;
 use adler_apps::{AppChanges, Apps};
 
 pub struct ScriptKey<'a> {
@@ -38,7 +38,7 @@ pub struct Script {
     callbacks: HashMap<&'static str, v8::Global<v8::Function>>,
     nodes: HashMap<u32, Node>,
     pub(crate) ids: HashMap<Node, u32>,
-    window_icons: WindowIcons,
+    windows: Windows,
     represented: HashMap<u32, Node>,
     popups: HashMap<u32, PopupPlacement>,
     detached: HashMap<u32, Detached>,
@@ -91,7 +91,7 @@ impl Script {
             callbacks: HashMap::new(),
             nodes: HashMap::new(),
             ids: HashMap::new(),
-            window_icons: WindowIcons::default(),
+            windows: Windows::default(),
             represented: HashMap::new(),
             popups: HashMap::new(),
             detached: HashMap::new(),
@@ -150,7 +150,7 @@ impl Script {
     ) -> Result<bool, Error> {
         let apps = self.isolate.get_slot_mut::<Apps>().expect("set at startup");
         let updated = apps.invalidate(&changes);
-        let windows = self.window_icons.invalidate(&changes);
+        let windows = self.windows.invalidate(&changes);
         scene.reload_pictures(pictures, |source, failed| {
             app_image(source)
                 && (failed && changes.retry_missing() || changes.changed_path(Path::new(source)))
@@ -163,142 +163,12 @@ impl Script {
 
     pub fn toplevels(&mut self, toplevels: &[Toplevel]) -> Result<(), Error> {
         let apps = self.isolate.get_slot_mut::<Apps>().expect("set at startup");
-        let infos: Vec<(String, String)> = toplevels
-            .iter()
-            .map(|toplevel| {
-                let info = apps.info(toplevel.app_id);
-                let icon = info
-                    .icon
-                    .as_deref()
-                    .and_then(|icon| icon.to_str())
-                    .unwrap_or_default()
-                    .to_owned();
-                (info.name.clone(), icon)
-            })
-            .collect();
-        self.window_icons.keep(toplevels);
-        let window_icons: Vec<String> = toplevels
-            .iter()
-            .map(|toplevel| self.window_icons.of(toplevel))
-            .collect();
-        self.call("toplevels", |scope| {
-            let items: Vec<v8::Local<v8::Value>> = toplevels
-                .iter()
-                .zip(&infos)
-                .zip(&window_icons)
-                .map(|((toplevel, (app_name, app_icon)), window_icon)| {
-                    let object = v8::Object::new(scope);
-                    let set =
-                        |scope: &mut v8::PinScope, name: &str, value: v8::Local<v8::Value>| {
-                            let name = v8::String::new(scope, name).expect("short");
-                            object.set(scope, name.into(), value);
-                        };
-                    let id = v8::Integer::new_from_unsigned(scope, toplevel.id).into();
-                    set(scope, "id", id);
-                    let output = match toplevel.output {
-                        Some(output) => v8::Integer::new_from_unsigned(scope, output).into(),
-                        None => v8::Integer::new(scope, -1).into(),
-                    };
-                    set(scope, "output", output);
-                    let pid = match toplevel.pid {
-                        Some(pid) => v8::Integer::new_from_unsigned(scope, pid).into(),
-                        None => v8::null(scope).into(),
-                    };
-                    set(scope, "pid", pid);
-                    for (field, value) in [
-                        ("identifier", toplevel.identifier),
-                        ("title", toplevel.title),
-                        ("appId", toplevel.app_id),
-                        ("name", app_name.as_str()),
-                        ("icon", app_icon.as_str()),
-                        ("windowIcon", window_icon.as_str()),
-                    ] {
-                        let value = v8::String::new(scope, value)
-                            .expect("names are short")
-                            .into();
-                        set(scope, field, value);
-                    }
-                    for (field, value) in [
-                        ("activated", toplevel.activated),
-                        ("minimized", toplevel.minimized),
-                        ("decorated", toplevel.decorated),
-                        ("maximized", toplevel.maximized),
-                        ("alwaysOnTop", toplevel.always_on_top),
-                        ("urgent", toplevel.urgent),
-                        ("x11", toplevel.x11),
-                        ("enlarged", toplevel.enlarged),
-                        ("fullscreen", toplevel.fullscreen),
-                        ("game", toplevel.game),
-                        ("notResponding", toplevel.not_responding),
-                        ("sticky", toplevel.sticky),
-                    ] {
-                        let value = v8::Boolean::new(scope, value).into();
-                        set(scope, field, value);
-                    }
-                    let place = match toplevel.place {
-                        Some((output, rect)) => {
-                            let place = v8::Object::new(scope);
-                            let output = v8::Integer::new_from_unsigned(scope, output).into();
-                            let key = v8::String::new(scope, "output").expect("short");
-                            place.set(scope, key.into(), output);
-                            for (field, value) in
-                                ["x", "y", "width", "height"].into_iter().zip(rect)
-                            {
-                                let value = v8::Integer::new(scope, value).into();
-                                let key = v8::String::new(scope, field).expect("short");
-                                place.set(scope, key.into(), value);
-                            }
-                            place.into()
-                        }
-                        None => v8::null(scope).into(),
-                    };
-                    set(scope, "place", place);
-                    let workspace = match toplevel.workspace {
-                        Some(index) => v8::Integer::new_from_unsigned(scope, index).into(),
-                        None => v8::null(scope).into(),
-                    };
-                    set(scope, "workspace", workspace);
-                    let displays: Vec<v8::Local<v8::Value>> = DIRECTIONS
-                        .iter()
-                        .filter(|&&(_, bit)| toplevel.displays & bit != 0)
-                        .map(|&(name, _)| v8::String::new(scope, name).expect("short").into())
-                        .collect();
-                    let displays = v8::Array::new_with_elements(scope, &displays).into();
-                    set(scope, "displays", displays);
-                    let tileable = v8::Boolean::new(scope, toplevel.tileable).into();
-                    set(scope, "tileable", tileable);
-                    for (name, dimensions) in [
-                        (
-                            "workArea",
-                            toplevel.work_area.as_ref().map(|v| v.as_slice()),
-                        ),
-                        (
-                            "interaction",
-                            toplevel.interaction.as_ref().map(|v| v.as_slice()),
-                        ),
-                    ] {
-                        let value = if let Some(dimensions) = dimensions {
-                            let object = v8::Object::new(scope);
-                            for (field, &number) in
-                                ["x", "y", "width", "height", "edges", "columns", "rows"]
-                                    .into_iter()
-                                    .zip(dimensions)
-                            {
-                                let key = v8::String::new(scope, field).expect("short");
-                                let value = v8::Integer::new(scope, number).into();
-                                object.set(scope, key.into(), value);
-                            }
-                            object.into()
-                        } else {
-                            v8::null(scope).into()
-                        };
-                        set(scope, name, value);
-                    }
-                    object.into()
-                })
-                .collect();
-            smallvec![v8::Array::new_with_elements(scope, &items).into()]
-        })
+        match self.windows.update(toplevels, apps) {
+            Some(update) => self.call("toplevels", |scope| {
+                update.script_values(scope).into_iter().collect()
+            }),
+            None => Ok(()),
+        }
     }
 
     pub fn scroll(&mut self, delta: f32) -> Result<(), Error> {
@@ -373,7 +243,7 @@ impl Script {
     }
 
     pub fn picture(&self, source: &str) -> Option<Source> {
-        self.window_icons.source(source)
+        self.windows.source(source)
     }
 
     pub fn take_requests(&mut self) -> Vec<Request> {
