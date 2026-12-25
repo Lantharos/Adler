@@ -8,13 +8,14 @@ use adler_scene::{Inked, LayerPlacement, Node, Pen, Pictures, PointerEvent, Scen
 use adler_text::{GlyphAtlas, TextSystem};
 use adler_wayland::{
     Dmabuf, DropSide, Frame, GlassArea, GlassDrop, GlassLens, GlassMaterial, GlassScheme,
-    InputEvent, Key, LockKeys, Modifiers, Motion, Placement, PointerButton, PopupPosition,
-    PreviewArea, Role, ShortcutEvent, SurfaceId, SwipeEvent, Wake, Window, WindowOptions,
+    InputEvent, Key, LockKeys, Modifiers, Motion, Placement, PopupPosition, PreviewArea, Role,
+    ShortcutEvent, SurfaceId, SwipeEvent, Wake, Window, WindowOptions,
 };
 
 use crate::Error;
 use crate::accessibility::Bridge;
-use crate::decorations::BarPointer;
+use crate::input::Held;
+use crate::surfaces::BarPointer;
 
 const ATLAS_SIZE: u32 = 2048;
 
@@ -136,10 +137,11 @@ pub struct App {
     pub(crate) pictures: Pictures,
     pub(crate) surfaces: HashMap<SurfaceId, Shown>,
     pub(crate) dismissed: HashSet<Node>,
-    dismiss_press: bool,
+    pub(crate) dismiss_press: bool,
     pub(crate) bar: BarPointer,
     pub(crate) layer_hidden: bool,
-    scrolled: bool,
+    pub(crate) scrolled: bool,
+    pub(crate) held: Option<Held>,
     hovers: Vec<PointerEvent>,
     pub(crate) placed: HashMap<u32, (SurfaceId, [i32; 4])>,
 }
@@ -190,6 +192,7 @@ impl App {
             agent_giving: false,
             layer_hidden: false,
             scrolled: false,
+            held: None,
             hovers: Vec::new(),
             placed: HashMap::new(),
         })
@@ -363,8 +366,9 @@ impl App {
             events.push(Event::Due);
         }
         for input in changes.input {
-            self.input(input, &mut events, false);
+            self.hold_or_input(input, &mut events);
         }
+        self.release_shown(&mut events);
         if !changes.agent_input.is_empty() {
             self.scene.swap_pointers();
             for mut input in changes.agent_input {
@@ -462,126 +466,6 @@ impl App {
         for target in self.renderer.take_retired() {
             self.window.remove_buffer(target);
         }
-    }
-
-    fn input(&mut self, input: InputEvent, events: &mut Vec<Event>, agent: bool) {
-        if matches!(input, InputEvent::PointerButton { pressed: true, .. }) {
-            events.extend(
-                self.scene
-                    .refresh_pointer_target()
-                    .into_iter()
-                    .map(Event::Pointer),
-            );
-        }
-        let pointer = match input {
-            InputEvent::Pen(pen) => {
-                return self.scene.set_pen(pen.map(|pen| Pen {
-                    pressure: pen.pressure,
-                    eraser: pen.eraser,
-                }));
-            }
-            InputEvent::PointerMoved { surface, x, y } => {
-                let Some(shown) = self.surfaces.get(&surface) else {
-                    return;
-                };
-                let root = shown.root;
-                if !agent {
-                    self.bar_pointer_moved(surface, x, y);
-                }
-                self.scene.pointer_moved(root, x, y)
-            }
-            InputEvent::PopupDone(id) => {
-                if let Some(shown) = self.surfaces.get(&id)
-                    && self.dismissed.insert(shown.root)
-                {
-                    events.push(Event::Dismissed(shown.root));
-                }
-                return;
-            }
-            InputEvent::PointerLeft => {
-                if !agent {
-                    self.dismiss_press = false;
-                }
-                self.scene.pointer_left()
-            }
-            InputEvent::PointerButton {
-                button: PointerButton::Primary,
-                pressed,
-            } => {
-                if !agent {
-                    if pressed && let Some(popup) = self.popup_over_pointer_layer() {
-                        self.dismiss_press = true;
-                        let target = self.scene.press_hovered();
-                        if popup.placement.parent_press {
-                            events.push(Event::ParentPress(popup.root, target));
-                        }
-                        return;
-                    }
-                    if !pressed && std::mem::take(&mut self.dismiss_press) {
-                        return self.scene.cancel_pointer_press();
-                    }
-                    self.bar_button(pressed);
-                }
-                self.scene.pointer_button(pressed)
-            }
-            InputEvent::PointerButton {
-                button: PointerButton::Secondary,
-                pressed: true,
-            } => (!agent)
-                .then(|| self.bar_menu())
-                .flatten()
-                .or_else(|| self.scene.pointer_menu())
-                .into_iter()
-                .collect(),
-            InputEvent::PointerButton {
-                button: PointerButton::Middle,
-                pressed: true,
-            } => self.scene.pointer_middle().into_iter().collect(),
-            InputEvent::WindowMenu { surface, x, y } => {
-                self.window_menu(surface, x, y).into_iter().collect()
-            }
-            InputEvent::KeyPressed(key) => return events.push(Event::Key(key)),
-            InputEvent::KeyReleased(key) => return events.push(Event::KeyReleased(key)),
-            InputEvent::Modifiers(modifiers) => return events.push(Event::Modifiers(modifiers)),
-            InputEvent::Scroll { dy, .. } => {
-                self.scrolled |= !agent;
-                return events.push(
-                    self.scene
-                        .pointer_scroll(dy)
-                        .map_or(Event::Scroll(dy), Event::Pointer),
-                );
-            }
-            InputEvent::DropMoved { surface, x, y } => {
-                let Some(shown) = self.surfaces.get(&surface) else {
-                    return;
-                };
-                let events = self.scene.files_moved(shown.root, x, y);
-                self.window.accept_drop(self.scene.takes_files(), agent);
-                events
-            }
-            InputEvent::DropLeft => self.scene.files_left(),
-            InputEvent::FilesDropped(uris) => {
-                if let Some((node, position)) = self.scene.files_dropped() {
-                    events.push(Event::Pointer(PointerEvent::FileHover(node, false)));
-                    events.push(Event::Files(node, uris, position));
-                }
-                return;
-            }
-            InputEvent::PointerButton { .. } => return,
-        };
-        if pointer
-            .iter()
-            .any(|p| matches!(p, PointerEvent::GiveFiles(_)))
-        {
-            self.agent_giving = agent;
-        }
-        events.extend(pointer.into_iter().map(Event::Pointer));
-        events.extend(
-            self.scene
-                .take_inked()
-                .into_iter()
-                .map(|(node, inked)| Event::Inked(node, inked)),
-        );
     }
 
     fn hidden(&self, id: SurfaceId) -> bool {

@@ -118,6 +118,10 @@ impl Scene {
         self.pointer_at.map(|(root, _)| root)
     }
 
+    pub fn inking(&self) -> bool {
+        self.inking.is_some()
+    }
+
     pub fn pointer_moved(&mut self, root: Node, x: f32, y: f32) -> Vec<PointerEvent> {
         self.pointer_at = Some((root, [x, y]));
         let target = self.hit_at(root, [x, y]);

@@ -1,14 +1,9 @@
 mod accessibility;
 mod app;
-mod covers;
-mod decorations;
 mod feed;
-mod layers;
-mod lost;
-mod placement;
-mod popups;
+mod input;
 mod script;
-mod sheets;
+mod surfaces;
 mod tandem;
 
 pub use adler_scene::{

@@ -1,9 +1,9 @@
 use adler_scene::{Node, Popup};
 use adler_wayland::SurfaceId;
 
+use super::placement::position;
 use crate::Error;
 use crate::app::{App, Kind, Shown};
-use crate::placement::position;
 
 impl App {
     pub(crate) fn popup_over_pointer_layer(&self) -> Option<Popup> {
@@ -66,19 +66,22 @@ impl App {
         if !over.mapped && !(over.kind == Kind::Decoration && over.configured) {
             return Ok(false);
         }
+        let open = self.surface_of(popup.root);
+        if let Some(id) = open {
+            let shown = &self.surfaces[&id];
+            if shown.frame_pending || !shown.configured {
+                return Ok(true);
+            }
+        }
         self.layout_surface(parent);
         let Some(rect) = self.scene.rect(popup.anchor) else {
             return Ok(false);
         };
         self.scene
             .compute(popup.root, None, &mut self.text.borrow_mut());
-        match self.surface_of(popup.root) {
+        match open {
             Some(id) => {
-                let shown = &self.surfaces[&id];
-                if shown.frame_pending
-                    || !shown.configured
-                    || (shown.needs_commit && self.scene.resizing(popup.root))
-                {
+                if self.surfaces[&id].needs_commit && self.scene.resizing(popup.root) {
                     return Ok(true);
                 }
                 let (width, height) = self.scene.content_size(popup.root);
