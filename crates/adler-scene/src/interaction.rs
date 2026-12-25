@@ -182,9 +182,13 @@ impl Scene {
     }
 
     pub(crate) fn mark_spills(&mut self, id: NodeId) -> bool {
+        let children = self.tree.child_count(id);
+        if children == 0 {
+            return false;
+        }
         let size = self.tree.layout(id).expect("node is laid out").size;
         let mut spills = false;
-        for index in 0..self.tree.child_count(id) {
+        for index in 0..children {
             let child = self.tree.get_child_id(id, index);
             let layout = self.tree.layout(child).expect("node is laid out");
             let (at, room) = (layout.location, layout.size);
