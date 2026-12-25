@@ -1,12 +1,11 @@
 use std::collections::{HashMap, HashSet};
 use std::os::fd::AsFd;
 
-use adler_render::{NewTarget, Presentation, Renderer, Slot};
+use adler_render::Renderer;
 use adler_scene::{Inked, LayerPlacement, Node, Pictures, PointerEvent, Scene};
 use adler_text::{Fonts, GlyphAtlas};
 use adler_wayland::{
-    Dmabuf, DropSide, Frame, GlassArea, GlassDrop, GlassLens, GlassMaterial, GlassScheme,
-    InputEvent, Key, LockKeys, Modifiers, Motion, Placement, PopupPosition, PreviewArea, Role,
+    GlassMaterial, InputEvent, Key, LockKeys, Modifiers, Motion, Placement, PopupPosition, Role,
     ShortcutEvent, SurfaceId, SwipeEvent, Wake, Window, WindowOptions,
 };
 
@@ -75,7 +74,7 @@ pub(crate) struct Shown {
     pub(crate) needs_redraw: bool,
     pub(crate) needs_commit: bool,
     pub(crate) position: Option<PopupPosition>,
-    popup_input: Option<[i32; 4]>,
+    pub(crate) popup_input: Option<[i32; 4]>,
     pub(crate) layer: Option<LayerPlacement>,
 }
 
@@ -125,13 +124,13 @@ impl Shown {
 }
 
 pub struct App {
-    access: Option<Bridge>,
+    pub(crate) access: Option<Bridge>,
     pub(crate) agent_giving: bool,
     pub(crate) window: Window,
     pub(crate) renderer: Renderer,
     pub(crate) scene: Scene,
     pub(crate) fonts: Fonts,
-    atlas: GlyphAtlas,
+    pub(crate) atlas: GlyphAtlas,
     pub(crate) pictures: Pictures,
     pub(crate) surfaces: HashMap<SurfaceId, Shown>,
     pub(crate) dismissed: HashSet<Node>,
@@ -474,7 +473,7 @@ impl App {
         }
     }
 
-    fn hidden(&self, id: SurfaceId) -> bool {
+    pub(crate) fn hidden(&self, id: SurfaceId) -> bool {
         let (width, height) = self.window.logical_size(id);
         width == 0 || height == 0
     }
@@ -487,137 +486,4 @@ impl App {
         });
         self.scene.compute(root, size, &mut self.fonts.borrow_mut());
     }
-
-    fn draw(&mut self, id: SurfaceId, slot: Slot) -> Result<bool, Error> {
-        let root = self.surfaces[&id].root;
-        self.layout_surface(id);
-        if self.hidden(id) {
-            return Ok(false);
-        }
-        if id == SurfaceId::MAIN
-            && let Some(access) = &mut self.access
-        {
-            access.update(&self.scene, &self.window);
-        }
-        let list = self.scene.paint(
-            root,
-            self.window.scale(id),
-            &mut self.atlas,
-            &mut self.pictures,
-        );
-        if let Some(region) = list.popup_input {
-            let shown = self.surfaces.get_mut(&id).expect("drawing an open popup");
-            if shown.popup_input != Some(region) {
-                self.window.set_popup_input(id, region);
-                shown.popup_input = Some(region);
-                shown.needs_commit = true;
-            }
-        }
-        let side = |side| match side {
-            adler_scene::Side::Top => DropSide::Top,
-            adler_scene::Side::Right => DropSide::Right,
-            adler_scene::Side::Bottom => DropSide::Bottom,
-            adler_scene::Side::Left => DropSide::Left,
-        };
-        let glass: Vec<GlassArea> = list
-            .glass
-            .iter()
-            .map(|area| GlassArea {
-                rect: area.rect,
-                radius: area.radius,
-                shade: area.shade,
-                fade: area.fade.map(side),
-                scheme: area.scheme.map(|scheme| match scheme {
-                    adler_scene::GlassScheme::Light => GlassScheme::Light,
-                    adler_scene::GlassScheme::Dark => GlassScheme::Dark,
-                }),
-            })
-            .collect();
-        let lenses: Vec<GlassLens> = list
-            .lenses
-            .iter()
-            .map(|lens| GlassLens {
-                rect: lens.rect,
-                radius: lens.radius,
-                clip: lens.clip,
-                strength: lens.strength,
-            })
-            .collect();
-        let drop = list.drop.map(|drop| GlassDrop {
-            side: side(drop.side),
-            center: drop.center,
-            tip: drop.tip,
-            width: drop.width,
-            depth: drop.depth,
-            progress: drop.progress,
-        });
-        let glass_changed = self.window.set_glass(id, &glass, &lenses, drop);
-        let previews: Vec<PreviewArea> = list
-            .previews
-            .iter()
-            .map(|area| PreviewArea {
-                toplevel: area.toplevel,
-                rect: area.rect,
-                clip: area.clip,
-                opacity: area.opacity,
-            })
-            .collect();
-        if self.window.set_previews(id, &previews) | glass_changed {
-            self.surfaces
-                .get_mut(&id)
-                .expect("drawing an open surface")
-                .needs_commit = true;
-        }
-        let presentation = self
-            .renderer
-            .render(slot, &list, &mut self.atlas, [0.0; 4])?;
-        self.release_buffers();
-        for target in self.renderer.take_new_targets() {
-            share(&mut self.window, target);
-        }
-        let Some(Presentation {
-            target,
-            acquire,
-            release,
-            damage,
-            extent,
-        }) = presentation
-        else {
-            return Ok(false);
-        };
-        let damage: Vec<[i32; 4]> = damage
-            .iter()
-            .map(|region| {
-                [
-                    region.x0,
-                    region.y0,
-                    region.width() as i32,
-                    region.height() as i32,
-                ]
-            })
-            .collect();
-        let frame = Frame {
-            buffer: target,
-            acquire,
-            release,
-            extent,
-        };
-        self.window.present(id, frame, &damage);
-        Ok(true)
-    }
-}
-
-fn share(window: &mut Window, target: NewTarget) {
-    let image = Dmabuf {
-        size: target.size,
-        fourcc: target.fourcc,
-        modifier: target.modifier,
-        planes: target
-            .planes
-            .iter()
-            .map(|plane| (plane.offset, plane.stride))
-            .collect(),
-        fd: target.memory,
-    };
-    window.add_buffer(target.id, image, target.timeline);
 }

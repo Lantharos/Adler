@@ -1,5 +1,6 @@
 mod accessibility;
 mod app;
+mod draw;
 mod feed;
 mod input;
 mod script;
