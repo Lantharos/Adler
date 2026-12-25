@@ -588,14 +588,11 @@ impl Script {
             function
         };
         let arguments = arguments(scope);
-        let called = function.call(scope, adler.into(), &arguments);
-        if called.is_none() || scope.has_caught() {
-            return Err(exception(scope).into());
+        if function.call(scope, adler.into(), &arguments).is_none() {
+            eprintln!("adler: {}", exception(scope));
+            scope.reset();
         }
         scope.perform_microtask_checkpoint();
-        if scope.has_caught() {
-            return Err(exception(scope).into());
-        }
         Ok(())
     }
 }

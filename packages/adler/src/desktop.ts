@@ -1,3 +1,4 @@
+import { notify } from "./attempt.ts";
 import type { AppInfo, Output, Screen, Toplevel, ToplevelAction, Workspaces } from "./host.ts";
 import type { AdlerNode } from "./jsx-runtime.ts";
 import { createSignal, type Accessor, type Setter } from "./signals.ts";
@@ -21,10 +22,7 @@ adler.outputs = setOutputs;
 adler.displaysEvent = setDisplaysAwake;
 adler.workspacesEvent = (count, active) =>
   setWorkspaces((previous) => (previous.count === count && previous.active === active ? previous : { count, active }));
-adler.workspacePointedEvent = (active, count) => {
-  const value = { count, active };
-  for (const listener of [...pointedListeners]) if (pointedListeners.has(listener)) listener(value);
-};
+adler.workspacePointedEvent = (active, count) => notify(pointedListeners, { count, active });
 adler.emit = (topic, value) => channel(topic)[1](value);
 
 function channel(topic: string): [Accessor<unknown>, Setter<unknown>] {

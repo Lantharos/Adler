@@ -1,3 +1,5 @@
+import { attempt } from "./attempt.ts";
+
 type Subscribers = Set<Computation>;
 
 type Context = ReadonlyMap<symbol, unknown>;
@@ -197,12 +199,12 @@ function flushQueued() {
       while (queuedMemos.size > 0) {
         const memos = [...queuedMemos];
         queuedMemos.clear();
-        for (const computation of memos) computation.run();
+        for (const computation of memos) attempt(computation.run);
       }
       if (queuedEffects.size > 0) {
         const effects = [...queuedEffects];
         queuedEffects.clear();
-        for (const computation of effects) computation.run();
+        for (const computation of effects) attempt(computation.run);
       }
     } finally {
       batching--;
@@ -215,7 +217,7 @@ function dispose(computation: Computation) {
   computation.sources = [];
   computation.children.forEach(destroy);
   computation.children = [];
-  computation.cleanups.splice(0).forEach((cleanup) => cleanup());
+  computation.cleanups.splice(0).forEach((cleanup) => attempt(cleanup));
 }
 
 function destroy(computation: Computation) {

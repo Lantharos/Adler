@@ -1,3 +1,4 @@
+import { notify } from "./attempt.ts";
 import type { Style } from "./style.ts";
 import type { InputSource, ListedProperty } from "./inputs.ts";
 
@@ -252,17 +253,11 @@ adler.inkErased = (node, strokes) => inkErasedHandlers.get(node)?.(strokes);
 adler.files = (node, uris, x, y) => fileHandlers.get(node)?.(uris, x, y);
 adler.key = ({ root, ...key }) => {
   const surface = surfaceKeyListeners.get(root);
-  if (surface?.exclusive) {
-    if (key.pressed) surface.listener(key);
-    return;
-  }
-  const listening = key.pressed ? keyListeners : releaseListeners;
-  for (const listener of [...listening]) if (listening.has(listener)) listener(key);
-  if (key.pressed) surfaceKeyListeners.get(root)?.listener(key);
+  if (!surface?.exclusive) notify(key.pressed ? keyListeners : releaseListeners, key);
+  const focused = key.pressed && surfaceKeyListeners.get(root);
+  if (focused) focused.listener(key);
 };
-adler.scroll = (delta) => {
-  for (const listener of [...scrollListeners]) if (scrollListeners.has(listener)) listener(delta);
-};
+adler.scroll = (delta) => notify(scrollListeners, delta);
 
 function scheduleFlush() {
   if (!scheduled) {
