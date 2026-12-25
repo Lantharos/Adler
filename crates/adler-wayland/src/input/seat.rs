@@ -4,7 +4,7 @@ use wayland_protocols::wp::cursor_shape::v1::client::{
     wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1,
 };
 
-use crate::input::{CursorShape, InputEvent, PointerButton};
+use crate::input::{CursorShape, InputEvent, PointerButton, compose};
 use crate::state::State;
 use crate::surface::pane::SurfaceId;
 
@@ -242,6 +242,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
             }
             wl_keyboard::Event::Enter { surface, .. } => {
                 state.keyboard_surface = state.surface_ids.get(&surface.id()).copied();
+                compose::prepare();
             }
             wl_keyboard::Event::Leave { .. } => {
                 state.keyboard_surface = None;

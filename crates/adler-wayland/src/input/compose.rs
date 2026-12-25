@@ -1,4 +1,5 @@
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Once};
+use std::thread;
 
 use kbvm::xkb::Context;
 use kbvm::xkb::compose::{ComposeTable, FeedResult, State};
@@ -19,6 +20,14 @@ static TABLE: LazyLock<Option<ComposeTable>> = LazyLock::new(|| {
         standard.build(diagnostics)
     })
 });
+
+/// Reads the compose table while the first key is still on its way.
+pub(crate) fn prepare() {
+    static PREPARED: Once = Once::new();
+    PREPARED.call_once(|| {
+        thread::spawn(|| LazyLock::force(&TABLE));
+    });
+}
 
 #[derive(Default)]
 pub(crate) struct Compose {
