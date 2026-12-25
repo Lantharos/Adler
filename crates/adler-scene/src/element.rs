@@ -110,6 +110,7 @@ pub enum Listen {
     GiveFiles,
     Move,
     MiddleClick,
+    Place,
 }
 
 impl Listen {
@@ -131,7 +132,7 @@ impl Listens {
     }
 
     fn pointer(self) -> bool {
-        self.0 & !Listen::Layout.bit() != 0
+        self.0 & !(Listen::Layout.bit() | Listen::Place.bit()) != 0
     }
 }
 

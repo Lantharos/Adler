@@ -56,6 +56,9 @@ impl Scene {
         if listen == Listen::Layout && !self.layout_listeners.contains(&node.0) {
             self.layout_listeners.push(node.0);
         }
+        if listen == Listen::Place && !self.placed.contains(&node.0) {
+            self.placed.push(node.0);
+        }
     }
 
     pub(crate) fn pointer(&self, tap: Option<NodeId>) -> Pointer {
@@ -132,6 +135,32 @@ impl Scene {
             current = self.tree.parent(id);
         }
         Some([x, y, size.width, size.height])
+    }
+
+    pub fn places(&self, root: Node) -> Vec<(Node, [f32; 4])> {
+        self.placed
+            .iter()
+            .filter_map(|&id| Some((Node(id), self.settled_rect(id, root.0)?)))
+            .collect()
+    }
+
+    fn settled_rect(&self, node: NodeId, root: NodeId) -> Option<[f32; 4]> {
+        let size = self.tree.layout(node).ok()?.size;
+        let [mut x, mut y] = [0.0; 2];
+        let mut id = node;
+        loop {
+            let visual = &self.tree.get_node_context(id)?.visual;
+            if visual.opacity <= 0.0 {
+                return None;
+            }
+            let location = self.tree.layout(id).ok()?.location;
+            x += location.x + visual.transform.x;
+            y += location.y + visual.transform.y;
+            if id == root {
+                return Some([x, y, size.width, size.height]);
+            }
+            id = self.tree.parent(id)?;
+        }
     }
 
     fn local_affine(

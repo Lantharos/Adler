@@ -27,7 +27,7 @@ export interface GivenFiles {
 }
 
 export interface Accessibility {
-  role?: "button" | "checkbox" | "switch" | "heading" | "image" | "link" | "list" | "listitem" | "menuitem" | "group" | "label";
+  role?: "button" | "checkbox" | "switch" | "heading" | "image" | "link" | "list" | "listitem" | "menuitem" | "slider" | "group" | "label";
   label?: string;
   checked?: boolean;
   disabled?: boolean;
@@ -61,6 +61,7 @@ export interface ViewProps extends AccessibleProps {
   onFiles?: Files;
   givesFiles?: () => GivenFiles;
   onLayout?: (width: number, height: number) => void;
+  placed?: boolean;
   represents?: number[];
   children?: Child;
 }
@@ -221,6 +222,7 @@ function view(props: ViewProps): AdlerNode {
   if (onFiles) host.takeFiles(id, (over) => onFiles.hover?.(over), onFiles.drop);
   if (givesFiles) host.giveFiles(id, givesFiles);
   if (onLayout) host.on(id, "layout", onLayout);
+  if (props.placed) host.listen(id, "place");
   represents?.forEach((toplevel) => host.represent(id, toplevel));
   if (isText(children)) host.text(id, String(children));
   else adopt(id, children);

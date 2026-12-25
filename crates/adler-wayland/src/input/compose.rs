@@ -78,9 +78,7 @@ impl Compose {
                     key.text = Some(text).filter(|text| !text.is_empty());
                     return key.text.is_some().then_some(key);
                 }
-                if let Some(typed) = &mut key.text
-                    && !typed.starts_with(char::is_control)
-                {
+                if let Some(typed) = &mut key.text {
                     typed.insert_str(0, &text);
                 }
                 Some(key)

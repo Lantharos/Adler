@@ -70,6 +70,7 @@ impl Script {
         isolate.set_slot(Failures::default());
         isolate.set_slot(natives::Quit::default());
         isolate.set_slot(fonts);
+        isolate.set_slot(natives::Places::default());
         let (context, adler) = {
             v8::scope!(let scope, &mut isolate);
             let context = v8::Context::new(scope, Default::default());
@@ -138,6 +139,18 @@ impl Script {
             }
             smallvec![object.into()]
         })
+    }
+
+    pub fn places(&mut self, scene: &Scene, root: Option<Node>) {
+        let places = root.map_or_else(Vec::new, |root| scene.places(root));
+        let known = places
+            .into_iter()
+            .filter_map(|(node, rect)| Some((*self.ids.get(&node)?, rect)))
+            .collect();
+        self.isolate
+            .get_slot_mut::<natives::Places>()
+            .expect("set at startup")
+            .0 = known;
     }
 
     pub fn apps_changed(
