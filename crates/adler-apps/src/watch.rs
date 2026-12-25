@@ -44,7 +44,7 @@ impl AppChanges {
             self.entries.insert(stem.to_owned());
         } else if name == "icon-theme.cache" || name == "index.theme" {
             self.retry = true;
-        } else if let Some((icon, "png" | "svg" | "xpm")) = name.rsplit_once('.') {
+        } else if let Some((icon, "png" | "svg")) = name.rsplit_once('.') {
             self.icons.insert(icon.to_owned());
         }
     }

@@ -206,13 +206,6 @@ pub fn run_script(
             }
         }
         for request in script.take_requests() {
-            if let Request::FocusLayer(id) = request {
-                if let Some(node) = script.node(id) {
-                    app.focus_root(node);
-                }
-                continue;
-            }
-            let window = app.window_mut();
             match request {
                 Request::BindShortcut {
                     id,
@@ -220,7 +213,7 @@ pub fn run_script(
                     unmaskable,
                     lock_screen,
                     repeats,
-                } => window.bind_shortcut(
+                } => app.window_mut().bind_shortcut(
                     id,
                     &accelerator,
                     ShortcutOptions {
@@ -229,18 +222,26 @@ pub fn run_script(
                         repeats,
                     },
                 ),
-                Request::ConsumeHeld(id, serial) => window.consume_held(id, serial),
-                Request::UnbindShortcut(id) => window.unbind_shortcut(id),
-                Request::WatchIdle { id, milliseconds } => window.watch_idle(id, milliseconds),
-                Request::UnwatchIdle(id) => window.unwatch_idle(id),
-                Request::WatchOverlap { id, output, area } => {
-                    window.watch_overlap(id, output, area)
+                Request::ConsumeHeld(id, serial) => app.window_mut().consume_held(id, serial),
+                Request::UnbindShortcut(id) => app.window_mut().unbind_shortcut(id),
+                Request::WatchIdle { id, milliseconds } => {
+                    app.window_mut().watch_idle(id, milliseconds)
                 }
-                Request::UnwatchOverlap(id) => window.unwatch_overlap(id),
-                Request::Peek(mode) => window.peek(Peek::try_from(mode).unwrap_or(Peek::Off)),
-                Request::RevealSession => window.reveal_session(),
-                Request::FocusLayer(_) => {}
-                Request::Cursor(cursor) => window.set_cursor(match cursor {
+                Request::UnwatchIdle(id) => app.window_mut().unwatch_idle(id),
+                Request::WatchOverlap { id, output, area } => {
+                    app.window_mut().watch_overlap(id, output, area)
+                }
+                Request::UnwatchOverlap(id) => app.window_mut().unwatch_overlap(id),
+                Request::Peek(mode) => app
+                    .window_mut()
+                    .peek(Peek::try_from(mode).unwrap_or(Peek::Off)),
+                Request::RevealSession => app.window_mut().reveal_session(),
+                Request::FocusLayer(id) => {
+                    if let Some(node) = script.node(id) {
+                        app.focus_root(node);
+                    }
+                }
+                Request::Cursor(cursor) => app.window_mut().set_cursor(match cursor {
                     Cursor::Default => CursorShape::Default,
                     Cursor::Text => CursorShape::Text,
                     Cursor::Crosshair => CursorShape::Crosshair,
@@ -255,31 +256,33 @@ pub fn run_script(
                     Cursor::SouthEastResize => CursorShape::SouthEastResize,
                     Cursor::SouthWestResize => CursorShape::SouthWestResize,
                 }),
-                Request::MeasureToplevels => window.measure_toplevels(),
-                Request::ActivateInputSource(index) => window.activate_input_source(index),
+                Request::MeasureToplevels => app.window_mut().measure_toplevels(),
+                Request::ActivateInputSource(index) => {
+                    app.window_mut().activate_input_source(index)
+                }
                 Request::ActivateInputProperty(key, checked) => {
-                    window.activate_input_property(&key, checked)
+                    app.window_mut().activate_input_property(&key, checked)
                 }
                 Request::Launch {
                     app_id,
                     action,
                     uris,
                 } => {
-                    let token = window.activation_token(Some(&app_id));
+                    let token = app.window_mut().activation_token(Some(&app_id));
                     script.launch(&app_id, action.as_deref(), &uris, token.as_deref());
                 }
                 Request::Open(uri) => {
-                    let token = window.activation_token(None);
+                    let token = app.window_mut().activation_token(None);
                     adler_script::open(&uri, token.as_deref());
                 }
                 Request::Run(command) => {
-                    let token = window.activation_token(None);
+                    let token = app.window_mut().activation_token(None);
                     adler_script::run(&command, token.as_deref());
                 }
                 Request::ForgetImage(source) => app.pictures.forget(&source),
                 Request::CopyFile(path, mime) => {
                     if let Some(bytes) = read_copy_file(&path) {
-                        window.copy(&mime, bytes);
+                        app.window_mut().copy(&mime, bytes);
                     }
                 }
                 Request::GiveFiles(uris, icon) => {
@@ -287,7 +290,7 @@ pub fn run_script(
                     let icon = icon
                         .and_then(|source| script.picture(&source))
                         .and_then(|source| app.pictures.load(&source, [DragIcon::PIXELS; 2]));
-                    app.window.give_files(
+                    app.window_mut().give_files(
                         agent,
                         &uris,
                         icon.as_ref().map(|icon| DragIcon {
@@ -297,31 +300,35 @@ pub fn run_script(
                         }),
                     );
                 }
-                Request::Activate(id) => window.activate_toplevel(id),
-                Request::Minimize(id) => window.minimize_toplevel(id),
-                Request::SetMaximized(id, on) => window.set_maximized(id, on),
-                Request::SetAlwaysOnTop(id, on) => window.set_always_on_top(id, on),
-                Request::Close(id) => window.close_toplevel(id),
-                Request::Wait(id) => window.wait_for_toplevel(id),
-                Request::ForceQuit(id) => window.force_quit_toplevel(id),
-                Request::Arrange(id, mode, area) => window.arrange_toplevel(id, mode, area),
-                Request::MoveToWorkspace(id, index) => window.move_toplevel_to_workspace(id, index),
-                Request::SetSticky(id, on) => window.set_sticky(id, on),
-                Request::MoveToDisplay(id, direction) => {
-                    window.move_toplevel_to_display(id, direction)
+                Request::Activate(id) => app.window_mut().activate_toplevel(id),
+                Request::Minimize(id) => app.window_mut().minimize_toplevel(id),
+                Request::SetMaximized(id, on) => app.window_mut().set_maximized(id, on),
+                Request::SetAlwaysOnTop(id, on) => app.window_mut().set_always_on_top(id, on),
+                Request::Close(id) => app.window_mut().close_toplevel(id),
+                Request::Wait(id) => app.window_mut().wait_for_toplevel(id),
+                Request::ForceQuit(id) => app.window_mut().force_quit_toplevel(id),
+                Request::Arrange(id, mode, area) => {
+                    app.window_mut().arrange_toplevel(id, mode, area)
                 }
-                Request::ActivateWorkspace(index) => window.activate_workspace(index),
-                Request::StepWorkspace(steps) => window.step_workspace(steps),
-                Request::SlideWorkspaces(position) => window.slide_workspaces(position),
+                Request::MoveToWorkspace(id, index) => {
+                    app.window_mut().move_toplevel_to_workspace(id, index)
+                }
+                Request::SetSticky(id, on) => app.window_mut().set_sticky(id, on),
+                Request::MoveToDisplay(id, direction) => {
+                    app.window_mut().move_toplevel_to_display(id, direction)
+                }
+                Request::ActivateWorkspace(index) => app.window_mut().activate_workspace(index),
+                Request::StepWorkspace(steps) => app.window_mut().step_workspace(steps),
+                Request::SlideWorkspaces(position) => app.window_mut().slide_workspaces(position),
                 Request::SettleWorkspaces(index, velocity) => {
-                    window.settle_workspaces(index, velocity)
+                    app.window_mut().settle_workspaces(index, velocity)
                 }
                 Request::HoldSwipe {
                     id,
                     fingers,
                     vertical,
-                } => window.hold_swipe(id, fingers, vertical),
-                Request::ReleaseSwipe(id) => window.release_swipe(id),
+                } => app.window_mut().hold_swipe(id, fingers, vertical),
+                Request::ReleaseSwipe(id) => app.window_mut().release_swipe(id),
                 Request::Layer(size) => app.set_layer(size.map(|size| Placement {
                     size: (size.width, size.height),
                     exclusive_zone: size.exclusive_zone,
@@ -331,7 +338,7 @@ pub fn run_script(
                 Request::Post(topic, json) => {
                     for feed in &mut feeds {
                         if feed.receive_with_activation(&topic, &json, &mut || {
-                            window.activation_token(None)
+                            app.window_mut().activation_token(None)
                         }) {
                             emit(&mut script, feed.read())?;
                         }
