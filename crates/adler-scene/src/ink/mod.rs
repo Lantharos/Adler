@@ -4,7 +4,7 @@ mod stroke;
 use taffy::NodeId;
 
 use crate::{Node, Region, Scene};
-pub use canvas::Canvas;
+pub use canvas::{Canvas, WeakCanvas};
 use stroke::{Area, NOWHERE, join};
 pub use stroke::{InkStyle, Sample, Stroke};
 

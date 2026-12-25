@@ -8,13 +8,11 @@ use ash::vk;
 use crate::Error;
 use crate::atlas::AtlasTexture;
 use crate::draw::Draw;
-use crate::frame::Frame;
+use crate::frame::Frames;
 use crate::gpu::Gpu;
 use crate::pipelines::Pipelines;
 use crate::present::{Format, NewTarget, Releases, Surface, Target, WarmTargets};
 use crate::textures::Textures;
-
-const FRAMES_IN_FLIGHT: usize = 2;
 
 pub struct Presentation {
     pub target: u32,
@@ -34,8 +32,7 @@ pub struct Renderer {
     pipelines: Pipelines,
     atlas: AtlasTexture,
     textures: Textures,
-    frames: Vec<Frame>,
-    current: usize,
+    frames: Frames,
     format: Format,
     surfaces: HashMap<u32, Surface>,
     next_target: u32,
@@ -52,17 +49,13 @@ impl Renderer {
         let format = Format::choose(&gpu, formats)?;
         let pipelines = Pipelines::new(&gpu, format.vk)?;
         let atlas = AtlasTexture::new(&gpu, atlas_size)?;
-        let frames = (0..FRAMES_IN_FLIGHT)
-            .map(|_| Frame::new(&gpu))
-            .collect::<Result<_, _>>()?;
         let textures = Textures::new(&gpu)?;
         Ok(Self {
             gpu,
             pipelines,
             atlas,
             textures,
-            frames,
-            current: 0,
+            frames: Frames::default(),
             format,
             surfaces: HashMap::new(),
             next_target: 0,
@@ -183,7 +176,6 @@ impl Renderer {
             .since(target_pool.targets[index].rendered, full);
         self.record_and_submit(surface, index, list, atlas, &regions, clear)?;
 
-        self.current = (self.current + 1) % FRAMES_IN_FLIGHT;
         let target_pool = pool(&mut self.surfaces, surface);
         target_pool.resized = false;
         let extent = target_pool.size;
@@ -210,15 +202,8 @@ impl Renderer {
         regions: &[Region],
         clear: [f32; 4],
     ) -> Result<(), Error> {
-        let frame = &mut self.frames[self.current];
-        unsafe {
-            self.gpu
-                .device
-                .wait_for_fences(&[frame.fence], true, u64::MAX)?;
-            self.gpu.device.reset_fences(&[frame.fence])?;
-        }
         self.reap_retiring();
-        let frame = &mut self.frames[self.current];
+        let (frame, submits) = self.frames.next(&self.gpu)?;
         frame
             .quads
             .write(&self.gpu, bytemuck::cast_slice(&list.quads))?;
@@ -230,13 +215,12 @@ impl Renderer {
             .write(&self.gpu, bytemuck::cast_slice(&list.images))?;
         frame.begin(&self.gpu)?;
         self.textures
-            .prepare(&self.gpu, frame.cmd, &mut frame.upload, &list.textures)?;
+            .prepare(&self.gpu, frame.cmd, &mut frame.upload, list, submits)?;
         self.textures
-            .paint(&self.gpu, frame.cmd, &mut frame.canvas, &list.canvases)?;
+            .paint(&self.gpu, frame.cmd, &mut frame.canvas, list)?;
         self.atlas
             .record_upload(&self.gpu, frame.cmd, &mut frame.staging, atlas)?;
 
-        let frame = &self.frames[self.current];
         let pool = &self.surfaces[&surface];
         let target = &pool.targets[index];
         Draw {
@@ -288,9 +272,7 @@ impl Drop for Renderer {
         let gpu = &self.gpu;
         unsafe {
             let _ = gpu.device.device_wait_idle();
-            for frame in &mut self.frames {
-                frame.destroy(gpu);
-            }
+            self.frames.destroy(gpu);
             for surface in self.surfaces.values_mut() {
                 surface.destroy(gpu);
             }

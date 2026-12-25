@@ -23,7 +23,7 @@ pub use display::{
     Batch, BatchKind, DisplayList, GlassArea, GlassDrop, GlassMaterial, GlassScheme, GlyphQuad,
     ImageQuad, LensArea, PreviewArea, Quad, Rounding,
 };
-pub use ink::{Canvas, InkStyle, InkTool, Inked, Pen, Sample, Stroke};
+pub use ink::{Canvas, InkStyle, InkTool, Inked, Pen, Sample, Stroke, WeakCanvas};
 pub use layer::{LayerKeyboard, LayerPlacement, Level};
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;

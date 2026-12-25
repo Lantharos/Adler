@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
 use tiny_skia::{Pixmap, Transform};
 
@@ -20,7 +20,19 @@ pub struct Canvas {
     pixels: Arc<Mutex<Pixels>>,
 }
 
+pub struct WeakCanvas(Weak<Mutex<Pixels>>);
+
+impl WeakCanvas {
+    pub fn gone(&self) -> bool {
+        self.0.strong_count() == 0
+    }
+}
+
 impl Canvas {
+    pub fn downgrade(&self) -> WeakCanvas {
+        WeakCanvas(Arc::downgrade(&self.pixels))
+    }
+
     pub(crate) fn new(width: u32, height: u32) -> Option<Self> {
         Some(Self {
             id: next_id(),

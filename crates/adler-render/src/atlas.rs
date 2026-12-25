@@ -2,7 +2,7 @@ use adler_text::GlyphAtlas;
 use ash::vk;
 
 use crate::Error;
-use crate::buffer::HostBuffer;
+use crate::buffer::Staging;
 use crate::gpu::Gpu;
 use crate::gpu::color_range;
 
@@ -114,16 +114,15 @@ impl AtlasTexture {
         &mut self,
         gpu: &Gpu,
         cmd: vk::CommandBuffer,
-        staging: &mut HostBuffer,
+        staging: &mut Staging,
         atlas: &mut GlyphAtlas,
     ) -> Result<(), Error> {
         let dirty = atlas.dirty();
         if self.ready && dirty.is_none() {
             return Ok(());
         }
-        if let Some(rect) = dirty {
-            staging.reserve(gpu, u64::from(rect.width) * u64::from(rect.height))?;
-        }
+        let bytes = dirty.map_or(0, |rect| u64::from(rect.width) * u64::from(rect.height));
+        let staging = staging.holding(gpu, bytes)?;
         let dirty = atlas.take_dirty();
         let from = if self.ready {
             (
