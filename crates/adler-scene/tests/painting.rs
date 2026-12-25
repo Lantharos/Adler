@@ -128,3 +128,33 @@ fn text_that_shrinks_as_the_atlas_is_reset_clears_its_old_place() {
         assert_eq!(right, Some(reach));
     });
 }
+
+#[test]
+fn content_outside_the_clip_waits_without_being_painted() {
+    let mut page = Page::new(512);
+    let spacer = page.label("");
+    let tall = |height| Style {
+        size: Size {
+            width: auto(),
+            height: length(height),
+        },
+        flex_shrink: 0.0,
+        ..Default::default()
+    };
+    page.scene.set_layout(spacer, tall(300.0));
+    let label = page.label("Below");
+    page.scene.set_visual(
+        label,
+        Visual {
+            background: Color::hex(0xffffff),
+            ..Visual::default()
+        },
+    );
+    page.scene.set_states(label, starting_clear());
+    let hidden = page.settle();
+    assert!(hidden.glyphs.is_empty() && hidden.quads.is_empty());
+    page.scene.set_layout(spacer, tall(20.0));
+    let shown = page.paint();
+    assert_eq!(shown.glyphs.len(), "Below".len());
+    assert!(!page.scene.animating(page.scene.root()));
+}
