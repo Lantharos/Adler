@@ -360,6 +360,7 @@ fn script_key(key: &adler_wayland::Key, pressed: bool) -> ScriptKey<'_> {
         alt: key.modifiers.alt,
         logo: key.modifiers.logo,
         pressed,
+        repeat: key.repeat,
     }
 }
 

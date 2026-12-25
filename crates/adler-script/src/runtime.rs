@@ -25,6 +25,7 @@ pub struct ScriptKey<'a> {
     pub alt: bool,
     pub logo: bool,
     pub pressed: bool,
+    pub repeat: bool,
 }
 
 const MAX_HEAP_BYTES: usize = 512 * 1024 * 1024;
@@ -132,6 +133,7 @@ impl Script {
                 ("alt", key.alt),
                 ("logo", key.logo),
                 ("pressed", key.pressed),
+                ("repeat", key.repeat),
             ] {
                 let value = v8::Boolean::new(scope, value).into();
                 set(scope, field, value);

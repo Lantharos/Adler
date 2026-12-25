@@ -59,6 +59,7 @@ export interface Key {
   alt: boolean;
   logo: boolean;
   pressed: boolean;
+  repeat: boolean;
 }
 
 export interface Screen {
