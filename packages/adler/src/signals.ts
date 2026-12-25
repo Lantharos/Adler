@@ -95,12 +95,14 @@ export function createStore<T extends object>(values: T): [T, (changes: Partial<
       return values[field as keyof T];
     },
   });
-  const update = (changes: Partial<T>) => {
-    Object.assign(values, changes);
+  const update = (changes: Partial<T>) =>
     batch(() => {
-      for (const field in changes) fields.get(field)?.forEach(schedule);
+      for (const field in changes) {
+        if (Object.is(values[field], changes[field])) continue;
+        values[field] = changes[field]!;
+        fields.get(field)?.forEach(schedule);
+      }
     });
-  };
   return [store, update];
 }
 
