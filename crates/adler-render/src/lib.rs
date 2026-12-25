@@ -1,6 +1,7 @@
 mod atlas;
 mod buffer;
 mod draw;
+mod driver;
 mod frame;
 mod gpu;
 mod pipelines;
