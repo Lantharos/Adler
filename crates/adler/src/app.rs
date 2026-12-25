@@ -408,7 +408,7 @@ impl App {
             let animating = self.scene.animating(root);
             if self.scrolled && self.scene.pointer_root() == Some(root) {
                 self.scrolled = animating;
-                self.hovers = self.scene.refresh_pointer_target();
+                self.hovers.extend(self.scene.refresh_pointer_target());
             }
             let shown = self.surfaces.get_mut(&id).expect("listed above");
             if !presented {
