@@ -1,18 +1,18 @@
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::os::fd::AsFd;
 
-use adler_render::{NewTarget, Presentation, Renderer};
-use adler_scene::{Inked, LayerPlacement, Node, Pen, PointerEvent, Scene};
-use adler_text::{GlyphAtlas, TextSystem};
+use adler_render::Renderer;
+use adler_scene::{Inked, LayerPlacement, Node, Pictures, PointerEvent, Scene};
+use adler_text::{Fonts, GlyphAtlas};
 use adler_wayland::{
-    Dmabuf, DropSide, Frame, GlassArea, GlassDrop, GlassLens, GlassMaterial, GlassScheme,
-    InputEvent, Key, LockKeys, Modifiers, Motion, Placement, PointerButton, PopupPosition,
-    PreviewArea, Role, ShortcutEvent, SurfaceId, SwipeEvent, Wake, Window, WindowOptions,
+    GlassMaterial, InputEvent, Key, LockKeys, Modifiers, Motion, Placement, PopupPosition, Role,
+    ShortcutEvent, SurfaceId, SwipeEvent, Wake, Window, WindowOptions,
 };
 
 use crate::Error;
-use crate::decorations::BarPointer;
+use crate::accessibility::Bridge;
+use crate::input::Held;
+use crate::surfaces::BarPointer;
 
 const ATLAS_SIZE: u32 = 2048;
 
@@ -28,7 +28,7 @@ pub enum Event {
     Toplevels,
     Screen,
     Outputs,
-    Scroll(f32),
+    Scroll([f32; 2]),
     Ready(usize),
     Due,
     Shortcut(ShortcutEvent),
@@ -68,21 +68,19 @@ pub(crate) struct Shown {
     pub(crate) root: Node,
     pub(crate) kind: Kind,
     pub(crate) configured: bool,
+    presented: bool,
     pub(crate) mapped: bool,
     pub(crate) frame_pending: bool,
     pub(crate) needs_redraw: bool,
     pub(crate) needs_commit: bool,
     pub(crate) position: Option<PopupPosition>,
-    popup_input: Option<[i32; 4]>,
+    pub(crate) popup_input: Option<[i32; 4]>,
     pub(crate) layer: Option<LayerPlacement>,
 }
 
 impl Shown {
-    fn main(root: Node) -> Self {
-        Self {
-            configured: true,
-            ..Self::new(root, Kind::Main, None)
-        }
+    pub(crate) fn main(root: Node) -> Self {
+        Self::new(root, Kind::Main, None)
     }
 
     pub(crate) fn popup(root: Node, position: PopupPosition) -> Self {
@@ -113,6 +111,7 @@ impl Shown {
             root,
             kind,
             configured: false,
+            presented: false,
             mapped: false,
             frame_pending: false,
             needs_redraw: true,
@@ -125,30 +124,36 @@ impl Shown {
 }
 
 pub struct App {
-    access: Option<crate::accessibility::Bridge>,
+    pub(crate) access: Option<Bridge>,
     pub(crate) agent_giving: bool,
     pub(crate) window: Window,
     pub(crate) renderer: Renderer,
     pub(crate) scene: Scene,
-    pub(crate) text: Rc<RefCell<TextSystem>>,
-    atlas: GlyphAtlas,
+    pub(crate) fonts: Fonts,
+    pub(crate) atlas: GlyphAtlas,
+    pub(crate) pictures: Pictures,
     pub(crate) surfaces: HashMap<SurfaceId, Shown>,
     pub(crate) dismissed: HashSet<Node>,
-    dismiss_press: bool,
+    pub(crate) dismiss_press: bool,
     pub(crate) bar: BarPointer,
     pub(crate) layer_hidden: bool,
+    pub(crate) scrolled: bool,
+    pub(crate) held: Option<Held>,
+    hovers: Vec<PointerEvent>,
+    pub(crate) placed: HashMap<u32, (SurfaceId, [i32; 4])>,
 }
 
 impl App {
     pub fn new(options: AppOptions, scene: Scene) -> Result<Self, Error> {
-        Self::with_text(options, scene, Rc::default())
+        let (app, ()) = Self::start(options, Fonts::find(), || Ok((scene, ())))?;
+        Ok(app)
     }
 
-    pub(crate) fn with_text(
+    pub(crate) fn start<T>(
         options: AppOptions,
-        scene: Scene,
-        text: Rc<RefCell<TextSystem>>,
-    ) -> Result<Self, Error> {
+        fonts: Fonts,
+        prepare: impl FnOnce() -> Result<(Scene, T), Error>,
+    ) -> Result<(Self, T), Error> {
         let title = match &options.role {
             Role::Toplevel { title, .. } => Some(title.clone()),
             _ => None,
@@ -160,24 +165,42 @@ impl App {
             list_toplevels: options.list_toplevels,
             reopen_lost: options.reopen_lost,
         })?;
-        let mut renderer =
-            Renderer::new(window.main_device(), window.preferred_formats(), ATLAS_SIZE)?;
+        let (device, formats) = (window.main_device(), window.preferred_formats());
+        let (renderer, prepared) = std::thread::scope(|scope| {
+            let renderer = scope.spawn(|| Renderer::new(device, formats, ATLAS_SIZE));
+            let prepared = prepare();
+            (renderer.join(), prepared)
+        });
+        let (scene, rest) = prepared?;
+        let mut renderer = renderer.expect("starting the renderer doesn't panic")?;
         renderer.add_surface(SurfaceId::MAIN.0, window.physical_size(SurfaceId::MAIN));
         let root = scene.root();
-        Ok(Self {
-            access: title.map(crate::accessibility::Bridge::new).transpose()?,
+        let app = Self {
+            access: title.map(Bridge::new).transpose()?,
             window,
             renderer,
             scene,
-            text,
+            fonts,
             atlas: GlyphAtlas::new(ATLAS_SIZE),
-            surfaces: HashMap::from([(SurfaceId::MAIN, Shown::main(root))]),
+            pictures: Pictures::new()?,
+            surfaces: HashMap::from([(
+                SurfaceId::MAIN,
+                Shown {
+                    configured: true,
+                    ..Shown::main(root)
+                },
+            )]),
             dismissed: HashSet::new(),
             dismiss_press: false,
             bar: BarPointer::default(),
             agent_giving: false,
             layer_hidden: false,
-        })
+            scrolled: false,
+            held: None,
+            hovers: Vec::new(),
+            placed: HashMap::new(),
+        };
+        Ok((app, rest))
     }
 
     pub fn finish(&mut self) -> Result<(), Error> {
@@ -212,10 +235,26 @@ impl App {
     }
 
     pub fn wait(&mut self, wake: Wake<'_>) -> Result<Option<Vec<Event>>, Error> {
-        let (changes, access_ready) = match &self.access {
-            Some(access) => access.wait(&mut self.window, wake)?,
-            None => (self.window.wait(wake)?, false),
-        };
+        let feeds = wake.fds.len();
+        let access = self.access.as_ref().map(Bridge::requests);
+        let mut changes = self.window.wait(Wake {
+            deadline: wake.deadline,
+            fds: wake
+                .fds
+                .iter()
+                .copied()
+                .chain([self.renderer.releases(), self.pictures.as_fd()])
+                .chain(access)
+                .collect(),
+        })?;
+        if changes.ready.contains(&feeds) {
+            self.renderer.clear_releases()?;
+        }
+        if changes.ready.contains(&(feeds + 1)) {
+            self.scene.pictures_ready(&mut self.pictures);
+        }
+        let access_ready = changes.ready.contains(&(feeds + 2));
+        changes.ready.retain(|index| *index < feeds);
         for reply in changes.inspections {
             crate::tandem::reply(
                 reply.into(),
@@ -228,9 +267,11 @@ impl App {
         if changes.close {
             return Ok(None);
         }
+        self.replace_lost(&changes.lost)?;
         for id in changes.frames {
             if let Some(shown) = self.surfaces.get_mut(&id) {
                 shown.frame_pending = false;
+                shown.mapped = shown.presented;
             }
         }
         for id in changes.materials {
@@ -258,7 +299,7 @@ impl App {
                 shown.needs_commit = true;
             }
         }
-        let mut events = Vec::new();
+        let mut events: Vec<Event> = self.hovers.drain(..).map(Event::Pointer).collect();
         if let Some(access) = &mut self.access {
             access.focus(&self.window);
             if access_ready {
@@ -330,8 +371,9 @@ impl App {
             events.push(Event::Due);
         }
         for input in changes.input {
-            self.input(input, &mut events, false);
+            self.hold_or_input(input, &mut events);
         }
+        self.release_shown(&mut events);
         if !changes.agent_input.is_empty() {
             self.scene.swap_pointers();
             for mut input in changes.agent_input {
@@ -358,8 +400,16 @@ impl App {
             if !shown.needs_redraw || shown.frame_pending || !shown.configured {
                 continue;
             }
-            let presented = self.draw(id)?;
-            let animating = self.scene.animating(self.surfaces[&id].root);
+            let Some(slot) = self.renderer.next_slot(id.0)? else {
+                continue;
+            };
+            let presented = self.draw(id, slot)?;
+            let root = self.surfaces[&id].root;
+            let animating = self.scene.animating(root);
+            if self.scrolled && self.scene.pointer_root() == Some(root) {
+                self.scrolled = animating;
+                self.hovers.extend(self.scene.refresh_pointer_target());
+            }
             let shown = self.surfaces.get_mut(&id).expect("listed above");
             if !presented {
                 if animating {
@@ -369,7 +419,7 @@ impl App {
                 }
             }
             shown.needs_commit = false;
-            shown.mapped |= presented;
+            shown.presented |= presented;
             shown.frame_pending = presented || animating;
             shown.needs_redraw = animating;
         }
@@ -395,6 +445,8 @@ impl App {
                 for shown in self.surfaces.values_mut() {
                     if matches!(shown.kind, Kind::Main | Kind::Cover) {
                         shown.configured = false;
+                        shown.presented = false;
+                        shown.mapped = false;
                         shown.frame_pending = false;
                     }
                 }
@@ -415,132 +467,13 @@ impl App {
         Ok(())
     }
 
-    fn release_buffers(&mut self) {
+    pub(crate) fn release_buffers(&mut self) {
         for target in self.renderer.take_retired() {
             self.window.remove_buffer(target);
         }
     }
 
-    fn input(&mut self, input: InputEvent, events: &mut Vec<Event>, agent: bool) {
-        if matches!(input, InputEvent::PointerButton { pressed: true, .. }) {
-            events.extend(
-                self.scene
-                    .refresh_pointer_target()
-                    .into_iter()
-                    .map(Event::Pointer),
-            );
-        }
-        let pointer = match input {
-            InputEvent::Pen(pen) => {
-                return self.scene.set_pen(pen.map(|pen| Pen {
-                    pressure: pen.pressure,
-                    eraser: pen.eraser,
-                }));
-            }
-            InputEvent::PointerMoved { surface, x, y } => {
-                let Some(shown) = self.surfaces.get(&surface) else {
-                    return;
-                };
-                let root = shown.root;
-                if !agent {
-                    self.bar_pointer_moved(surface, x, y);
-                }
-                self.scene.pointer_moved(root, x, y)
-            }
-            InputEvent::PopupDone(id) => {
-                if let Some(shown) = self.surfaces.get(&id)
-                    && self.dismissed.insert(shown.root)
-                {
-                    events.push(Event::Dismissed(shown.root));
-                }
-                return;
-            }
-            InputEvent::PointerLeft => {
-                if !agent {
-                    self.dismiss_press = false;
-                }
-                self.scene.pointer_left()
-            }
-            InputEvent::PointerButton {
-                button: PointerButton::Primary,
-                pressed,
-            } => {
-                if !agent {
-                    if pressed && let Some(popup) = self.popup_over_pointer_layer() {
-                        self.dismiss_press = true;
-                        let target = self.scene.press_hovered();
-                        if popup.placement.parent_press {
-                            events.push(Event::ParentPress(popup.root, target));
-                        }
-                        return;
-                    }
-                    if !pressed && std::mem::take(&mut self.dismiss_press) {
-                        return self.scene.cancel_pointer_press();
-                    }
-                    self.bar_button(pressed);
-                }
-                self.scene.pointer_button(pressed)
-            }
-            InputEvent::PointerButton {
-                button: PointerButton::Secondary,
-                pressed: true,
-            } => (!agent)
-                .then(|| self.bar_menu())
-                .flatten()
-                .or_else(|| self.scene.pointer_menu())
-                .into_iter()
-                .collect(),
-            InputEvent::PointerButton {
-                button: PointerButton::Middle,
-                pressed: true,
-            } => self.scene.pointer_middle().into_iter().collect(),
-            InputEvent::WindowMenu { surface, x, y } => {
-                self.window_menu(surface, x, y).into_iter().collect()
-            }
-            InputEvent::KeyPressed(key) => return events.push(Event::Key(key)),
-            InputEvent::KeyReleased(key) => return events.push(Event::KeyReleased(key)),
-            InputEvent::Modifiers(modifiers) => return events.push(Event::Modifiers(modifiers)),
-            InputEvent::Scroll { dy, .. } => {
-                return events.push(
-                    self.scene
-                        .pointer_scroll(dy)
-                        .map_or(Event::Scroll(dy), Event::Pointer),
-                );
-            }
-            InputEvent::DropMoved { surface, x, y } => {
-                let Some(shown) = self.surfaces.get(&surface) else {
-                    return;
-                };
-                let events = self.scene.files_moved(shown.root, x, y);
-                self.window.accept_drop(self.scene.takes_files(), agent);
-                events
-            }
-            InputEvent::DropLeft => self.scene.files_left(),
-            InputEvent::FilesDropped(uris) => {
-                if let Some((node, position)) = self.scene.files_dropped() {
-                    events.push(Event::Pointer(PointerEvent::FileHover(node, false)));
-                    events.push(Event::Files(node, uris, position));
-                }
-                return;
-            }
-            InputEvent::PointerButton { .. } => return,
-        };
-        if pointer
-            .iter()
-            .any(|p| matches!(p, PointerEvent::GiveFiles(_)))
-        {
-            self.agent_giving = agent;
-        }
-        events.extend(pointer.into_iter().map(Event::Pointer));
-        events.extend(
-            self.scene
-                .take_inked()
-                .into_iter()
-                .map(|(node, inked)| Event::Inked(node, inked)),
-        );
-    }
-
-    fn hidden(&self, id: SurfaceId) -> bool {
+    pub(crate) fn hidden(&self, id: SurfaceId) -> bool {
         let (width, height) = self.window.logical_size(id);
         width == 0 || height == 0
     }
@@ -551,136 +484,6 @@ impl App {
             let (width, height) = self.window.logical_size(id);
             (width as f32, height as f32)
         });
-        self.scene.compute(root, size, &mut self.text.borrow_mut());
+        self.scene.compute(root, size, &mut self.fonts.borrow_mut());
     }
-
-    fn draw(&mut self, id: SurfaceId) -> Result<bool, Error> {
-        let root = self.surfaces[&id].root;
-        self.layout_surface(id);
-        if self.hidden(id) {
-            return Ok(false);
-        }
-        if id == SurfaceId::MAIN
-            && let Some(access) = &mut self.access
-        {
-            access.update(&self.scene, &self.window);
-        }
-        let list = self
-            .scene
-            .paint(root, self.window.scale(id), &mut self.atlas);
-        if let Some(region) = list.popup_input {
-            let shown = self.surfaces.get_mut(&id).expect("drawing an open popup");
-            if shown.popup_input != Some(region) {
-                self.window.set_popup_input(id, region);
-                shown.popup_input = Some(region);
-                shown.needs_commit = true;
-            }
-        }
-        let side = |side| match side {
-            adler_scene::Side::Top => DropSide::Top,
-            adler_scene::Side::Right => DropSide::Right,
-            adler_scene::Side::Bottom => DropSide::Bottom,
-            adler_scene::Side::Left => DropSide::Left,
-        };
-        let glass: Vec<GlassArea> = list
-            .glass
-            .iter()
-            .map(|area| GlassArea {
-                rect: area.rect,
-                radius: area.radius,
-                shade: area.shade,
-                fade: area.fade.map(side),
-                scheme: area.scheme.map(|scheme| match scheme {
-                    adler_scene::GlassScheme::Light => GlassScheme::Light,
-                    adler_scene::GlassScheme::Dark => GlassScheme::Dark,
-                }),
-            })
-            .collect();
-        let lenses: Vec<GlassLens> = list
-            .lenses
-            .iter()
-            .map(|lens| GlassLens {
-                rect: lens.rect,
-                radius: lens.radius,
-                clip: lens.clip,
-                strength: lens.strength,
-            })
-            .collect();
-        let drop = list.drop.map(|drop| GlassDrop {
-            side: side(drop.side),
-            center: drop.center,
-            tip: drop.tip,
-            width: drop.width,
-            depth: drop.depth,
-            progress: drop.progress,
-        });
-        if self.window.set_glass(id, &glass, &lenses, drop) {
-            self.surfaces
-                .get_mut(&id)
-                .expect("drawing an open surface")
-                .needs_commit = true;
-        }
-        let previews: Vec<PreviewArea> = list
-            .previews
-            .iter()
-            .map(|area| PreviewArea {
-                toplevel: area.toplevel,
-                rect: area.rect,
-                clip: area.clip,
-                opacity: area.opacity,
-            })
-            .collect();
-        self.window.set_previews(id, &previews);
-        let presentation = self
-            .renderer
-            .render(id.0, &list, &mut self.atlas, [0.0; 4])?;
-        self.release_buffers();
-        for target in self.renderer.take_new_targets() {
-            share(&mut self.window, target);
-        }
-        let Some(Presentation {
-            target,
-            acquire,
-            release,
-            damage,
-            extent,
-        }) = presentation
-        else {
-            return Ok(false);
-        };
-        let damage: Vec<[i32; 4]> = damage
-            .iter()
-            .map(|region| {
-                [
-                    region.x0,
-                    region.y0,
-                    region.width() as i32,
-                    region.height() as i32,
-                ]
-            })
-            .collect();
-        let frame = Frame {
-            buffer: target,
-            acquire,
-            release,
-            extent,
-        };
-        self.window.present(id, frame, &damage);
-        Ok(true)
-    }
-}
-
-fn share(window: &mut Window, target: NewTarget) {
-    let image = Dmabuf {
-        size: target.size,
-        fourcc: target.fourcc,
-        modifier: target.modifier,
-        planes: target
-            .planes
-            .iter()
-            .map(|plane| (plane.offset, plane.stride))
-            .collect(),
-        fd: target.memory,
-    };
-    window.add_buffer(target.id, image, target.timeline);
 }

@@ -101,6 +101,24 @@ impl Window {
         self.panes.insert(id, pane);
     }
 
+    pub fn show_layer(&mut self, placement: Placement) {
+        let surfaces = self.panes.values().filter_map(|pane| pane.role.as_ref());
+        self.role.resize_layers(placement, surfaces);
+        for pane in self.panes.values().filter(|pane| pane.is_role_layer()) {
+            pane.commit();
+        }
+    }
+
+    pub fn hide_layer(&mut self) {
+        for (id, pane) in self.panes.iter().filter(|(_, pane)| pane.is_role_layer()) {
+            pane.surface.attach(None, 0, 0);
+            pane.commit();
+            if let Some(shown) = self.state.panes.get_mut(id) {
+                shown.size = (0, 0);
+            }
+        }
+    }
+
     fn take_input(&self, pane: &mut Pane, input: bool) -> bool {
         let Some(layer) = pane.layer.as_mut().filter(|layer| layer.input != input) else {
             return false;

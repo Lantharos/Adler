@@ -1,7 +1,7 @@
 use adler_text::TextStyle;
 use taffy::Style;
 
-use crate::{Color, Fit, GlassScheme, Image, Shadow};
+use crate::{Color, Fit, GlassScheme, Image, Picture, Shadow, Source};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Border {
@@ -155,13 +155,6 @@ pub struct Element {
     pub(crate) image: Option<Picture>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct Picture {
-    pub image: Image,
-    pub fit: Fit,
-    pub tint: Option<Color>,
-}
-
 impl Element {
     pub fn new(layout: Style) -> Self {
         Self {
@@ -175,7 +168,7 @@ impl Element {
 
     pub fn image(mut self, image: Image, fit: Fit) -> Self {
         self.image = Some(Picture {
-            image,
+            source: Source::Pixels(image),
             fit,
             tint: None,
         });

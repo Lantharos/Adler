@@ -2,9 +2,9 @@ use adler_scene::Region;
 
 use crate::Error;
 use crate::gpu::Gpu;
-use crate::present::{DamageHistory, Format, NewTarget, Target};
+use crate::present::{DamageHistory, Target};
 
-const MAX_TARGETS: usize = 4;
+pub(super) const MAX_TARGETS: usize = 4;
 
 pub(crate) struct Surface {
     pub(crate) targets: Vec<Target>,
@@ -60,34 +60,20 @@ impl Surface {
         }
     }
 
-    pub(crate) fn free_target(
-        &mut self,
-        gpu: &Gpu,
-        format: &Format,
-        next_id: &mut u32,
-    ) -> Result<(usize, Option<NewTarget>), Error> {
-        let mut newest_free = None;
+    fn newest_free(&self, gpu: &Gpu) -> Result<Option<usize>, Error> {
+        let mut newest: Option<usize> = None;
         for (index, target) in self.targets.iter().enumerate() {
             if target.is_free(gpu)?
-                && newest_free
-                    .is_none_or(|best: usize| target.rendered > self.targets[best].rendered)
+                && newest.is_none_or(|best| target.rendered > self.targets[best].rendered)
             {
-                newest_free = Some(index);
+                newest = Some(index);
             }
         }
-        if let Some(index) = newest_free {
-            return Ok((index, None));
-        }
-        if self.targets.len() < MAX_TARGETS {
-            let (target, shared) = Target::new(gpu, *next_id, self.capacity, format)?;
-            *next_id += 1;
-            self.targets.push(target);
-            return Ok((self.targets.len() - 1, Some(shared)));
-        }
-        let oldest = (0..self.targets.len())
-            .min_by_key(|&index| self.targets[index].point)
-            .expect("the pool is full");
-        self.targets[oldest].wait_until_free(gpu)?;
-        Ok((oldest, None))
+        Ok(newest)
+    }
+
+    pub(crate) fn next_target(&self, gpu: &Gpu) -> Result<Option<usize>, Error> {
+        let newest = self.newest_free(gpu)?;
+        Ok(newest.or((self.targets.len() < MAX_TARGETS).then_some(self.targets.len())))
     }
 }

@@ -1,6 +1,7 @@
-use std::collections::HashMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::hash::{BuildHasher, Hash, Hasher};
 
+use foldhash::HashMap;
+use foldhash::fast::FixedState;
 use taffy::NodeId;
 
 use crate::motion::bounds;
@@ -28,10 +29,7 @@ pub(crate) struct NodeMark {
 
 impl DamageTracker {
     pub(crate) fn begin(&mut self, atlas_epoch: u64) {
-        if self.atlas_epoch != atlas_epoch {
-            self.atlas_epoch = atlas_epoch;
-            self.painted.clear();
-        }
+        self.atlas_epoch = atlas_epoch;
         self.generation += 1;
     }
 
@@ -52,9 +50,12 @@ impl DamageTracker {
         let quads = &list.quads[mark.quads..];
         let glyphs = &list.glyphs[mark.glyphs..];
         let images = &list.images[mark.images..];
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = FixedState::default().build_hasher();
         bytemuck::cast_slice::<_, u8>(quads).hash(&mut hasher);
         bytemuck::cast_slice::<_, u8>(glyphs).hash(&mut hasher);
+        if !glyphs.is_empty() {
+            self.atlas_epoch.hash(&mut hasher);
+        }
         bytemuck::cast_slice::<_, u8>(images).hash(&mut hasher);
         if !images.is_empty() {
             let start_image = mark.images as u32;

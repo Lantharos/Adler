@@ -1,4 +1,5 @@
 use std::env;
+use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -6,9 +7,7 @@ use std::path::{Path, PathBuf};
 use super::entry::{command_words, data_dirs, entries};
 
 pub fn app_running(program: &Path) -> Option<String> {
-    let path_dirs: Vec<PathBuf> = env::var_os("PATH")
-        .map(|path| env::split_paths(&path).collect())
-        .unwrap_or_default();
+    let folders = path_folders();
     let mut launchers = Vec::new();
     for (id, entry) in entries(&data_dirs()) {
         if !entry.installed {
@@ -20,7 +19,8 @@ pub fn app_running(program: &Path) -> Option<String> {
         let Some((first, rest)) = words.split_first() else {
             continue;
         };
-        if resolve(first, &path_dirs).as_deref() != Some(program) {
+        let found = find(first, &folders).and_then(|found| fs::canonicalize(found).ok());
+        if found.as_deref() != Some(program) {
             continue;
         }
         if rest.iter().all(|word| is_field_code(word)) {
@@ -31,7 +31,7 @@ pub fn app_running(program: &Path) -> Option<String> {
     (launchers.len() == 1).then(|| launchers.remove(0))
 }
 
-fn is_field_code(word: &str) -> bool {
+pub(crate) fn is_field_code(word: &str) -> bool {
     let mut characters = word.chars();
     characters.next() == Some('%')
         && characters
@@ -45,16 +45,25 @@ fn is_executable(path: &Path) -> bool {
         .is_ok_and(|meta| meta.is_file() && (meta.mode() & 0o111) != 0)
 }
 
-fn resolve(word: &str, path_dirs: &[PathBuf]) -> Option<PathBuf> {
+pub(crate) fn find(word: &str, folders: &[PathBuf]) -> Option<PathBuf> {
     if word.contains('/') {
-        let path = Path::new(word);
-        return is_executable(path)
-            .then(|| fs::canonicalize(path).ok())
-            .flatten();
+        let path = PathBuf::from(word);
+        return is_executable(&path).then_some(path);
     }
-    path_dirs
+    folders
         .iter()
         .map(|folder| folder.join(word))
         .find(|candidate| is_executable(candidate))
-        .and_then(|found| fs::canonicalize(found).ok())
+}
+
+pub(crate) fn exists(word: &str) -> bool {
+    find(word, &path_folders()).is_some()
+}
+
+pub(crate) fn folders(path: impl AsRef<OsStr>) -> Vec<PathBuf> {
+    env::split_paths(&path).collect()
+}
+
+pub(crate) fn path_folders() -> Vec<PathBuf> {
+    env::var_os("PATH").map(folders).unwrap_or_default()
 }

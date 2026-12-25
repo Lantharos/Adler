@@ -1,40 +1,77 @@
+import { attempt } from "./attempt.ts";
+
 type Subscribers = Set<Computation>;
 
 type Context = ReadonlyMap<symbol, unknown>;
 
 interface Computation {
+  order: number;
   run: () => void;
+  owner: Computation | null;
   context: Context;
   sources: Subscribers[];
   cleanups: (() => void)[];
   children: Computation[];
   destroyed: boolean;
+  queued: boolean;
   memo: boolean;
+}
+
+/** Computations waiting to run, what was made first before what reads it. */
+class Queue {
+  private waiting: Computation[] = [];
+  private sorted = true;
+
+  add(computation: Computation) {
+    if (computation.queued) return;
+    computation.queued = true;
+    const next = this.waiting.at(-1);
+    this.sorted &&= !next || next.order > computation.order;
+    this.waiting.push(computation);
+  }
+
+  runNext(): boolean {
+    if (!this.sorted) {
+      this.waiting.sort((a, b) => b.order - a.order);
+      this.sorted = true;
+    }
+    const next = this.waiting.pop();
+    if (next?.queued && !replaced(next)) attempt(next.run);
+    return next !== undefined;
+  }
+}
+
+/** Whether an owner is about to run again, which makes what it owns anew. */
+function replaced({ owner }: Computation): boolean {
+  return owner !== null && (owner.queued || replaced(owner));
 }
 
 let observer: Computation | null = null;
 let context: Context = new Map();
 let tracking = false;
 let batching = 0;
-const queuedMemos = new Set<Computation>();
-const queuedEffects = new Set<Computation>();
+let created = 0;
+const memos = new Queue();
+const effects = new Queue();
 
 export type Accessor<T> = () => T;
 export type Setter<T> = (next: T | ((previous: T) => T)) => void;
 
 function schedule(computation: Computation) {
-  if (computation.memo) queuedMemos.add(computation);
-  else queuedEffects.add(computation);
+  (computation.memo ? memos : effects).add(computation);
+}
+
+function follow(subscribers: Subscribers) {
+  if (!observer || !tracking || subscribers.has(observer)) return;
+  subscribers.add(observer);
+  observer.sources.push(subscribers);
 }
 
 export function createSignal<T>(initial: T): [Accessor<T>, Setter<T>] {
   let value = initial;
   const subscribers: Subscribers = new Set();
   const read = () => {
-    if (observer && tracking && !subscribers.has(observer)) {
-      subscribers.add(observer);
-      observer.sources.push(subscribers);
-    }
+    follow(subscribers);
     return value;
   };
   const write: Setter<T> = (next) => {
@@ -46,9 +83,34 @@ export function createSignal<T>(initial: T): [Accessor<T>, Setter<T>] {
   return [read, write];
 }
 
+export function createStore<T extends object>(values: T): [T, (changes: Partial<T>) => void] {
+  const fields = new Map<PropertyKey, Subscribers>();
+  const store = new Proxy(values, {
+    get(_, field) {
+      if (observer && tracking) {
+        let subscribers = fields.get(field);
+        if (!subscribers) fields.set(field, (subscribers = new Set()));
+        follow(subscribers);
+      }
+      return values[field as keyof T];
+    },
+  });
+  const update = (changes: Partial<T>) =>
+    batch(() => {
+      for (const field in changes) {
+        if (Object.is(values[field], changes[field])) continue;
+        values[field] = changes[field]!;
+        fields.get(field)?.forEach(schedule);
+      }
+    });
+  return [store, update];
+}
+
 export function createEffect(effect: () => void): void {
   const computation: Computation = {
+    order: created++,
     run: () => {
+      computation.queued = false;
       if (computation.destroyed) return;
       dispose(computation);
       const parent = observer;
@@ -65,11 +127,13 @@ export function createEffect(effect: () => void): void {
         context = parentContext;
       }
     },
+    owner: observer,
     context,
     sources: [],
     cleanups: [],
     children: [],
     destroyed: false,
+    queued: false,
     memo: false,
   };
   observer?.children.push(computation);
@@ -78,12 +142,15 @@ export function createEffect(effect: () => void): void {
 
 export function createRoot<T>(work: (dispose: () => void) => T): T {
   const root: Computation = {
+    order: created++,
     run: () => {},
+    owner: null,
     context,
     sources: [],
     cleanups: [],
     children: [],
     destroyed: false,
+    queued: false,
     memo: false,
   };
   const parent = observer;
@@ -103,7 +170,9 @@ export function createMemo<T>(compute: () => T): Accessor<T> {
   let initialized = false;
   const subscribers: Subscribers = new Set();
   const computation: Computation = {
+    order: created++,
     run: () => {
+      computation.queued = false;
       if (computation.destroyed) return;
       dispose(computation);
       const parent = observer;
@@ -127,21 +196,20 @@ export function createMemo<T>(compute: () => T): Accessor<T> {
         if (notify) subscribers.forEach(schedule);
       }
     },
+    owner: observer,
     context,
     sources: [],
     cleanups: [],
     children: [],
     destroyed: false,
+    queued: false,
     memo: true,
   };
   observer?.children.push(computation);
   computation.run();
   return () => {
-    if (queuedMemos.delete(computation)) computation.run();
-    if (observer && tracking && !subscribers.has(observer)) {
-      subscribers.add(observer);
-      observer.sources.push(subscribers);
-    }
+    if (computation.queued) computation.run();
+    follow(subscribers);
     return value;
   };
 }
@@ -191,23 +259,9 @@ export function onCleanup(cleanup: () => void): void {
 }
 
 function flushQueued() {
-  while (queuedMemos.size > 0 || queuedEffects.size > 0) {
-    batching++;
-    try {
-      while (queuedMemos.size > 0) {
-        const memos = [...queuedMemos];
-        queuedMemos.clear();
-        for (const computation of memos) computation.run();
-      }
-      if (queuedEffects.size > 0) {
-        const effects = [...queuedEffects];
-        queuedEffects.clear();
-        for (const computation of effects) computation.run();
-      }
-    } finally {
-      batching--;
-    }
-  }
+  batching++;
+  while (memos.runNext() || effects.runNext()) {}
+  batching--;
 }
 
 function dispose(computation: Computation) {
@@ -215,12 +269,11 @@ function dispose(computation: Computation) {
   computation.sources = [];
   computation.children.forEach(destroy);
   computation.children = [];
-  computation.cleanups.splice(0).forEach((cleanup) => cleanup());
+  computation.cleanups.splice(0).forEach((cleanup) => attempt(cleanup));
 }
 
 function destroy(computation: Computation) {
   computation.destroyed = true;
-  queuedMemos.delete(computation);
-  queuedEffects.delete(computation);
+  computation.queued = false;
   dispose(computation);
 }

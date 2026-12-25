@@ -12,8 +12,11 @@ accesskit = "0.25.2"
 adler-text.workspace = true
 taffy.workspace = true
 bytemuck.workspace = true
+fast_image_resize.workspace = true
+foldhash.workspace = true
 image.workspace = true
 resvg.workspace = true
+rustix.workspace = true
 tiny-skia.workspace = true
 
 [lints]

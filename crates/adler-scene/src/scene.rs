@@ -11,10 +11,11 @@ use crate::ink::{Ink, Inked, Pen};
 use crate::interaction::Group;
 use crate::motion::{Affine, DropFrame, Fluid, Motions, Pose, Resize};
 use crate::paint::{Painter, Placement};
+use crate::pictures::Shown;
 use crate::pointer::{Drag, Tap};
 use crate::popup::PopupPlacement;
 use crate::typography::ResolvedTypography;
-use crate::{DisplayList, GlassMaterial, Motion, Picture, Typography, Visual};
+use crate::{DisplayList, GlassMaterial, Motion, Picture, Pictures, Typography, Visual};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Node(pub(crate) NodeId);
@@ -84,6 +85,7 @@ pub struct Scene {
     pub(crate) root: NodeId,
     pub(crate) roots: HashMap<NodeId, Root>,
     pub(crate) text_nodes: Vec<NodeId>,
+    pub(crate) shown_pictures: foldhash::HashMap<NodeId, Shown>,
     pub(crate) hovered: Option<NodeId>,
     pub(crate) pressed: Option<NodeId>,
     pub(crate) pointer_at: Option<(Node, [f32; 2])>,
@@ -124,6 +126,7 @@ impl Scene {
             root,
             roots: HashMap::from([(root, Root::new(None))]),
             text_nodes: Vec::new(),
+            shown_pictures: Default::default(),
             other: Default::default(),
             hovered: None,
             pressed: None,
@@ -395,8 +398,40 @@ impl Scene {
         Some(frame)
     }
 
-    pub fn paint(&mut self, root: Node, scale: f32, atlas: &mut GlyphAtlas) -> DisplayList {
+    pub fn paint(
+        &mut self,
+        root: Node,
+        scale: f32,
+        atlas: &mut GlyphAtlas,
+        pictures: &mut Pictures,
+    ) -> DisplayList {
         let popup = self.popup_frame(root);
+        self.prepare_inks(root.0, scale);
+        self.surface_mut(root).changed = false;
+        let mut list = self.paint_once(root, scale, atlas, pictures, popup);
+        let finished = pictures.wait();
+        let arrived = self.pictures_finished(&finished);
+        if arrived.iter().any(|&id| self.root_of(Node(id)) != root) {
+            pictures.wake();
+        }
+        let changed = std::mem::take(&mut self.surface_mut(root).changed);
+        if changed || atlas.overflowed() {
+            let missed = std::mem::take(&mut list.damage);
+            list = self.paint_once(root, scale, atlas, pictures, popup);
+            list.damage.extend(missed);
+        }
+        self.settle_inks(root.0);
+        list
+    }
+
+    fn paint_once(
+        &mut self,
+        root: Node,
+        scale: f32,
+        atlas: &mut GlyphAtlas,
+        pictures: &mut Pictures,
+        popup: Option<DropFrame>,
+    ) -> DisplayList {
         let laid_out = self
             .tree
             .layout(root.0)
@@ -405,6 +440,7 @@ impl Scene {
             .height;
         let hovered = [self.hovered, self.other.hovered];
         let animate = !self.still && !self.reduced;
+        let still = self.still;
         let surface = self.surface_mut(root);
         surface
             .tap
@@ -417,14 +453,16 @@ impl Scene {
         let mut damage = std::mem::take(&mut surface.damage);
         let mut motions = std::mem::take(&mut surface.motions);
         damage.begin(atlas.epoch());
-        motions.begin(self.still);
-        self.prepare_inks(root.0, scale);
+        motions.begin(still);
+        let mut shown = std::mem::take(&mut self.shown_pictures);
         let mut painter = Painter {
             scene: self,
             scale,
             atlas,
             damage: &mut damage,
             motions: &mut motions,
+            pictures,
+            shown: &mut shown,
             pointer: self.pointer(tap),
             frame,
             height,
@@ -447,7 +485,7 @@ impl Scene {
         let mut list = painter.list;
         damage.finish(&mut list);
         motions.finish();
-        self.settle_inks(root.0);
+        self.shown_pictures = shown;
         let surface = self.surface_mut(root);
         surface.damage = damage;
         surface.motions = motions;

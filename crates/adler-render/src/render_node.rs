@@ -92,9 +92,13 @@ impl RenderNode {
         Ok(signalled[0] >= point)
     }
 
-    pub(crate) fn wait(&self, timeline: syncobj::Handle, point: u64) -> Result<(), Error> {
-        self.syncobj_timeline_wait(&[timeline], &[point], i64::MAX, true, true, false)?;
-        Ok(())
+    pub(crate) fn notify_when_signalled(
+        &self,
+        timeline: syncobj::Handle,
+        point: u64,
+        eventfd: BorrowedFd<'_>,
+    ) -> Result<(), Error> {
+        Ok(self.syncobj_eventfd(timeline, point, eventfd, false)?)
     }
 
     pub(crate) fn destroy_timeline(&self, timeline: syncobj::Handle) {

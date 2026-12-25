@@ -191,8 +191,8 @@ fn main() -> Result<(), adler::Error> {
         Event::Key(key) => {
             if key.keysym == syms::BackSpace {
                 typed.pop();
-            } else if let Some(character) = key.text.filter(|character| !character.is_control()) {
-                typed.push(character);
+            } else if let Some(text) = key.text.filter(|text| !text.contains(char::is_control)) {
+                typed.push_str(&text);
             }
             scene.set_text(card, &typed);
         }

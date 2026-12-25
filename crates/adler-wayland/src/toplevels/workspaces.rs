@@ -2,7 +2,7 @@ use kestrel_protocols::toplevel_control::client::kestrel_toplevel_control_v1::Di
 use kestrel_protocols::workspaces::client::kestrel_workspace_manager_v1::{
     self, KestrelWorkspaceManagerV1,
 };
-use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
+use wayland_client::{Connection, Dispatch, QueueHandle};
 
 use crate::state::State;
 use crate::toplevels::Toplevels;
@@ -31,17 +31,11 @@ impl Workspaces {
     }
 
     pub(crate) fn slide(&self, position: f32) {
-        if self.manager.version() >= 2 {
-            self.manager.slide(f64::from(position));
-        }
+        self.manager.slide(f64::from(position));
     }
 
     pub(crate) fn settle(&self, index: u32, velocity: f32) {
-        if self.manager.version() >= 2 {
-            self.manager.settle(index, f64::from(velocity));
-        } else {
-            self.manager.activate(index);
-        }
+        self.manager.settle(index, f64::from(velocity));
     }
 }
 
@@ -49,7 +43,6 @@ impl Toplevels {
     pub(crate) fn arrange(&self, id: u32, mode: u32, [x, y, w, h]: [i32; 4]) {
         use kestrel_protocols::toplevel_control::client::kestrel_toplevel_control_v1::Arrangement;
         if let Some(control) = self.control(id)
-            && control.version() >= 10
             && let Ok(mode) = Arrangement::try_from(mode)
         {
             control.arrange(mode, x, y, w, h);

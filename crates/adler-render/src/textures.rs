@@ -1,15 +1,29 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
-use adler_scene::{Canvas, Image, Region};
+use adler_scene::{DisplayList, Image, Region, WeakCanvas};
 use ash::vk;
 
 use crate::Error;
-use crate::buffer::HostBuffer;
+use crate::buffer::Staging;
+use crate::frame::Submits;
 use crate::gpu::Gpu;
 
-const WARM_BYTES: u64 = 8 * 1024 * 1024;
-const KEEP_UNUSED_FRAMES: u64 = 4;
+const BUDGET_BYTES: u64 = 64 * 1024 * 1024;
+
+enum Source {
+    Image(Weak<[u8]>),
+    Canvas(WeakCanvas),
+}
+
+impl Source {
+    fn gone(&self) -> bool {
+        match self {
+            Self::Image(pixels) => pixels.strong_count() == 0,
+            Self::Canvas(canvas) => canvas.gone(),
+        }
+    }
+}
 
 struct Texture {
     image: vk::Image,
@@ -17,7 +31,7 @@ struct Texture {
     view: vk::ImageView,
     last_used: u64,
     size: u64,
-    source: Option<Weak<[u8]>>,
+    source: Source,
 }
 
 impl Texture {
@@ -33,7 +47,7 @@ impl Texture {
 pub(crate) struct Textures {
     textures: HashMap<u64, Texture>,
     pub(crate) sampler: vk::Sampler,
-    frame: u64,
+    submit: u64,
 }
 
 impl Textures {
@@ -53,7 +67,7 @@ impl Textures {
         Ok(Self {
             textures: HashMap::new(),
             sampler,
-            frame: 0,
+            submit: 0,
         })
     }
 
@@ -65,14 +79,15 @@ impl Textures {
         &mut self,
         gpu: &Gpu,
         cmd: vk::CommandBuffer,
-        staging: &mut HostBuffer,
-        images: &[Image],
+        staging: &mut Staging,
+        list: &DisplayList,
+        submits: Submits,
     ) -> Result<(), Error> {
-        self.frame += 1;
+        self.submit = submits.current;
         let mut pending: Vec<&Image> = Vec::new();
-        for image in images {
+        for image in &list.textures {
             if let Some(texture) = self.textures.get_mut(&image.id) {
-                texture.last_used = self.frame;
+                texture.last_used = self.submit;
                 continue;
             }
             if image.width == 0 || image.height == 0 || image.pixels.is_empty() {
@@ -84,7 +99,7 @@ impl Textures {
         }
         if !pending.is_empty() {
             let total: u64 = pending.iter().map(|image| image.pixels.len() as u64).sum();
-            staging.reserve(gpu, total)?;
+            let staging = staging.holding(gpu, total)?;
             let mut offset = 0usize;
             for picture in pending {
                 staging.write_at(offset, &picture.pixels);
@@ -93,51 +108,67 @@ impl Textures {
                 offset += picture.pixels.len();
             }
         }
-        let frame = self.frame;
-        let mut available = WARM_BYTES;
-        self.textures.retain(|_, texture| {
-            if frame - texture.last_used < KEEP_UNUSED_FRAMES {
-                return true;
+        for canvas in &list.canvases {
+            if let Some(texture) = self.textures.get_mut(&canvas.id) {
+                texture.last_used = self.submit;
             }
-            if texture.size <= available
-                && texture
-                    .source
-                    .as_ref()
-                    .is_some_and(|source| source.strong_count() > 0)
-            {
-                available -= texture.size;
-                return true;
-            }
-            texture.destroy(gpu);
-            false
-        });
+        }
+        self.make_room(gpu, submits.finished);
         Ok(())
+    }
+
+    fn make_room(&mut self, gpu: &Gpu, finished: u64) {
+        let mut held = 0;
+        let mut idle = Vec::new();
+        self.textures.retain(|&id, texture| {
+            let used = texture.last_used > finished;
+            if !used && texture.source.gone() {
+                texture.destroy(gpu);
+                return false;
+            }
+            held += texture.size;
+            if !used {
+                idle.push((texture.last_used, id));
+            }
+            true
+        });
+        if held <= BUDGET_BYTES {
+            return;
+        }
+        idle.sort_unstable();
+        for (_, id) in idle {
+            if held <= BUDGET_BYTES {
+                return;
+            }
+            if let Some(texture) = self.textures.remove(&id) {
+                held -= texture.size;
+                texture.destroy(gpu);
+            }
+        }
     }
 
     pub(crate) fn paint(
         &mut self,
         gpu: &Gpu,
         cmd: vk::CommandBuffer,
-        staging: &mut HostBuffer,
-        canvases: &[Canvas],
+        staging: &mut Staging,
+        list: &DisplayList,
     ) -> Result<(), Error> {
         let mut changes = Vec::new();
-        for canvas in canvases {
+        for canvas in &list.canvases {
             let fresh = !self.textures.contains_key(&canvas.id);
             if fresh {
-                let texture = self.allocate(gpu, canvas.width, canvas.height, 1)?;
+                let source = Source::Canvas(canvas.downgrade());
+                let texture = self.allocate(gpu, (canvas.width, canvas.height), 1, source)?;
                 self.textures.insert(canvas.id, texture);
             }
             let texture = self.textures.get_mut(&canvas.id).expect("allocated above");
-            texture.last_used = self.frame;
             if let Some((region, pixels)) = canvas.take_changed(fresh) {
                 changes.push((texture.image, fresh, region, pixels));
             }
         }
-        staging.reserve(
-            gpu,
-            changes.iter().map(|change| change.3.len() as u64).sum(),
-        )?;
+        let bytes = changes.iter().map(|change| change.3.len() as u64).sum();
+        let staging = staging.holding(gpu, bytes)?;
         let mut offset = 0;
         for (image, fresh, region, pixels) in changes {
             staging.write_at(offset, &pixels);
@@ -159,7 +190,13 @@ impl Textures {
         Ok(())
     }
 
-    fn allocate(&self, gpu: &Gpu, width: u32, height: u32, levels: u32) -> Result<Texture, Error> {
+    fn allocate(
+        &self,
+        gpu: &Gpu,
+        (width, height): (u32, u32),
+        levels: u32,
+        source: Source,
+    ) -> Result<Texture, Error> {
         let device = &gpu.device;
         let format = vk::Format::R8G8B8A8_UNORM;
         let extent = vk::Extent3D {
@@ -233,9 +270,9 @@ impl Textures {
             image,
             memory,
             view,
-            last_used: self.frame,
+            last_used: self.submit,
             size: requirements.size,
-            source: None,
+            source,
         })
     }
 
@@ -253,8 +290,8 @@ impl Textures {
             depth: 1,
         };
         let levels = picture.width.max(picture.height).max(1).ilog2() + 1;
-        let mut texture = self.allocate(gpu, picture.width, picture.height, levels)?;
-        texture.source = Some(Arc::downgrade(&picture.pixels));
+        let source = Source::Image(Arc::downgrade(&picture.pixels));
+        let texture = self.allocate(gpu, (picture.width, picture.height), levels, source)?;
         let image = texture.image;
         let barrier = |range: vk::ImageSubresourceRange,
                        from: vk::ImageLayout,
@@ -281,7 +318,10 @@ impl Textures {
             mip_range(0, levels),
             vk::ImageLayout::UNDEFINED,
             vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-            [vk::PipelineStageFlags2::NONE, vk::PipelineStageFlags2::COPY],
+            [
+                vk::PipelineStageFlags2::NONE,
+                vk::PipelineStageFlags2::TRANSFER,
+            ],
             [vk::AccessFlags2::NONE, vk::AccessFlags2::TRANSFER_WRITE],
         );
         unsafe {

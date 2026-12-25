@@ -39,6 +39,7 @@ pub(crate) struct Target {
     pub(crate) bytes: u64,
     pub(crate) timeline: syncobj::Handle,
     pub(crate) point: u64,
+    pub(crate) watched: u64,
     pub(crate) rendered: Option<u64>,
 }
 
@@ -197,6 +198,7 @@ impl Target {
             bytes: requirements.size,
             timeline,
             point: 0,
+            watched: 0,
             rendered: None,
         };
         let shared = NewTarget {
@@ -213,10 +215,6 @@ impl Target {
 
     pub(crate) fn is_free(&self, gpu: &Gpu) -> Result<bool, Error> {
         gpu.render_node.reached(self.timeline, self.point)
-    }
-
-    pub(crate) fn wait_until_free(&self, gpu: &Gpu) -> Result<(), Error> {
-        gpu.render_node.wait(self.timeline, self.point)
     }
 
     pub(crate) fn destroy(&mut self, gpu: &Gpu) {

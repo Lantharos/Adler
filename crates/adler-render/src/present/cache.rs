@@ -1,7 +1,9 @@
 use std::collections::VecDeque;
 
 use super::{Surface, Target};
+use crate::Error;
 use crate::gpu::Gpu;
+use crate::present::surface::MAX_TARGETS;
 
 const MAX_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_POOLS: usize = 8;
@@ -12,21 +14,27 @@ pub(crate) struct WarmTargets {
 }
 
 impl WarmTargets {
-    pub(crate) fn restore(&mut self, surface: &mut Surface) {
+    pub(crate) fn restore(&mut self, gpu: &Gpu, surface: &mut Surface) -> Result<(), Error> {
         if !surface.targets.is_empty() {
-            return;
+            return Ok(());
         }
-        if let Some(index) = self
-            .pools
-            .iter()
-            .rposition(|pool| pool.capacity == surface.capacity)
-        {
-            let pool = self.pools.remove(index).expect("matching pool");
-            surface.targets = pool.targets;
-            for target in &mut surface.targets {
-                target.rendered = None;
+        for pool in self.pools.iter_mut().rev() {
+            if pool.capacity != surface.capacity {
+                continue;
+            }
+            let mut index = 0;
+            while index < pool.targets.len() && surface.targets.len() < MAX_TARGETS {
+                if pool.targets[index].is_free(gpu)? {
+                    let mut target = pool.targets.swap_remove(index);
+                    target.rendered = None;
+                    surface.targets.push(target);
+                } else {
+                    index += 1;
+                }
             }
         }
+        self.pools.retain(|pool| !pool.targets.is_empty());
+        Ok(())
     }
 
     pub(crate) fn release(

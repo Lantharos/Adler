@@ -1,3 +1,4 @@
+import { notify } from "./attempt.ts";
 import type { Style } from "./style.ts";
 import type { InputSource, ListedProperty } from "./inputs.ts";
 
@@ -73,7 +74,6 @@ export interface Output extends Screen {
   main: boolean;
   name: string;
   description: string;
-  colorMode: string;
 }
 
 export interface AppAction {
@@ -140,11 +140,12 @@ export interface Place {
   height: number;
 }
 
-export type ToplevelAction = "move" | "resize" | "float" | "park" | `${"tile" | "snap"}:${number},${number},${number},${number}` | "activate" | "minimize" | "maximize" | "alwaysOnTop" | "notAlwaysOnTop" | "close" | "wait" | "forceQuit" | "sticky" | "notSticky" | `workspace:${number}` | `display:${Direction}`;
+export type ToplevelAction = "move" | "resize" | "float" | "park" | `${"tile" | "snap"}:${number},${number},${number},${number}` | "activate" | "minimize" | "maximize" | "unmaximize" | "alwaysOnTop" | "notAlwaysOnTop" | "close" | "wait" | "forceQuit" | "sticky" | "notSticky" | `workspace:${number}` | `display:${Direction}`;
 
 interface Native {
   flush(ops: unknown[]): void;
   log(message: string): void;
+  failed(error: unknown): void;
   toplevel(id: number, action: ToplevelAction): void;
   app(appId: string): AppInfo;
   appRunning(program: string): string | null;
@@ -153,6 +154,7 @@ interface Native {
   symbol(name: string): string;
   quit(): void;
   spawn(command: string[]): void;
+  run(command: string[]): void;
   post(topic: string, json: string): void;
   layer(width: number | null, height?: number, exclusiveZone?: number, top?: number, right?: number, bottom?: number, left?: number): void;
   launch(appId: string, uris: string[], action?: string): void;
@@ -202,9 +204,9 @@ declare global {
     inkErased(node: number, strokes: Uint32Array): void;
     files(node: number, uris: string[], x: number, y: number): void;
     key(key: Key & { root: number }): void;
-    scroll(delta: number): void;
+    scroll(delta: number, sideways: number): void;
     appsChanged(): void;
-    toplevels(toplevels: Toplevel[]): void;
+    toplevels(changed: (Pick<Toplevel, "id"> & Partial<Toplevel>)[], order: number[] | null): void;
     launching(appIds: string[]): void;
     screen(width: number, height: number): void;
     outputs(outputs: Output[]): void;
@@ -242,7 +244,7 @@ const parents = new Map<number, number>();
 const keyListeners = new Set<(key: Key) => void>();
 const releaseListeners = new Set<(key: Key) => void>();
 const surfaceKeyListeners = new Map<number, { listener: (key: Key) => void; exclusive: boolean }>();
-const scrollListeners = new Set<(delta: number) => void>();
+const scrollListeners = new Set<(delta: number, sideways: number) => void>();
 
 const logLine = (...parts: unknown[]) => adler.log(parts.map(String).join(" "));
 globalThis.console = { log: logLine, warn: logLine, error: logLine } as Console;
@@ -252,17 +254,11 @@ adler.inkErased = (node, strokes) => inkErasedHandlers.get(node)?.(strokes);
 adler.files = (node, uris, x, y) => fileHandlers.get(node)?.(uris, x, y);
 adler.key = ({ root, ...key }) => {
   const surface = surfaceKeyListeners.get(root);
-  if (surface?.exclusive) {
-    if (key.pressed) surface.listener(key);
-    return;
-  }
-  const listening = key.pressed ? keyListeners : releaseListeners;
-  for (const listener of [...listening]) if (listening.has(listener)) listener(key);
-  if (key.pressed) surfaceKeyListeners.get(root)?.listener(key);
+  if (!surface?.exclusive) notify(key.pressed ? keyListeners : releaseListeners, key);
+  const focused = key.pressed && surfaceKeyListeners.get(root);
+  if (focused) focused.listener(key);
 };
-adler.scroll = (delta) => {
-  for (const listener of [...scrollListeners]) if (scrollListeners.has(listener)) listener(delta);
-};
+adler.scroll = (delta, sideways) => notify(scrollListeners, delta, sideways);
 
 function scheduleFlush() {
   if (!scheduled) {
@@ -439,7 +435,7 @@ export const host = {
     releaseListeners.add(listener);
     return () => releaseListeners.delete(listener);
   },
-  onScroll(listener: (delta: number) => void): () => void {
+  onScroll(listener: (delta: number, sideways: number) => void): () => void {
     scrollListeners.add(listener);
     return () => scrollListeners.delete(listener);
   },

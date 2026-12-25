@@ -7,7 +7,9 @@ use kbvm::lookup::LookupTable;
 use kbvm::xkb::Context;
 use kbvm::xkb::diagnostic::{Severity, WriteToStderr};
 use kbvm::{Components, GroupIndex, Keycode, ModifierMask};
+use smallvec::SmallVec;
 
+use crate::input::compose::Compose;
 use crate::input::{InputEvent, Key, Modifiers};
 
 struct Repeat {
@@ -21,6 +23,7 @@ pub(crate) struct Keyboard {
     delay: Duration,
     interval: Option<Duration>,
     repeat: Option<Repeat>,
+    compose: Compose,
 }
 
 impl Default for Keyboard {
@@ -31,6 +34,7 @@ impl Default for Keyboard {
             delay: Duration::from_millis(500),
             interval: Some(Duration::from_millis(33)),
             repeat: None,
+            compose: Compose::default(),
         }
     }
 }
@@ -77,14 +81,19 @@ impl Keyboard {
             return;
         };
         let repeats = table.repeats(keycode);
-        for key in self.lookup(keycode, false) {
-            events.push(if pressed {
-                InputEvent::KeyPressed(key)
-            } else {
-                InputEvent::KeyReleased(key)
-            });
+        let typed: SmallVec<[Key; 1]> = self.lookup(keycode, false).collect();
+        let before = events.len();
+        if pressed {
+            events.extend(
+                typed
+                    .into_iter()
+                    .filter_map(|key| self.compose.press(key))
+                    .map(InputEvent::KeyPressed),
+            );
+        } else {
+            events.extend(typed.into_iter().map(InputEvent::KeyReleased));
         }
-        if pressed && repeats && self.interval.is_some() {
+        if pressed && repeats && self.interval.is_some() && events.len() > before {
             self.repeat = Some(Repeat {
                 keycode,
                 next: Instant::now() + self.delay,
@@ -98,8 +107,9 @@ impl Keyboard {
         }
     }
 
-    pub(crate) fn stop_repeat(&mut self) {
+    pub(crate) fn leave(&mut self) {
         self.repeat = None;
+        self.compose.reset();
     }
 
     pub(crate) fn next_repeat(&self) -> Option<Instant> {
@@ -133,7 +143,7 @@ impl Keyboard {
             .map(move |props| Key {
                 agent: false,
                 keysym: props.keysym(),
-                text: props.char(),
+                text: props.char().map(String::from),
                 modifiers,
                 repeat,
             })

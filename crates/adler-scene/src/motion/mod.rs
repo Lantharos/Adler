@@ -7,10 +7,10 @@ mod pose;
 mod resize;
 mod spring;
 
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::time::{Duration, Instant};
 
+use foldhash::HashMap;
 use taffy::NodeId;
 
 use crate::Color;
@@ -73,11 +73,11 @@ pub(crate) struct Motions {
 impl Default for Motions {
     fn default() -> Self {
         Self {
-            nodes: HashMap::new(),
-            fades: HashMap::new(),
-            places: HashMap::new(),
+            nodes: HashMap::default(),
+            fades: HashMap::default(),
+            places: HashMap::default(),
             lifted: None,
-            morphs: HashMap::new(),
+            morphs: HashMap::default(),
             generation: 0,
             now: Instant::now(),
             still: false,

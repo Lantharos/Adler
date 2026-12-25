@@ -1,8 +1,16 @@
-use std::collections::{HashMap, HashSet};
+mod exec;
+mod folders;
+
+use std::collections::HashMap;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
+
+pub(crate) use exec::{command_words, commands, opens_files};
+pub(crate) use folders::{config_dirs, data_dirs, data_home, entries, find_and_read, list, read};
+
+use crate::programs;
 
 static LANGUAGES: RwLock<Vec<String>> = RwLock::new(Vec::new());
 
@@ -62,6 +70,9 @@ pub(crate) struct Entry {
     pub(crate) icon: Option<String>,
     pub(crate) exec: Option<String>,
     pub(crate) categories: Vec<String>,
+    pub(crate) folder: Option<PathBuf>,
+    pub(crate) terminal: bool,
+    pub(crate) terminal_flag: Option<String>,
     pub(crate) shown: bool,
     pub(crate) installed: bool,
     pub(crate) file: Option<PathBuf>,
@@ -100,7 +111,9 @@ impl Entry {
         let mut group = Group::Other;
         let mut listed = Vec::new();
         let mut actions: HashMap<String, (Localized, Option<String>)> = HashMap::new();
-        for line in text.lines() {
+        let mut only_shown_in = None;
+        let mut not_shown_in = Vec::new();
+        for line in text.lines().map(str::trim) {
             if let Some(name) = line
                 .strip_prefix('[')
                 .and_then(|line| line.strip_suffix(']'))
@@ -115,6 +128,7 @@ impl Entry {
             let Some((key, value)) = line.split_once('=') else {
                 continue;
             };
+            let (key, value) = (key.trim_end(), value.trim_start());
             let (base, suffix) = match key.split_once('[') {
                 Some((base, rest)) => (base, rest.strip_suffix(']')),
                 None => (key, None),
@@ -150,17 +164,42 @@ impl Entry {
             }
             let field = match key {
                 "Actions" => {
-                    listed = list(value);
+                    listed = values(value);
                     continue;
                 }
                 "Categories" => {
                     if entry.categories.is_empty() {
-                        entry.categories = list(value);
+                        entry.categories = values(value);
                     }
+                    continue;
+                }
+                "OnlyShowIn" => {
+                    only_shown_in = Some(values(value));
+                    continue;
+                }
+                "NotShowIn" => {
+                    not_shown_in = values(value);
+                    continue;
+                }
+                "TryExec" => {
+                    let found = programs::exists(&unescape_value(value));
+                    entry.shown &= found;
+                    entry.installed &= found;
+                    continue;
+                }
+                "Terminal" => {
+                    entry.terminal = value == "true";
+                    continue;
+                }
+                "Path" => {
+                    entry.folder = Some(unescape_value(value))
+                        .filter(|folder| !folder.is_empty())
+                        .map(PathBuf::from);
                     continue;
                 }
                 "Icon" => &mut entry.icon,
                 "Exec" => &mut entry.exec,
+                "TerminalArgExec" | "X-TerminalArgExec" => &mut entry.terminal_flag,
                 "NoDisplay" => {
                     entry.shown &= value != "true";
                     continue;
@@ -179,10 +218,11 @@ impl Entry {
             };
             field.get_or_insert_with(|| unescape_value(value));
         }
+        entry.shown &= shown_here(only_shown_in.as_deref(), &not_shown_in);
         entry.name = name.value;
         entry.generic_name = generic_name.value;
         entry.comment = comment.value;
-        entry.keywords = keywords.value.as_deref().map(list).unwrap_or_default();
+        entry.keywords = keywords.value.as_deref().map(values).unwrap_or_default();
         entry.actions = listed
             .into_iter()
             .filter_map(|id| {
@@ -196,6 +236,20 @@ impl Entry {
             .collect();
         entry
     }
+}
+
+fn shown_here(only: Option<&[String]>, not: &[String]) -> bool {
+    let desktops = env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    for desktop in desktops.split(':') {
+        let listed = |names: &[String]| names.iter().any(|name| name == desktop);
+        if only.is_some_and(listed) {
+            return true;
+        }
+        if listed(not) {
+            return false;
+        }
+    }
+    only.is_none()
 }
 
 enum Group {
@@ -231,7 +285,7 @@ fn unescape_value(value: &str) -> String {
     out
 }
 
-fn list(value: &str) -> Vec<String> {
+pub(crate) fn values(value: &str) -> Vec<String> {
     value
         .split(';')
         .filter(|item| !item.is_empty())
@@ -239,215 +293,21 @@ fn list(value: &str) -> Vec<String> {
         .collect()
 }
 
-pub(crate) fn data_home() -> Option<PathBuf> {
-    env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|home| Path::new(&home).join(".local/share")))
-}
+#[cfg(test)]
+mod tests {
+    use super::Entry;
 
-pub(crate) fn data_dirs() -> Vec<PathBuf> {
-    let home = data_home();
-    let system =
-        env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".to_owned());
-    home.into_iter()
-        .chain(
-            system
-                .split(':')
-                .filter(|dir| !dir.is_empty())
-                .map(PathBuf::from),
-        )
-        .collect()
-}
-
-fn desktop_files(dirs: &[PathBuf]) -> Vec<PathBuf> {
-    dirs.iter()
-        .filter_map(|dir| fs::read_dir(dir.join("applications")).ok())
-        .flatten()
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| {
-            path.extension()
-                .is_some_and(|extension| extension == "desktop")
-        })
-        .collect()
-}
-
-pub(crate) fn entries(dirs: &[PathBuf]) -> Vec<(String, Entry)> {
-    let mut seen = HashSet::new();
-    let mut result = Vec::new();
-    for path in desktop_files(dirs) {
-        let Some(id) = path.file_stem().and_then(|stem| stem.to_str()) else {
-            continue;
-        };
-        if !seen.contains(id)
-            && let Some(entry) = Entry::read(&path)
-        {
-            seen.insert(id.to_owned());
-            result.push((id.to_owned(), entry));
+    #[test]
+    fn reads_how_to_start_a_program_and_when_to_offer_it() {
+        let written = "[Desktop Entry]\nType = Application\nName = Top\nExec = top\n\
+             Terminal = true\nPath = /srv/top\n";
+        let entry = Entry::parse(written);
+        assert_eq!(entry.name.as_deref(), Some("Top"));
+        assert_eq!(entry.exec.as_deref(), Some("top"));
+        assert_eq!(entry.folder.as_deref(), Some("/srv/top".as_ref()));
+        assert!(entry.terminal && entry.shown);
+        for unwanted in ["OnlyShowIn=Elsewhere;", "TryExec=/nowhere/top"] {
+            assert!(!Entry::parse(&format!("{written}{unwanted}\n")).shown);
         }
     }
-    result
-}
-
-pub(crate) fn find_and_read(dirs: &[PathBuf], app_id: &str) -> Option<Entry> {
-    if !app_id.is_empty()
-        && !app_id.contains('/')
-        && !app_id.contains('\0')
-        && app_id != "."
-        && app_id != ".."
-    {
-        let file = format!("{app_id}.desktop");
-        for dir in dirs {
-            let direct = dir.join("applications").join(&file);
-            if direct.is_file()
-                && let Some(entry) = Entry::read(&direct)
-            {
-                return Some(entry);
-            }
-        }
-    }
-    let file = format!("{app_id}.desktop");
-    let paths = desktop_files(dirs);
-    if let Some(path) = paths.iter().find(|path| {
-        path.file_name()
-            .is_some_and(|name| name.eq_ignore_ascii_case(file.as_str()))
-    }) {
-        return Entry::read(path);
-    }
-    for path in &paths {
-        let Ok(text) = fs::read_to_string(path) else {
-            continue;
-        };
-        if text
-            .lines()
-            .any(|line| line.strip_prefix("StartupWMClass=") == Some(app_id))
-        {
-            return Some(Entry {
-                file: Some(path.clone()),
-                ..Entry::parse(&text)
-            });
-        }
-    }
-    None
-}
-
-pub(crate) fn command_words(exec: &str) -> Vec<String> {
-    let mut words = Vec::new();
-    let mut word = String::new();
-    let mut quoted = false;
-    let mut escaped = false;
-    let mut started = false;
-    for character in exec.chars() {
-        match character {
-            _ if escaped => {
-                word.push(character);
-                escaped = false;
-            }
-            '\\' => {
-                escaped = true;
-                started = true;
-            }
-            '"' => {
-                quoted = !quoted;
-                started = true;
-            }
-            ' ' | '\t' if !quoted => {
-                if started {
-                    words.push(std::mem::take(&mut word));
-                    started = false;
-                }
-            }
-            _ => {
-                word.push(character);
-                started = true;
-            }
-        }
-    }
-    if started {
-        words.push(word);
-    }
-    words
-}
-
-pub(crate) fn opens_files(exec: &str) -> bool {
-    let bytes = exec.as_bytes();
-    let mut i = 0;
-    while i + 1 < bytes.len() {
-        if bytes[i] == b'%' {
-            let next = bytes[i + 1];
-            if matches!(next, b'f' | b'F' | b'u' | b'U') {
-                return true;
-            }
-            i += 2;
-        } else {
-            i += 1;
-        }
-    }
-    false
-}
-
-pub(crate) fn commands(exec: &str, uris: &[String]) -> Vec<Vec<String>> {
-    let words = command_words(exec);
-    let paths: Vec<String> = uris.iter().filter_map(|uri| local_path(uri)).collect();
-    let has = |code: &str| words.iter().any(|word| word == code);
-    let singles: &[String] = if has("%f") {
-        &paths
-    } else if has("%u") {
-        uris
-    } else {
-        &[]
-    };
-    if singles.len() <= 1 {
-        return vec![expand(&words, singles, uris, &paths)];
-    }
-    singles
-        .chunks(1)
-        .map(|one| expand(&words, one, uris, &paths))
-        .collect()
-}
-
-fn expand(words: &[String], one: &[String], uris: &[String], paths: &[String]) -> Vec<String> {
-    words
-        .iter()
-        .flat_map(|word| match word.as_str() {
-            "%f" | "%u" => one.to_vec(),
-            "%F" => paths.to_vec(),
-            "%U" => uris.to_vec(),
-            _ if word.len() == 2 && word.starts_with('%') && word != "%%" => Vec::new(),
-            _ => vec![word.replace("%%", "%")],
-        })
-        .collect()
-}
-
-fn local_path(uri: &str) -> Option<String> {
-    let encoded = uri.strip_prefix("file://")?;
-    let slash = encoded.find('/')?;
-    let authority = &encoded[..slash];
-    if !authority.is_empty() && !authority.eq_ignore_ascii_case("localhost") {
-        return None;
-    }
-    let encoded = &encoded[slash..];
-    let encoded = encoded.split(['?', '#']).next().unwrap_or(encoded);
-    let mut bytes = Vec::with_capacity(encoded.len());
-    let mut rest = encoded.as_bytes();
-    while let Some((&byte, tail)) = rest.split_first() {
-        let decoded = (byte == b'%')
-            .then(|| tail.get(..2))
-            .flatten()
-            .and_then(|hex| u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok());
-        match decoded {
-            Some(0) => return None,
-            Some(decoded) => {
-                bytes.push(decoded);
-                rest = &tail[2..];
-            }
-            None => {
-                if byte == 0 {
-                    return None;
-                }
-                bytes.push(byte);
-                rest = tail;
-            }
-        }
-    }
-    String::from_utf8(bytes).ok()
 }

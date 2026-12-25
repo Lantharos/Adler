@@ -12,4 +12,5 @@ fn main() {
         .status()
         .expect("building the interface needs Bun");
     assert!(status.success(), "the interface failed to build");
+    adler_engine::compile(&out, "main");
 }

@@ -3,6 +3,9 @@ use ash::vk;
 use crate::Error;
 use crate::gpu::Gpu;
 
+const INITIAL_STAGING_BYTES: u64 = 64 * 1024;
+const KEPT_STAGING_BYTES: u64 = 1024 * 1024;
+
 pub(crate) struct HostBuffer {
     pub(crate) buffer: vk::Buffer,
     memory: vk::DeviceMemory,
@@ -10,6 +13,8 @@ pub(crate) struct HostBuffer {
     capacity: u64,
     usage: vk::BufferUsageFlags,
 }
+
+unsafe impl Send for HostBuffer {}
 
 impl HostBuffer {
     pub(crate) fn new(
@@ -74,7 +79,7 @@ impl HostBuffer {
         })
     }
 
-    pub(crate) fn reserve(&mut self, gpu: &Gpu, needed: u64) -> Result<(), Error> {
+    fn reserve(&mut self, gpu: &Gpu, needed: u64) -> Result<(), Error> {
         if needed > self.capacity {
             let next = needed
                 .checked_next_power_of_two()
@@ -104,5 +109,43 @@ impl HostBuffer {
             gpu.device.destroy_buffer(self.buffer, None);
             gpu.device.free_memory(self.memory, None);
         }
+    }
+}
+
+pub(crate) struct Staging {
+    kept: HostBuffer,
+    large: Option<HostBuffer>,
+}
+
+impl Staging {
+    pub(crate) fn new(gpu: &Gpu) -> Result<Self, Error> {
+        Ok(Self {
+            kept: HostBuffer::new(
+                gpu,
+                INITIAL_STAGING_BYTES,
+                vk::BufferUsageFlags::TRANSFER_SRC,
+            )?,
+            large: None,
+        })
+    }
+
+    pub(crate) fn holding(&mut self, gpu: &Gpu, bytes: u64) -> Result<&mut HostBuffer, Error> {
+        if bytes <= KEPT_STAGING_BYTES {
+            self.kept.reserve(gpu, bytes)?;
+            return Ok(&mut self.kept);
+        }
+        let large = HostBuffer::new(gpu, bytes, vk::BufferUsageFlags::TRANSFER_SRC)?;
+        Ok(self.large.insert(large))
+    }
+
+    pub(crate) fn drop_large(&mut self, gpu: &Gpu) {
+        if let Some(mut large) = self.large.take() {
+            large.destroy(gpu);
+        }
+    }
+
+    pub(crate) fn destroy(&mut self, gpu: &Gpu) {
+        self.drop_large(gpu);
+        self.kept.destroy(gpu);
     }
 }

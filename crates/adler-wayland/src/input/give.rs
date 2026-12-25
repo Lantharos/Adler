@@ -27,6 +27,10 @@ pub struct DragIcon<'a> {
     pub premultiplied_rgba: &'a [u8],
 }
 
+impl DragIcon<'_> {
+    pub const PIXELS: f32 = 2.0 * ICON_SIZE as f32;
+}
+
 struct Icon {
     surface: wl_surface::WlSurface,
     viewport: wp_viewport::WpViewport,

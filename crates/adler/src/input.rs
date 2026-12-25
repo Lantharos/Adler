@@ -1,0 +1,200 @@
+use adler_scene::{Pen, PointerEvent};
+use adler_wayland::{InputEvent, PointerButton, SurfaceId};
+
+use crate::Event;
+use crate::app::App;
+
+/// Pointer movement or scrolling over a surface, joined together until that surface can show it.
+pub(crate) struct Held {
+    surface: SurfaceId,
+    input: InputEvent,
+}
+
+impl Held {
+    fn joins(&mut self, next: &InputEvent) -> bool {
+        match (&mut self.input, next) {
+            (
+                InputEvent::PointerMoved { surface, x, y },
+                InputEvent::PointerMoved {
+                    surface: next_surface,
+                    x: next_x,
+                    y: next_y,
+                },
+            ) if surface == next_surface => (*x, *y) = (*next_x, *next_y),
+            (
+                InputEvent::Scroll { dx, dy },
+                InputEvent::Scroll {
+                    dx: next_dx,
+                    dy: next_dy,
+                },
+            ) => {
+                *dx += next_dx;
+                *dy += next_dy;
+            }
+            _ => return false,
+        }
+        true
+    }
+}
+
+impl App {
+    pub(crate) fn hold_or_input(&mut self, input: InputEvent, events: &mut Vec<Event>) {
+        if self.held.as_mut().is_some_and(|held| held.joins(&input)) {
+            return;
+        }
+        self.release_held(events);
+        match self.surface_to_wait_for(&input) {
+            Some(surface) => self.held = Some(Held { surface, input }),
+            None => self.input(input, events, false),
+        }
+    }
+
+    pub(crate) fn release_shown(&mut self, events: &mut Vec<Event>) {
+        let waiting = self.held.as_ref().is_some_and(|held| {
+            self.surfaces
+                .get(&held.surface)
+                .is_some_and(|shown| shown.frame_pending)
+        });
+        if !waiting {
+            self.release_held(events);
+        }
+    }
+
+    fn release_held(&mut self, events: &mut Vec<Event>) {
+        if let Some(held) = self.held.take() {
+            self.input(held.input, events, false);
+        }
+    }
+
+    fn surface_to_wait_for(&self, input: &InputEvent) -> Option<SurfaceId> {
+        if self.scene.inking() {
+            return None;
+        }
+        match input {
+            InputEvent::PointerMoved { surface, .. } => Some(*surface),
+            InputEvent::Scroll { .. } => self.surface_of(self.scene.pointer_root()?),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn input(&mut self, input: InputEvent, events: &mut Vec<Event>, agent: bool) {
+        if matches!(input, InputEvent::PointerButton { pressed: true, .. }) {
+            events.extend(
+                self.scene
+                    .refresh_pointer_target()
+                    .into_iter()
+                    .map(Event::Pointer),
+            );
+        }
+        let pointer = match input {
+            InputEvent::Pen(pen) => {
+                return self.scene.set_pen(pen.map(|pen| Pen {
+                    pressure: pen.pressure,
+                    eraser: pen.eraser,
+                }));
+            }
+            InputEvent::PointerMoved { surface, x, y } => {
+                let Some(shown) = self.surfaces.get(&surface) else {
+                    return;
+                };
+                let root = shown.root;
+                if !agent {
+                    self.bar_pointer_moved(surface, x, y);
+                }
+                self.scene.pointer_moved(root, x, y)
+            }
+            InputEvent::PopupDone(id) => {
+                if let Some(shown) = self.surfaces.get(&id)
+                    && self.dismissed.insert(shown.root)
+                {
+                    events.push(Event::Dismissed(shown.root));
+                }
+                return;
+            }
+            InputEvent::PointerLeft => {
+                if !agent {
+                    self.dismiss_press = false;
+                }
+                self.scene.pointer_left()
+            }
+            InputEvent::PointerButton {
+                button: PointerButton::Primary,
+                pressed,
+            } => {
+                if !agent {
+                    if pressed && let Some(popup) = self.popup_over_pointer_layer() {
+                        self.dismiss_press = true;
+                        let target = self.scene.press_hovered();
+                        if popup.placement.parent_press {
+                            events.push(Event::ParentPress(popup.root, target));
+                        }
+                        return;
+                    }
+                    if !pressed && std::mem::take(&mut self.dismiss_press) {
+                        return self.scene.cancel_pointer_press();
+                    }
+                    self.bar_button(pressed);
+                }
+                self.scene.pointer_button(pressed)
+            }
+            InputEvent::PointerButton {
+                button: PointerButton::Secondary,
+                pressed: true,
+            } => (!agent)
+                .then(|| self.bar_menu())
+                .flatten()
+                .or_else(|| self.scene.pointer_menu())
+                .into_iter()
+                .collect(),
+            InputEvent::PointerButton {
+                button: PointerButton::Middle,
+                pressed: true,
+            } => self.scene.pointer_middle().into_iter().collect(),
+            InputEvent::WindowMenu { surface, x, y } => {
+                self.window_menu(surface, x, y).into_iter().collect()
+            }
+            InputEvent::KeyPressed(key) => return events.push(Event::Key(key)),
+            InputEvent::KeyReleased(key) => return events.push(Event::KeyReleased(key)),
+            InputEvent::Modifiers(modifiers) => return events.push(Event::Modifiers(modifiers)),
+            InputEvent::Scroll { dx: 0.0, dy: 0.0 } => return,
+            InputEvent::Scroll { dx, dy } => {
+                self.scrolled |= !agent;
+                return events.push(
+                    self.scene
+                        .pointer_scroll([dx, dy])
+                        .map_or(Event::Scroll([dx, dy]), Event::Pointer),
+                );
+            }
+            InputEvent::DropMoved { surface, x, y } => {
+                let Some(shown) = self.surfaces.get(&surface) else {
+                    return;
+                };
+                let events = self.scene.files_moved(shown.root, x, y);
+                self.window.accept_drop(self.scene.takes_files(), agent);
+                events
+            }
+            InputEvent::DropLeft => self.scene.files_left(),
+            InputEvent::FilesDropped(uris) => {
+                if let Some((node, position)) = self.scene.files_dropped() {
+                    events.push(Event::Pointer(PointerEvent::FileHover(node, false)));
+                    events.push(Event::Files(node, uris, position));
+                }
+                return;
+            }
+            InputEvent::PointerButton { .. } => return,
+        };
+        if pointer
+            .iter()
+            .any(|p| matches!(p, PointerEvent::GiveFiles(_)))
+        {
+            self.agent_giving = agent;
+        }
+        events.extend(pointer.into_iter().map(Event::Pointer));
+        events.extend(
+            self.scene
+                .take_inked()
+                .into_iter()
+                .map(|(node, inked)| Event::Inked(node, inked)),
+        );
+    }
+}

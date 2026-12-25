@@ -1,10 +1,12 @@
+import { attempt } from "./attempt.ts";
+
 const callbacks = new Map<number, () => void>();
 
 adler.fire = (timers) => {
   for (const id of timers) {
     const callback = callbacks.get(id);
     callbacks.delete(id);
-    callback?.();
+    if (callback) attempt(callback);
   }
 };
 

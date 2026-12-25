@@ -1,10 +1,13 @@
-use crate::{Error, Event, PointerEvent, Scene, SurfaceId, Wake, Window};
+use crate::{Event, PointerEvent, Scene, SurfaceId, Window};
 use accesskit::{Action, ActionRequest, NodeId, TreeUpdate};
 use accesskit_unix::Adapter;
 use std::{
     collections::HashMap,
     io,
-    os::{fd::AsFd, unix::net::UnixDatagram},
+    os::{
+        fd::{AsFd, BorrowedFd},
+        unix::net::UnixDatagram,
+    },
 };
 
 struct Handler(UnixDatagram);
@@ -54,26 +57,8 @@ impl Bridge {
         })
     }
 
-    pub(crate) fn wait(
-        &self,
-        window: &mut Window,
-        wake: Wake<'_>,
-    ) -> Result<(adler_wayland::Changes, bool), Error> {
-        let index = wake.fds.len();
-        let mut changes = window.wait(Wake {
-            deadline: wake.deadline,
-            fds: wake
-                .fds
-                .iter()
-                .copied()
-                .chain([self.incoming.as_fd()])
-                .collect(),
-        })?;
-        let ready = changes.ready.last() == Some(&index);
-        if ready {
-            changes.ready.pop();
-        }
-        Ok((changes, ready))
+    pub(crate) fn requests(&self) -> BorrowedFd<'_> {
+        self.incoming.as_fd()
     }
 
     pub(crate) fn dispatch(

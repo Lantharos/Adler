@@ -18,7 +18,7 @@ pub enum PointerEvent {
     DragMove(Node, [f32; 2]),
     DragEnd(Node, [f32; 2]),
     DragCancel(Node),
-    Scroll(Node, f32),
+    Scroll(Node, [f32; 2]),
     Menu(Node, [f32; 2]),
     MiddleClick(Node),
     Move(Node, [f32; 2]),
@@ -108,12 +108,18 @@ impl Scene {
     }
 
     pub fn refresh_pointer_target(&mut self) -> Vec<PointerEvent> {
-        if self.hovered.is_none()
-            && let Some((root, at)) = self.pointer_at
-        {
-            return self.set_hovered(self.hit_at(root, at));
+        match self.pointer_at {
+            Some((root, at)) => self.set_hovered(self.hit_at(root, at)),
+            None => Vec::new(),
         }
-        Vec::new()
+    }
+
+    pub fn pointer_root(&self) -> Option<Node> {
+        self.pointer_at.map(|(root, _)| root)
+    }
+
+    pub fn inking(&self) -> bool {
+        self.inking.is_some()
     }
 
     pub fn pointer_moved(&mut self, root: Node, x: f32, y: f32) -> Vec<PointerEvent> {
@@ -165,7 +171,7 @@ impl Scene {
     }
 
     pub fn pointer_layer(&self) -> Option<Node> {
-        let (root, _) = self.pointer_at?;
+        let root = self.pointer_root()?;
         self.roots.get(&root.0)?.layer.as_ref()?;
         Some(root)
     }
@@ -216,7 +222,7 @@ impl Scene {
             .collect()
     }
 
-    pub fn pointer_scroll(&self, delta: f32) -> Option<PointerEvent> {
+    pub fn pointer_scroll(&self, delta: [f32; 2]) -> Option<PointerEvent> {
         let id = self.listener(Listen::Scroll)?;
         Some(PointerEvent::Scroll(Node(id), delta))
     }

@@ -1,16 +1,20 @@
+mod picture;
 mod surface;
 
 use adler_text::{GlyphAtlas, PlacedGlyph, Rasterized};
-use taffy::NodeId;
+use taffy::{Layout, NodeId};
 
 use crate::damage::DamageTracker;
 use crate::interaction::{Group, Pointer};
 use crate::motion::{Affine, DropFrame, Motions, Pose, Tint, bounds};
+use crate::pictures::Shown;
+use crate::scene::NodeData;
 use crate::typography::ResolvedTypography;
 use crate::{
-    Color, DisplayList, Fit, GlassMaterial, GlyphQuad, Image, ImageQuad, Picture, PreviewArea,
-    Quad, Region, Rounding, Scene, Shadow, Visual,
+    Color, DisplayList, GlassMaterial, GlyphQuad, Image, ImageQuad, Pictures, PreviewArea, Quad,
+    Region, Rounding, Scene, Shadow, Visual,
 };
+use picture::fitted;
 
 const DEEPEST_PRESS: f32 = 0.96;
 const PRESS_DEPTH: f32 = 4.0;
@@ -21,6 +25,8 @@ pub(crate) struct Painter<'a> {
     pub(crate) atlas: &'a mut GlyphAtlas,
     pub(crate) damage: &'a mut DamageTracker,
     pub(crate) motions: &'a mut Motions,
+    pub(crate) pictures: &'a mut Pictures,
+    pub(crate) shown: &'a mut foldhash::HashMap<NodeId, Shown>,
     pub(crate) pointer: Pointer,
     pub(crate) frame: Option<(NodeId, [f32; 2])>,
     pub(crate) height: f32,
@@ -68,90 +74,6 @@ fn grown([x, y, width, height]: [f32; 4], by: f32, shift: (f32, f32)) -> [f32; 4
 }
 
 impl Painter<'_> {
-    fn image(
-        &mut self,
-        Picture { image, fit, .. }: &Picture,
-        tint: Option<Color>,
-        [x, y, width, height]: [f32; 4],
-        radius: f32,
-        shadow: Option<Shadow>,
-        drawn: &Drawn,
-    ) {
-        let scale = self.scale;
-        let box_aspect = width / height.max(1.0);
-        let image_aspect = image.width as f32 / image.height.max(1) as f32;
-        let tint = tint.map_or(UNTINTED, Color::premultiplied);
-        let (rect, uv) = match fit {
-            Fit::Cover if image_aspect > box_aspect => {
-                let visible = box_aspect / image_aspect;
-                (
-                    [x, y, width, height],
-                    [(1.0 - visible) / 2.0, 0.0, visible, 1.0],
-                )
-            }
-            Fit::Cover => {
-                let visible = image_aspect / box_aspect;
-                (
-                    [x, y, width, height],
-                    [0.0, (1.0 - visible) / 2.0, 1.0, visible],
-                )
-            }
-            Fit::Contain if image_aspect > box_aspect => {
-                let shown = width / image_aspect;
-                (
-                    [x, y + (height - shown) / 2.0, width, shown],
-                    [0.0, 0.0, 1.0, 1.0],
-                )
-            }
-            Fit::Contain => {
-                let shown = height * image_aspect;
-                (
-                    [x + (width - shown) / 2.0, y, shown, height],
-                    [0.0, 0.0, 1.0, 1.0],
-                )
-            }
-        };
-        let magnify = scale * drawn.affine.scale();
-        if let Some(shadow) = shadow {
-            let by = reach(&shadow);
-            let per = [uv[2] / rect[2].max(1.0), uv[3] / rect[3].max(1.0)];
-            let (spread, [cos, sin]) = drawn
-                .affine
-                .fold(pixels(grown(rect, by, (shadow.x, shadow.y)), scale));
-            self.list.push_image(
-                image,
-                ImageQuad {
-                    rect: spread,
-                    uv: [
-                        uv[0] - by * per[0],
-                        uv[1] - by * per[1],
-                        uv[2] + 2.0 * by * per[0],
-                        uv[3] + 2.0 * by * per[1],
-                    ],
-                    shape: [0.0, drawn.opacity, cos, sin],
-                    tint: shadow.color.premultiplied(),
-                    shadow: [
-                        shadow.blur * magnify,
-                        shadow.spread * magnify,
-                        by * magnify,
-                        0.0,
-                    ],
-                },
-            );
-        }
-        let (rect, [cos, sin]) = drawn.affine.fold(pixels(rect, scale));
-        self.list.push_image(
-            image,
-            ImageQuad {
-                rect,
-                uv,
-                shape: [radius * magnify, drawn.opacity, cos, sin],
-                tint,
-                shadow: UNSHADOWED,
-            },
-        );
-    }
-
     fn pose(
         &mut self,
         id: NodeId,
@@ -245,7 +167,12 @@ impl Painter<'_> {
         let morph = popup
             .map(|frame| (frame.rect, frame.radius))
             .or_else(|| self.morphed(id, folded_rect, visual.radius * affine.scale()));
-        if visual.glass || visual.lens {
+        let visible = popup.is_some() || {
+            let shape = morph.map_or(folded_rect, |(shape, _)| shape);
+            let spill = spill(&visual, data, &typography, layout) * affine.scale();
+            self.shows(grown(bounds(shape, folded_turn), spill, (0.0, 0.0)))
+        };
+        if visible && (visual.glass || visual.lens) {
             let (shape, radius) = morph.unwrap_or((folded_rect, visual.radius * affine.scale()));
             self.material(
                 bounds(shape, folded_turn),
@@ -254,9 +181,8 @@ impl Painter<'_> {
                 drawn.opacity,
             );
         }
-        if let Some(toplevel) = data.preview {
-            let (folded, turn) = affine.fold(rect);
-            let [px, py, pw, ph] = bounds(folded, turn);
+        if visible && let Some(toplevel) = data.preview {
+            let [px, py, pw, ph] = bounds(folded_rect, folded_turn);
             let clip = self.list.clip;
             self.list.previews.push(PreviewArea {
                 toplevel,
@@ -269,7 +195,7 @@ impl Painter<'_> {
             visual.background = self.motions.fade(id, Tint::Background, visual.background);
             visual.border.color = self.motions.fade(id, Tint::Border, visual.border.color);
         }
-        if let (Some(shadow), None) = (visual.shadow, morph) {
+        if visible && let (Some(shadow), None) = (visual.shadow, morph) {
             let (shadow_rect, [cos, sin]) = drawn.affine.fold(pixels(
                 grown(rect, shadow.spread + shadow.blur, (shadow.x, shadow.y)),
                 scale,
@@ -287,7 +213,7 @@ impl Painter<'_> {
                 ],
             });
         }
-        if visual.is_visible() {
+        if visible && visual.is_visible() {
             let ((rect, [cos, sin]), magnify) = match morph {
                 Some((shape, radius)) => {
                     visual.radius = radius;
@@ -319,17 +245,20 @@ impl Painter<'_> {
                     tint
                 }
             });
-            self.image(
-                picture,
-                tint,
-                rect,
-                visual.radius,
-                typography.icon_shadow,
-                &drawn,
-            );
+            if visible && let Some(image) = self.picture(id, picture, rect, &drawn) {
+                self.image(
+                    &image,
+                    fitted(&image, picture.fit, rect),
+                    tint,
+                    visual.radius,
+                    typography.icon_shadow,
+                    &drawn,
+                );
+            }
         }
 
-        if let Some(ink) = &data.ink
+        if visible
+            && let Some(ink) = &data.ink
             && let Some(canvas) = ink.canvas()
         {
             let (rect, [cos, sin]) = drawn.affine.fold(pixels(rect, scale));
@@ -355,7 +284,9 @@ impl Painter<'_> {
             }
         }
 
-        if let Some(text_layout) = data.text.as_ref().and_then(|text| text.layout.as_ref()) {
+        if visible
+            && let Some(text_layout) = data.text.as_ref().and_then(|text| text.layout.as_ref())
+        {
             let content = (
                 x + layout.padding.left + layout.border.left,
                 y + layout.padding.top + layout.border.top,
@@ -491,6 +422,13 @@ impl Painter<'_> {
 }
 
 impl Painter<'_> {
+    fn shows(&self, logical: [f32; 4]) -> bool {
+        self.list.clip == Region::EVERYWHERE
+            || !Region::covering(logical.map(|value| value * self.scale))
+                .intersect(self.list.clip)
+                .is_empty()
+    }
+
     fn logical(&self, clip: Region) -> Region {
         Region::new(
             (clip.x0 as f32 / self.scale).floor() as i32,
@@ -499,6 +437,33 @@ impl Painter<'_> {
             (clip.y1 as f32 / self.scale).ceil() as i32,
         )
     }
+}
+
+fn spill(
+    visual: &Visual,
+    data: &NodeData,
+    typography: &ResolvedTypography,
+    layout: &Layout,
+) -> f32 {
+    let mut spill = visual.shadow.as_ref().map_or(0.0, spread_of);
+    if data.image.is_some() {
+        spill = spill.max(typography.icon_shadow.as_ref().map_or(0.0, spread_of));
+    }
+    if let Some(text) = data.text.as_ref().and_then(|text| text.layout.as_ref()) {
+        let past = [
+            text.width() - layout.content_box_width(),
+            text.height() - layout.content_box_height(),
+        ]
+        .into_iter()
+        .fold(0.0, f32::max);
+        let shadow = typography.text_shadow.as_ref().map_or(0.0, spread_of);
+        spill = spill.max(past + typography.style.size + shadow);
+    }
+    spill
+}
+
+fn spread_of(shadow: &Shadow) -> f32 {
+    reach(shadow) + shadow.x.abs().max(shadow.y.abs())
 }
 
 fn area(region: Region) -> [i32; 4] {

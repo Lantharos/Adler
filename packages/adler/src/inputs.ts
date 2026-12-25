@@ -1,3 +1,4 @@
+import { notify } from "./attempt.ts";
 import { createSignal } from "./signals.ts";
 
 export interface InputSource {
@@ -38,10 +39,7 @@ const modifierListeners = new Set<(modifiers: Modifiers) => void>();
 
 adler.inputSourcesEvent = (sources, current, listed) =>
   setSources({ sources, current, properties: nested(listed) });
-adler.modifiersEvent = (shift, ctrl, alt, logo) => {
-  const value = { shift, ctrl, alt, logo };
-  for (const listener of [...modifierListeners]) if (modifierListeners.has(listener)) listener(value);
-};
+adler.modifiersEvent = (shift, ctrl, alt, logo) => notify(modifierListeners, { shift, ctrl, alt, logo });
 
 export const inputSources = sources;
 

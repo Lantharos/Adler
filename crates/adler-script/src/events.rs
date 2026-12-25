@@ -27,7 +27,6 @@ pub struct ScreenOutput {
     pub size: (u32, u32),
     pub origin: (i32, i32),
     pub main: bool,
-    pub color_mode: &'static str,
 }
 
 impl Script {
@@ -43,7 +42,7 @@ impl Script {
             PointerEvent::DragMove(node, [x, y]) => self.dispatch(node, "dragmove", &[x, y]),
             PointerEvent::DragCancel(node) => self.dispatch(node, "dragcancel", &[]),
             PointerEvent::DragEnd(node, [x, y]) => self.dispatch(node, "dragend", &[x, y]),
-            PointerEvent::Scroll(node, delta) => self.dispatch(node, "scroll", &[delta]),
+            PointerEvent::Scroll(node, [dx, dy]) => self.dispatch(node, "scroll", &[dy, dx]),
             PointerEvent::Menu(node, [x, y]) => self.dispatch(node, "menu", &[x, y]),
             PointerEvent::MiddleClick(node) => self.dispatch(node, "middleclick", &[]),
             PointerEvent::Move(node, [x, y]) => self.dispatch(node, "move", &[x, y]),
@@ -142,12 +141,6 @@ impl Script {
                         (
                             "description",
                             v8::String::new(scope, &output.description)
-                                .expect("short")
-                                .into(),
-                        ),
-                        (
-                            "colorMode",
-                            v8::String::new(scope, output.color_mode)
                                 .expect("short")
                                 .into(),
                         ),

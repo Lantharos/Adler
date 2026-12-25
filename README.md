@@ -20,8 +20,10 @@ bun install && cargo run -p counter
 | `crates/adler` | Apps: a window, a scene and the loop that draws it when something changes |
 | `crates/adler-scene` | The node tree, its style and layout |
 | `crates/adler-text` | Text shaping, layout and the glyph atlas |
+| `crates/adler-engine` | Starts V8 and runs its tasks on a program's own loop |
 | `crates/adler-script` | The V8 runtime for interfaces written in TSX |
 | `crates/adler-apps` | Finding, describing and launching installed apps, usable without the runtime |
+| `crates/adler-scopes` | Starting and stopping systemd scopes, one for each launched app |
 | `crates/adler-render` | The Vulkan renderer |
 | `crates/adler-wayland` | Wayland windows, layer-shell surfaces, input and buffer sharing |
 | `packages/adler` | `@lantharos/adler`, the TSX side |

@@ -60,9 +60,18 @@ impl Pipelines {
                 None,
             )?
         };
-        let quad = pipeline(gpu, layout, format, QUAD_SPIRV, size_of::<Quad>(), 4)?;
-        let glyph = pipeline(gpu, layout, format, GLYPH_SPIRV, size_of::<GlyphQuad>(), 4)?;
-        let image = pipeline(gpu, layout, format, IMAGE_SPIRV, size_of::<ImageQuad>(), 5)?;
+        let made = |spirv, stride, attributes| {
+            move || pipeline(gpu, layout, format, spirv, stride, attributes)
+        };
+        let (quad, glyph, image) = std::thread::scope(|scope| {
+            let quad = scope.spawn(made(QUAD_SPIRV, size_of::<Quad>(), 4));
+            let glyph = scope.spawn(made(GLYPH_SPIRV, size_of::<GlyphQuad>(), 4));
+            let image = made(IMAGE_SPIRV, size_of::<ImageQuad>(), 5)();
+            (quad.join(), glyph.join(), image)
+        });
+        let quad = quad.expect("making a pipeline doesn't panic")?;
+        let glyph = glyph.expect("making a pipeline doesn't panic")?;
+        let image = image?;
         Ok(Self {
             set_layout,
             layout,

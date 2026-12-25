@@ -1,6 +1,6 @@
 import { host, type InkTool, type Key, type LayerPlace } from "./host.ts";
 import { resolve, tone, toned, type Color } from "./scheme.ts";
-import { createEffect, untrack } from "./signals.ts";
+import { createEffect, createSignal, untrack, type Accessor } from "./signals.ts";
 import type { Style } from "./style.ts";
 
 export interface AdlerNode {
@@ -54,7 +54,7 @@ export interface ViewProps extends AccessibleProps {
   onClick?: () => void;
   onMiddleClick?: () => void;
   onDrag?: Drag;
-  onScroll?: (delta: number) => void;
+  onScroll?: (delta: number, sideways: number) => void;
   onMenu?: (x: number, y: number) => void;
   onMove?: (x: number, y: number) => void;
   onHover?: (hovered: boolean) => void;
@@ -360,19 +360,42 @@ function adopt(parent: number, child: Child) {
   else nodes(child).forEach((node) => host.append(parent, node));
 }
 
+/** What a child holds in order: nodes, and the reactive pieces that each follow what they read on their own. */
+type Part = number | Accessor<Part[]>;
+
+function parts(child: Child): Part[] {
+  if (Array.isArray(child)) return child.flatMap(parts);
+  if (typeof child === "function") return [piece(child)];
+  return nodes(child);
+}
+
+function piece(read: () => Child): Accessor<Part[]> {
+  const [held, hold] = createSignal<Part[]>([]);
+  let text: number | null = null;
+  createEffect(() => {
+    const value = read();
+    if (isText(value) && text !== null) {
+      host.text(text, String(value));
+      return;
+    }
+    const next = parts(value);
+    text = isText(value) ? (next[0] as number) : null;
+    hold(next);
+  });
+  return held;
+}
+
+function flatten(list: Part[]): number[] {
+  return list.flatMap((part) => (typeof part === "function" ? flatten(part()) : part));
+}
+
 function region(parent: number, read: () => Child) {
   const end = host.create();
   host.style(end, { display: "none" });
   host.append(parent, end);
   let current: number[] = [];
   let textNode: number | null = null;
-  createEffect(() => {
-    const value = read();
-    if (isText(value) && textNode !== null) {
-      host.text(textNode, String(value));
-      return;
-    }
-    const next = nodes(value);
+  const show = (next: number[]) => {
     const nextSet = new Set(next);
     const keptOrder: number[] = [];
     for (const child of current) {
@@ -391,12 +414,22 @@ function region(parent: number, read: () => Child) {
       anchor = child;
     }
     current = next;
+  };
+  createEffect(() => {
+    const value = read();
+    if (isText(value) && textNode !== null) {
+      host.text(textNode, String(value));
+      return;
+    }
+    const list = parts(value);
+    if (list.every((part) => typeof part === "number")) show(list);
+    else createEffect(() => show(flatten(list)));
     textNode = isText(value) ? current[0]! : null;
   });
 }
 
 export function nodes(child: Child): number[] {
-  if (child === null || child === undefined || typeof child === "boolean") return [];
+  if (child === null || child === undefined || child === "" || typeof child === "boolean") return [];
   if (Array.isArray(child)) return child.flatMap(nodes);
   if (typeof child === "function") return nodes(child());
   if (isText(child)) {
@@ -408,5 +441,5 @@ export function nodes(child: Child): number[] {
 }
 
 function isText(child: Child): child is string | number {
-  return typeof child === "string" || typeof child === "number";
+  return (typeof child === "string" && child !== "") || typeof child === "number";
 }

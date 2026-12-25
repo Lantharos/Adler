@@ -1,14 +1,13 @@
-use std::cell::RefCell;
 use std::fmt::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
-use std::rc::Rc;
 
-use adler_scene::TextSystem;
+use adler_scene::Fonts;
 
 mod desktop;
 
 use crate::desktop::{Cursor, LayerSize, Request, Requests, decode_request};
+use crate::failures::{describe, failed};
 use crate::ops::{Pending, decode};
 use crate::props::Props;
 use crate::timers::Timers;
@@ -16,9 +15,6 @@ use adler_apps::{AppInfo, Apps};
 
 #[derive(Default)]
 pub(crate) struct Quit(pub(crate) bool);
-
-#[derive(Default)]
-pub(crate) struct Fonts(pub(crate) Rc<RefCell<TextSystem>>);
 
 pub(crate) fn install<'s>(
     scope: &mut v8::PinScope<'s, '_>,
@@ -37,6 +33,7 @@ pub(crate) fn install<'s>(
     let natives = [
         ("flush", v8::Function::new(scope, flush)),
         ("log", v8::Function::new(scope, log)),
+        ("failed", v8::Function::new(scope, script_failed)),
         ("toplevel", v8::Function::new(scope, toplevel)),
         ("app", v8::Function::new(scope, app)),
         ("appRunning", v8::Function::new(scope, app_running)),
@@ -45,6 +42,7 @@ pub(crate) fn install<'s>(
         ("symbol", v8::Function::new(scope, symbol)),
         ("quit", v8::Function::new(scope, quit)),
         ("spawn", v8::Function::new(scope, spawn)),
+        ("run", v8::Function::new(scope, run)),
         ("post", v8::Function::new(scope, post)),
         ("layer", v8::Function::new(scope, layer)),
         ("launch", v8::Function::new(scope, launch)),
@@ -105,6 +103,15 @@ fn flush<'s>(
 
 fn log(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
     eprintln!("{}", arguments.get(0).to_rust_string_lossy(scope));
+}
+
+fn script_failed(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    let error = describe(scope, arguments.get(0));
+    failed(scope, &error);
 }
 
 fn toplevel(
@@ -194,7 +201,12 @@ fn quit(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, _: v8::Retur
 }
 
 fn spawn(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    adler_apps::spawn(&strings(scope, arguments.get(0)), None);
+    adler_apps::spawn(&strings(scope, arguments.get(0)));
+}
+
+fn run(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
+    let command = strings(scope, arguments.get(0));
+    request(scope, Request::Run(command));
 }
 
 fn strings(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Vec<String> {
@@ -471,7 +483,7 @@ fn measure_text(
 ) {
     let text = arguments.get(0).to_rust_string_lossy(scope);
     let style = Props::typography(scope, arguments.get(1)).style();
-    let fonts = scope.get_slot::<Fonts>().expect("set at startup").0.clone();
+    let fonts = scope.get_slot::<Fonts>().expect("set at startup").clone();
     let mut layout = fonts.borrow_mut().layout(&text, style);
     let width = arguments.get(2);
     if width.is_number() {

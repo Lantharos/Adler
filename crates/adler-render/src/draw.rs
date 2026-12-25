@@ -32,7 +32,7 @@ pub(crate) struct Draw<'a> {
 }
 
 impl Draw<'_> {
-    pub(crate) fn record(&self, list: &DisplayList, region: Region, clear: [f32; 4]) {
+    pub(crate) fn record(&self, list: &DisplayList, regions: &[Region], clear: [f32; 4]) {
         let device = &self.gpu.device;
         let cmd = self.frame.cmd;
         let attachment = |family| {
@@ -61,7 +61,6 @@ impl Draw<'_> {
             self.barrier(fresh, attachment(vk::QUEUE_FAMILY_IGNORED));
         }
 
-        let area = scissor(region);
         let attachments = [vk::RenderingAttachmentInfo::default()
             .image_view(self.target.view)
             .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
@@ -73,13 +72,6 @@ impl Draw<'_> {
         let (width, height) = (self.size.0 as f32, self.size.1 as f32);
         let atlas = self.atlas.size as f32;
         unsafe {
-            device.cmd_begin_rendering(
-                cmd,
-                &vk::RenderingInfo::default()
-                    .render_area(area)
-                    .layer_count(1)
-                    .color_attachments(&attachments),
-            );
             device.cmd_set_viewport(
                 cmd,
                 0,
@@ -104,47 +96,56 @@ impl Draw<'_> {
             let mut last_pipeline = None;
             let mut last_buffer = None;
             let mut bound = None;
-            for batch in &list.batches {
-                let visible = region.intersect(batch.clip);
-                if visible.is_empty() {
-                    continue;
-                }
-                if last_scissor != Some(visible) {
-                    device.cmd_set_scissor(cmd, 0, &[scissor(visible)]);
-                    last_scissor = Some(visible);
-                }
-                if rounding != Some(batch.rounding) {
-                    self.round(batch.rounding);
-                    rounding = Some(batch.rounding);
-                }
-                let (pipeline, buffer) = match batch.kind {
-                    BatchKind::Quads => (self.pipelines.quad, self.frame.quads.buffer),
-                    BatchKind::Glyphs => {
-                        if bound != Some(BoundTexture::Atlas) {
-                            self.bind(self.atlas.view, self.atlas.sampler);
-                            bound = Some(BoundTexture::Atlas);
-                        }
-                        (self.pipelines.glyph, self.frame.glyphs.buffer)
+            for &region in regions {
+                device.cmd_begin_rendering(
+                    cmd,
+                    &vk::RenderingInfo::default()
+                        .render_area(scissor(region))
+                        .layer_count(1)
+                        .color_attachments(&attachments),
+                );
+                for batch in &list.batches {
+                    let visible = region.intersect(batch.clip);
+                    if visible.is_empty() {
+                        continue;
                     }
-                    BatchKind::Image(id) => {
-                        if bound != Some(BoundTexture::Image(id)) {
-                            self.bind(self.textures.view(id), self.textures.sampler);
-                            bound = Some(BoundTexture::Image(id));
-                        }
-                        (self.pipelines.image, self.frame.images.buffer)
+                    if last_scissor != Some(visible) {
+                        device.cmd_set_scissor(cmd, 0, &[scissor(visible)]);
+                        last_scissor = Some(visible);
                     }
-                };
-                if last_pipeline != Some(pipeline) {
-                    device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipeline);
-                    last_pipeline = Some(pipeline);
+                    if rounding != Some(batch.rounding) {
+                        self.round(batch.rounding);
+                        rounding = Some(batch.rounding);
+                    }
+                    let (pipeline, buffer) = match batch.kind {
+                        BatchKind::Quads => (self.pipelines.quad, self.frame.quads.buffer),
+                        BatchKind::Glyphs => {
+                            if bound != Some(BoundTexture::Atlas) {
+                                self.bind(self.atlas.view, self.atlas.sampler);
+                                bound = Some(BoundTexture::Atlas);
+                            }
+                            (self.pipelines.glyph, self.frame.glyphs.buffer)
+                        }
+                        BatchKind::Image(id) => {
+                            if bound != Some(BoundTexture::Image(id)) {
+                                self.bind(self.textures.view(id), self.textures.sampler);
+                                bound = Some(BoundTexture::Image(id));
+                            }
+                            (self.pipelines.image, self.frame.images.buffer)
+                        }
+                    };
+                    if last_pipeline != Some(pipeline) {
+                        device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipeline);
+                        last_pipeline = Some(pipeline);
+                    }
+                    if last_buffer != Some(buffer) {
+                        device.cmd_bind_vertex_buffers(cmd, 0, &[buffer], &[0]);
+                        last_buffer = Some(buffer);
+                    }
+                    device.cmd_draw(cmd, 4, batch.count, 0, batch.start);
                 }
-                if last_buffer != Some(buffer) {
-                    device.cmd_bind_vertex_buffers(cmd, 0, &[buffer], &[0]);
-                    last_buffer = Some(buffer);
-                }
-                device.cmd_draw(cmd, 4, batch.count, 0, batch.start);
+                device.cmd_end_rendering(cmd);
             }
-            device.cmd_end_rendering(cmd);
         }
         self.barrier(attachment(self.gpu.family), shared);
     }

@@ -12,32 +12,37 @@ repository = "https://github.com/Lantharos/Adler"
 [workspace.dependencies]
 adler = { path = "crates/adler" }
 adler-apps = { path = "crates/adler-apps" }
+adler-engine = { path = "crates/adler-engine" }
 adler-render = { path = "crates/adler-render" }
 adler-scene = { path = "crates/adler-scene" }
+adler-scopes = { path = "crates/adler-scopes" }
 adler-script = { path = "crates/adler-script" }
 adler-text = { path = "crates/adler-text" }
 adler-wayland = { path = "crates/adler-wayland" }
 ash = { git = "https://github.com/ash-rs/ash" }
 drm = "0.15"
 drm-ffi = "0.9"
+fast_image_resize = "6.2"
+foldhash = "0.2"
 bytemuck = { version = "1.25", features = ["derive"] }
 naga = { version = "31", features = ["wgsl-in", "spv-out"] }
 parley = { version = "0.14", features = ["bytemuck"] }
 smallvec = "1.16"
 swash = "0.2"
-skrifa = "0.44"
+skrifa = "0.50"
 tiny-skia = "0.12"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 resvg = { version = "0.51", default-features = false }
 v8 = "158.1"
-taffy = "0.16"
+taffy = "0.17"
 wayland-client = "0.31"
 kestrel-protocols = { git = "https://github.com/Lantharos/Kestrel", features = ["client"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
-kbvm = "0.2"
+kbvm = { version = "0.2", features = ["compose"] }
 libc = "0.2"
 rustix = { version = "1.1", features = ["event", "fs", "mm", "pipe"] }
+zbus = { version = "6.6", default-features = false, features = ["default-rt", "proxy"] }
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }

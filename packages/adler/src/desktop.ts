@@ -1,6 +1,7 @@
+import { notify } from "./attempt.ts";
 import type { AppInfo, Output, Screen, Toplevel, ToplevelAction, Workspaces } from "./host.ts";
 import type { AdlerNode } from "./jsx-runtime.ts";
-import { createSignal, type Accessor, type Setter } from "./signals.ts";
+import { batch, createSignal, createStore, type Accessor, type Setter } from "./signals.ts";
 
 const [list, setList] = createSignal<Toplevel[]>([]);
 const [starting, setStarting] = createSignal<string[]>([]);
@@ -10,10 +11,21 @@ const [displaysAwake, setDisplaysAwake] = createSignal(true);
 const [appRevision, setAppRevision] = createSignal(0);
 const [workspaceList, setWorkspaces] = createSignal<Workspaces>({ count: 1, active: 0 });
 const pointedListeners = new Set<(workspaces: Workspaces) => void>();
+const windows = new Map<number, ReturnType<typeof createStore<Toplevel>>>();
 const feeds = new Map<string, [Accessor<unknown>, Setter<unknown>]>();
 
 adler.appsChanged = () => setAppRevision((revision) => revision + 1);
-adler.toplevels = setList;
+adler.toplevels = (changed, order) =>
+  batch(() => {
+    for (const window of changed) {
+      const known = windows.get(window.id);
+      if (known) known[1](window);
+      else windows.set(window.id, createStore(window as Toplevel));
+    }
+    if (!order) return;
+    for (const id of windows.keys()) if (!order.includes(id)) windows.delete(id);
+    setList(order.map((id) => windows.get(id)![0]));
+  });
 adler.launching = setStarting;
 adler.screen = (width, height) =>
   setScreenSize((previous) => (previous.width === width && previous.height === height ? previous : { width, height }));
@@ -21,10 +33,7 @@ adler.outputs = setOutputs;
 adler.displaysEvent = setDisplaysAwake;
 adler.workspacesEvent = (count, active) =>
   setWorkspaces((previous) => (previous.count === count && previous.active === active ? previous : { count, active }));
-adler.workspacePointedEvent = (active, count) => {
-  const value = { count, active };
-  for (const listener of [...pointedListeners]) if (pointedListeners.has(listener)) listener(value);
-};
+adler.workspacePointedEvent = (active, count) => notify(pointedListeners, { count, active });
 adler.emit = (topic, value) => channel(topic)[1](value);
 
 function channel(topic: string): [Accessor<unknown>, Setter<unknown>] {
@@ -86,6 +95,10 @@ export function symbol(name: string): string {
 
 export function spawn(...command: string[]): void {
   adler.spawn(command);
+}
+
+export function run(...command: string[]): void {
+  adler.run(command);
 }
 
 export function post(topic: string, value: unknown): void {

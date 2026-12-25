@@ -3,7 +3,7 @@ use kestrel_protocols::window_preview::client::{
     kestrel_window_preview_v1::KestrelWindowPreviewV1,
 };
 use wayland_client::protocol::wl_surface::WlSurface;
-use wayland_client::{Proxy, QueueHandle, delegate_noop};
+use wayland_client::{QueueHandle, delegate_noop};
 
 use crate::state::State;
 use crate::toplevels::Toplevels;
@@ -32,13 +32,12 @@ impl Shown {
     }
 
     fn clip(&self) {
-        if self.object.version() >= 3 {
-            let [x, y, width, height] = self.area.clip.unwrap_or_default();
-            self.object.set_clip(x, y, width, height);
-        }
+        let [x, y, width, height] = self.area.clip.unwrap_or_default();
+        self.object.set_clip(x, y, width, height);
     }
 
-    fn update(&mut self, area: PreviewArea) {
+    fn update(&mut self, area: PreviewArea) -> bool {
+        let changed = area != self.area;
         if area.rect != self.area.rect {
             let [x, y, width, height] = area.rect;
             self.object.set_area(x, y, width, height);
@@ -51,6 +50,7 @@ impl Shown {
         if clipped {
             self.clip();
         }
+        changed
     }
 }
 
@@ -69,7 +69,7 @@ impl Previews {
         areas: &[PreviewArea],
         sources: PreviewSources<'_>,
         qh: &QueueHandle<State>,
-    ) {
+    ) -> bool {
         if self.0.len() == areas.len()
             && self
                 .0
@@ -77,8 +77,9 @@ impl Previews {
                 .zip(areas)
                 .all(|(shown, area)| shown.area == *area)
         {
-            return;
+            return false;
         }
+        let mut sent = false;
         let wanted = |toplevel: u32| {
             areas
                 .iter()
@@ -92,6 +93,7 @@ impl Previews {
             seen.push(toplevel);
             if !kept {
                 shown.object.destroy();
+                sent = true;
             }
             kept
         });
@@ -108,12 +110,14 @@ impl Previews {
                 .filter(|shown| shown.area.toplevel == area.toplevel)
                 .nth(earlier)
             {
-                shown.update(area);
+                sent |= shown.update(area);
             } else if let Some(handle) = sources.toplevels.handle(area.toplevel) {
                 let object = sources.manager.get_preview(sources.surface, handle, qh, ());
                 self.0.push(Shown::new(object, area));
+                sent = true;
             }
         }
+        sent
     }
 
     pub(crate) fn destroy(self) {
