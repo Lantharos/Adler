@@ -1,6 +1,7 @@
 use taffy::{NodeId, TraversePartialTree};
 
 use crate::motion::{Affine, Motions, Phase};
+use crate::paint::clips;
 use crate::{Listen, Motion, Node, Scene, Variants, Visual};
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -167,7 +168,8 @@ impl Scene {
             && local_y >= y
             && local_x < x + layout.size.width
             && local_y < y + layout.size.height;
-        if !inside {
+        let data = self.tree.get_node_context(id)?;
+        if !inside && !data.spills {
             return None;
         }
         (0..self.tree.child_count(id))
@@ -176,9 +178,27 @@ impl Scene {
                 let child = self.tree.get_child_id(id, index);
                 self.hit(motions, child, affine, (x, y), point)
             })
-            .or_else(|| {
-                let data = self.tree.get_node_context(id)?;
-                (data.states.hit_testable() || self.inks_at(id)).then_some(id)
-            })
+            .or_else(|| (inside && (data.states.hit_testable() || self.inks_at(id))).then_some(id))
+    }
+
+    pub(crate) fn mark_spills(&mut self, id: NodeId) -> bool {
+        let size = self.tree.layout(id).expect("node is laid out").size;
+        let mut spills = false;
+        for index in 0..self.tree.child_count(id) {
+            let child = self.tree.get_child_id(id, index);
+            let layout = self.tree.layout(child).expect("node is laid out");
+            let (at, room) = (layout.location, layout.size);
+            spills |= at.x < 0.0
+                || at.y < 0.0
+                || at.x + room.width > size.width
+                || at.y + room.height > size.height;
+            spills |= self.mark_spills(child);
+        }
+        spills &= !clips(self, id);
+        self.tree
+            .get_node_context_mut(id)
+            .expect("every node carries its data")
+            .spills = spills;
+        spills
     }
 }

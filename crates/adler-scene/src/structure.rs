@@ -50,6 +50,7 @@ impl Scene {
                     preview: None,
                     accessibility: None,
                     ink: None,
+                    spills: false,
                 },
             )
             .expect("taffy accepts new leaves");

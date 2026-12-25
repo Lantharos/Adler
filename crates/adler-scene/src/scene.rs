@@ -35,6 +35,7 @@ pub(crate) struct NodeData {
     pub(crate) motion: Motion,
     pub(crate) preview: Option<u32>,
     pub(crate) ink: Option<Box<Ink>>,
+    pub(crate) spills: bool,
 }
 
 #[derive(Default)]
@@ -117,6 +118,7 @@ impl Scene {
                     preview: None,
                     accessibility: None,
                     ink: None,
+                    spills: false,
                 },
             )
             .expect("a fresh tree accepts its root");
@@ -349,6 +351,7 @@ impl Scene {
                 ];
             }
         }
+        self.mark_spills(root.0);
         let surface = self.surface_mut(root);
         surface.needs_layout = false;
         surface.changed = true;

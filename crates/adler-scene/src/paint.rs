@@ -512,7 +512,7 @@ fn area(region: Region) -> [i32; 4] {
     ]
 }
 
-fn clips(scene: &Scene, id: NodeId) -> bool {
+pub(crate) fn clips(scene: &Scene, id: NodeId) -> bool {
     scene
         .tree
         .style(id)
