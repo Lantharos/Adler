@@ -133,7 +133,7 @@ impl Keyboard {
             .map(move |props| Key {
                 agent: false,
                 keysym: props.keysym(),
-                text: props.char(),
+                text: props.char().filter(|char| !char.is_control()),
                 modifiers,
                 repeat,
             })
