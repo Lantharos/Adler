@@ -154,6 +154,7 @@ interface Native {
   symbol(name: string): string;
   quit(): void;
   spawn(command: string[]): void;
+  run(command: string[]): void;
   post(topic: string, json: string): void;
   layer(width: number | null, height?: number, exclusiveZone?: number, top?: number, right?: number, bottom?: number, left?: number): void;
   launch(appId: string, uris: string[], action?: string): void;

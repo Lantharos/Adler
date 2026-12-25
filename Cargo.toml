@@ -14,6 +14,7 @@ adler = { path = "crates/adler" }
 adler-apps = { path = "crates/adler-apps" }
 adler-render = { path = "crates/adler-render" }
 adler-scene = { path = "crates/adler-scene" }
+adler-scopes = { path = "crates/adler-scopes" }
 adler-script = { path = "crates/adler-script" }
 adler-text = { path = "crates/adler-text" }
 adler-wayland = { path = "crates/adler-wayland" }
@@ -38,6 +39,7 @@ wayland-protocols = { version = "0.32", features = ["client", "staging", "unstab
 kbvm = { version = "0.2", features = ["compose"] }
 libc = "0.2"
 rustix = { version = "1.1", features = ["event", "fs", "mm", "pipe"] }
+zbus = { version = "6.6", default-features = false, features = ["default-rt", "proxy"] }
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }

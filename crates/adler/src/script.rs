@@ -260,7 +260,11 @@ pub fn run_script(
                 }
                 Request::Open(uri) => {
                     let token = window.activation_token(None);
-                    script.open(&uri, token.as_deref());
+                    adler_script::open(&uri, token.as_deref());
+                }
+                Request::Run(command) => {
+                    let token = window.activation_token(None);
+                    adler_script::run(&command, token.as_deref());
                 }
                 Request::ForgetImage(source) => script.forget_image(&source),
                 Request::CopyFile(path, mime) => {

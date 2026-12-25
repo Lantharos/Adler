@@ -361,13 +361,6 @@ impl Script {
             .launch(app_id, action, uris, token);
     }
 
-    pub fn open(&mut self, uri: &str, token: Option<&str>) {
-        adler_apps::spawn(
-            &["gio".into(), "open".into(), "--".into(), uri.into()],
-            token,
-        );
-    }
-
     pub fn image(&mut self, source: &str) -> Option<Image> {
         self.images.load(source)
     }

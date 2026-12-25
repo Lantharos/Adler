@@ -45,6 +45,7 @@ pub(crate) fn install<'s>(
         ("symbol", v8::Function::new(scope, symbol)),
         ("quit", v8::Function::new(scope, quit)),
         ("spawn", v8::Function::new(scope, spawn)),
+        ("run", v8::Function::new(scope, run)),
         ("post", v8::Function::new(scope, post)),
         ("layer", v8::Function::new(scope, layer)),
         ("launch", v8::Function::new(scope, launch)),
@@ -194,7 +195,12 @@ fn quit(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, _: v8::Retur
 }
 
 fn spawn(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    adler_apps::spawn(&strings(scope, arguments.get(0)), None);
+    adler_apps::spawn(&strings(scope, arguments.get(0)));
+}
+
+fn run(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
+    let command = strings(scope, arguments.get(0));
+    request(scope, Request::Run(command));
 }
 
 fn strings(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Vec<String> {

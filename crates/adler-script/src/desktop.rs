@@ -87,6 +87,7 @@ pub enum Request {
         uris: Vec<String>,
     },
     Open(String),
+    Run(Vec<String>),
     RevealSession,
     FocusLayer(u32),
     ActivateInputSource(usize),

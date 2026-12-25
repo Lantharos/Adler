@@ -7,10 +7,11 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
-
 [dependencies]
+adler-scopes.workspace = true
 libc.workspace = true
-rustix.workspace = true
+rustix = { workspace = true, features = ["process"] }
+zbus.workspace = true
 
 [lints]
 workspace = true

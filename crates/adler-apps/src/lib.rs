@@ -1,5 +1,6 @@
 mod entry;
 mod icons;
+mod launch;
 mod programs;
 mod steam;
 mod watch;
@@ -7,26 +8,16 @@ pub use watch::{AppChanges, AppWatch};
 
 pub use entry::Action;
 pub use icons::find_icon;
+pub use launch::{open, run, set_launch_environment, spawn};
 pub use programs::app_running;
 
 use std::collections::HashMap;
-use std::env;
-use std::io;
-use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
-use std::sync::RwLock;
 
 use entry::{Entry, commands, data_dirs, entries, find_and_read, opens_files};
 
 const MAX_CACHED_APPS: usize = 1024;
 const MAX_CACHED_SYMBOLS: usize = 512;
-
-static LAUNCH_ENVIRONMENT: RwLock<Vec<(String, String)>> = RwLock::new(Vec::new());
-
-pub fn set_launch_environment(variables: Vec<(String, String)>) {
-    *LAUNCH_ENVIRONMENT.write().expect("never poisoned") = variables;
-}
 
 #[derive(Clone, Debug, Default)]
 pub struct AppInfo {
@@ -108,6 +99,7 @@ impl Apps {
         uris: &[String],
         token: Option<&str>,
     ) {
+        let app_id = app_id.strip_suffix(".desktop").unwrap_or(app_id);
         let info = self.info(app_id);
         let exec = match action {
             Some(action) => info
@@ -119,7 +111,7 @@ impl Apps {
         };
         if let Some(exec) = exec {
             for command in commands(&exec, uris) {
-                start(&command, token);
+                launch::start(app_id, Some(&info.name), &command, token);
             }
         }
     }
@@ -186,51 +178,4 @@ fn info_of(dirs: &[PathBuf], entry: Entry) -> Option<AppInfo> {
         categories: entry.categories,
         file: entry.file,
     })
-}
-
-pub fn spawn(command: &[String], token: Option<&str>) {
-    start(command, token);
-}
-
-fn start(command: &[String], token: Option<&str>) {
-    let Some((program, arguments)) = command.split_first() else {
-        return;
-    };
-    let beside = env::current_exe()
-        .ok()
-        .and_then(|exe| Some(exe.parent()?.join(program)))
-        .filter(|path| !program.contains('/') && path.is_file());
-    let program = beside.unwrap_or_else(|| PathBuf::from(program));
-    let mut command = Command::new(&program);
-    command
-        .args(arguments)
-        .envs(
-            LAUNCH_ENVIRONMENT
-                .read()
-                .expect("never poisoned")
-                .iter()
-                .map(|(name, value)| (name, value)),
-        )
-        .stdin(Stdio::null());
-    if let Some(token) = token {
-        command
-            .env("XDG_ACTIVATION_TOKEN", token)
-            .env("DESKTOP_STARTUP_ID", token);
-    }
-    unsafe {
-        command.pre_exec(|| match libc::fork() {
-            -1 => Err(io::Error::last_os_error()),
-            0 => {
-                let _ = libc::setsid();
-                Ok(())
-            }
-            _ => libc::_exit(0),
-        });
-    }
-    match command.spawn() {
-        Ok(mut child) => {
-            let _ = child.wait();
-        }
-        Err(error) => eprintln!("adler: couldn't start {}: {error}", program.display()),
-    }
 }
