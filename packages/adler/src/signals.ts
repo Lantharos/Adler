@@ -7,6 +7,7 @@ type Context = ReadonlyMap<symbol, unknown>;
 interface Computation {
   order: number;
   run: () => void;
+  owner: Computation | null;
   context: Context;
   sources: Subscribers[];
   cleanups: (() => void)[];
@@ -16,7 +17,7 @@ interface Computation {
   memo: boolean;
 }
 
-/** Computations waiting to run, owners before what they own and what was made first before what reads it. */
+/** Computations waiting to run, what was made first before what reads it. */
 class Queue {
   private waiting: Computation[] = [];
   private sorted = true;
@@ -35,9 +36,14 @@ class Queue {
       this.sorted = true;
     }
     const next = this.waiting.pop();
-    if (next?.queued) attempt(next.run);
+    if (next?.queued && !replaced(next)) attempt(next.run);
     return next !== undefined;
   }
+}
+
+/** Whether an owner is about to run again, which makes what it owns anew. */
+function replaced({ owner }: Computation): boolean {
+  return owner !== null && (owner.queued || replaced(owner));
 }
 
 let observer: Computation | null = null;
@@ -119,6 +125,7 @@ export function createEffect(effect: () => void): void {
         context = parentContext;
       }
     },
+    owner: observer,
     context,
     sources: [],
     cleanups: [],
@@ -135,6 +142,7 @@ export function createRoot<T>(work: (dispose: () => void) => T): T {
   const root: Computation = {
     order: created++,
     run: () => {},
+    owner: null,
     context,
     sources: [],
     cleanups: [],
@@ -186,6 +194,7 @@ export function createMemo<T>(compute: () => T): Accessor<T> {
         if (notify) subscribers.forEach(schedule);
       }
     },
+    owner: observer,
     context,
     sources: [],
     cleanups: [],

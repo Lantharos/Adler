@@ -1,6 +1,6 @@
 import { host, type InkTool, type Key, type LayerPlace } from "./host.ts";
 import { resolve, tone, toned, type Color } from "./scheme.ts";
-import { createEffect, createMemo, untrack, type Accessor } from "./signals.ts";
+import { createEffect, createSignal, untrack, type Accessor } from "./signals.ts";
 import type { Style } from "./style.ts";
 
 export interface AdlerNode {
@@ -370,17 +370,19 @@ function parts(child: Child): Part[] {
 }
 
 function piece(read: () => Child): Accessor<Part[]> {
-  let text: number[] | null = null;
-  return createMemo(() => {
+  const [held, hold] = createSignal<Part[]>([]);
+  let text: number | null = null;
+  createEffect(() => {
     const value = read();
-    if (isText(value) && text) {
-      host.text(text[0]!, String(value));
-      return text;
+    if (isText(value) && text !== null) {
+      host.text(text, String(value));
+      return;
     }
     const next = parts(value);
-    text = isText(value) ? (next as number[]) : null;
-    return next;
+    text = isText(value) ? (next[0] as number) : null;
+    hold(next);
   });
+  return held;
 }
 
 function flatten(list: Part[]): number[] {
