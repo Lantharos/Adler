@@ -1,8 +1,5 @@
-mod color;
 mod power;
 
-use kestrel_protocols::color::client::kestrel_color_manager_v1::KestrelColorManagerV1;
-use kestrel_protocols::color::client::kestrel_color_output_v1::KestrelColorOutputV1;
 use wayland_client::protocol::{wl_output, wl_surface};
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, delegate_noop};
 use wayland_protocols::xdg::xdg_output::zv1::client::zxdg_output_manager_v1::ZxdgOutputManagerV1;
@@ -23,7 +20,6 @@ pub struct OutputInfo {
     pub size: (u32, u32),
     pub origin: (i32, i32),
     pub main: bool,
-    pub color_mode: &'static str,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -40,8 +36,6 @@ pub(crate) struct Output {
     description: String,
     pending: Area,
     area: Area,
-    color: Option<KestrelColorOutputV1>,
-    color_mode: &'static str,
 }
 
 impl Output {
@@ -54,25 +48,19 @@ pub(crate) struct Outputs {
     list: Vec<Output>,
     main: Option<u32>,
     logical: ZxdgOutputManagerV1,
-    colors: Option<KestrelColorManagerV1>,
 }
 
 impl Outputs {
-    pub(crate) fn new(logical: ZxdgOutputManagerV1, colors: Option<KestrelColorManagerV1>) -> Self {
+    pub(crate) fn new(logical: ZxdgOutputManagerV1) -> Self {
         Self {
             list: Vec::new(),
             main: None,
             logical,
-            colors,
         }
     }
 
     pub(crate) fn add(&mut self, name: u32, object: wl_output::WlOutput, qh: &QueueHandle<State>) {
         self.main.get_or_insert(name);
-        let color = self
-            .colors
-            .as_ref()
-            .map(|colors| colors.get_output(&object, qh, name));
         self.list.push(Output {
             name,
             logical: self.logical.get_xdg_output(&object, qh, name),
@@ -81,8 +69,6 @@ impl Outputs {
             description: String::new(),
             pending: Area::default(),
             area: Area::default(),
-            color,
-            color_mode: color::DEFAULT,
         });
     }
 
@@ -91,9 +77,6 @@ impl Outputs {
             return;
         };
         let output = self.list.remove(index);
-        if let Some(color) = output.color {
-            color.destroy();
-        }
         output.logical.destroy();
         if output.object.version() >= 3 {
             output.object.release();
@@ -146,7 +129,6 @@ impl Outputs {
                     origin: output.area.origin,
                     size: output.size()?,
                     main: Some(output.name) == self.main,
-                    color_mode: output.color_mode,
                 })
             })
             .collect()

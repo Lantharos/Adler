@@ -27,7 +27,6 @@ pub struct ScreenOutput {
     pub size: (u32, u32),
     pub origin: (i32, i32),
     pub main: bool,
-    pub color_mode: &'static str,
 }
 
 impl Script {
@@ -142,12 +141,6 @@ impl Script {
                         (
                             "description",
                             v8::String::new(scope, &output.description)
-                                .expect("short")
-                                .into(),
-                        ),
-                        (
-                            "colorMode",
-                            v8::String::new(scope, output.color_mode)
                                 .expect("short")
                                 .into(),
                         ),

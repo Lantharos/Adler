@@ -126,10 +126,7 @@ impl Window {
 
         let mut main = Pane::new(&shared, SurfaceId::MAIN, options.role.glass(), &qh);
         let feedback = shared.dmabuf.get_surface_feedback(&main.surface, &qh, ());
-        let outputs = Outputs::new(
-            globals.bind(&qh, 3..=3, ())?,
-            globals.bind(&qh, 1..=1, ()).ok(),
-        );
+        let outputs = Outputs::new(globals.bind(&qh, 3..=3, ())?);
         let mut state = State::new(cursor_shapes, outputs);
         let mut primary = true;
         for global in globals.contents().clone_list() {

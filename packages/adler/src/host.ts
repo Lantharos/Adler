@@ -74,7 +74,6 @@ export interface Output extends Screen {
   main: boolean;
   name: string;
   description: string;
-  colorMode: string;
 }
 
 export interface AppAction {

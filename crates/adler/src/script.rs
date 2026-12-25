@@ -500,7 +500,6 @@ fn outputs(window: &Window) -> Vec<ScreenOutput> {
             size: output.size,
             origin: output.origin,
             main: output.main,
-            color_mode: output.color_mode,
         })
         .collect()
 }
