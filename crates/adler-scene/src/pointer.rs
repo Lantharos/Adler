@@ -108,12 +108,14 @@ impl Scene {
     }
 
     pub fn refresh_pointer_target(&mut self) -> Vec<PointerEvent> {
-        if self.hovered.is_none()
-            && let Some((root, at)) = self.pointer_at
-        {
-            return self.set_hovered(self.hit_at(root, at));
+        match self.pointer_at {
+            Some((root, at)) => self.set_hovered(self.hit_at(root, at)),
+            None => Vec::new(),
         }
-        Vec::new()
+    }
+
+    pub fn pointer_root(&self) -> Option<Node> {
+        self.pointer_at.map(|(root, _)| root)
     }
 
     pub fn pointer_moved(&mut self, root: Node, x: f32, y: f32) -> Vec<PointerEvent> {
@@ -165,7 +167,7 @@ impl Scene {
     }
 
     pub fn pointer_layer(&self) -> Option<Node> {
-        let (root, _) = self.pointer_at?;
+        let root = self.pointer_root()?;
         self.roots.get(&root.0)?.layer.as_ref()?;
         Some(root)
     }

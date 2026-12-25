@@ -137,6 +137,8 @@ pub struct App {
     dismiss_press: bool,
     pub(crate) bar: BarPointer,
     pub(crate) layer_hidden: bool,
+    scrolled: bool,
+    hovers: Vec<PointerEvent>,
     pub(crate) placed: HashMap<u32, (SurfaceId, [i32; 4])>,
 }
 
@@ -184,6 +186,8 @@ impl App {
             bar: BarPointer::default(),
             agent_giving: false,
             layer_hidden: false,
+            scrolled: false,
+            hovers: Vec::new(),
             placed: HashMap::new(),
         })
     }
@@ -281,7 +285,7 @@ impl App {
                 shown.needs_commit = true;
             }
         }
-        let mut events = Vec::new();
+        let mut events: Vec<Event> = self.hovers.drain(..).map(Event::Pointer).collect();
         if let Some(access) = &mut self.access {
             access.focus(&self.window);
             if access_ready {
@@ -387,6 +391,10 @@ impl App {
             let presented = self.draw(id, slot)?;
             let root = self.surfaces[&id].root;
             let animating = self.scene.animating(root);
+            if self.scrolled && self.scene.pointer_root() == Some(root) {
+                self.scrolled = animating;
+                self.hovers = self.scene.refresh_pointer_target();
+            }
             let shown = self.surfaces.get_mut(&id).expect("listed above");
             if !presented {
                 if animating {
@@ -530,6 +538,7 @@ impl App {
             InputEvent::KeyReleased(key) => return events.push(Event::KeyReleased(key)),
             InputEvent::Modifiers(modifiers) => return events.push(Event::Modifiers(modifiers)),
             InputEvent::Scroll { dy, .. } => {
+                self.scrolled |= !agent;
                 return events.push(
                     self.scene
                         .pointer_scroll(dy)
