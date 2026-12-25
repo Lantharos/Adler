@@ -244,7 +244,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
                 state.keyboard_surface = state.surface_ids.get(&surface.id()).copied();
             }
             wl_keyboard::Event::Leave { .. } => {
-                state.keyboard_surface = None;
+                state.changes.blurred = state.keyboard_surface.take();
                 state.keyboard.stop_repeat();
             }
             _ => {}

@@ -23,6 +23,7 @@ pub enum Event {
     Dismissed(Node),
     ParentPress(Node, Option<Node>),
     SheetColor(Node, [u32; 3]),
+    Blur(Node),
     Key(Key),
     KeyReleased(Key),
     Toplevels,
@@ -264,6 +265,12 @@ impl App {
             if access_ready {
                 access.dispatch(&self.scene, &self.window, &mut events)?;
             }
+        }
+        if let Some(id) = changes.blurred
+            && self.window.keyboard_surface() != Some(id)
+            && let Some(shown) = self.surfaces.get(&id)
+        {
+            events.push(Event::Blur(shown.root));
         }
         for (id, color) in changes.sheet_colors {
             if let Some(shown) = self.surfaces.get(&id) {

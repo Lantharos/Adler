@@ -95,6 +95,7 @@ pub fn run_script(
                 Event::Files(node, uris, position) => script.files(node, &uris, position)?,
                 Event::ParentPress(node, target) => script.parent_press(node, target)?,
                 Event::Dismissed(node) => script.dispatch(node, "close", &[])?,
+                Event::Blur(node) => script.dispatch(node, "blur", &[])?,
                 Event::SheetColor(node, color) => {
                     script.dispatch(node, "color", &color.map(|channel| channel as f32))?
                 }
@@ -197,13 +198,8 @@ pub fn run_script(
                 ])?,
             }
         }
+        let mut focusing = None;
         for request in script.take_requests() {
-            if let Request::FocusLayer(id) = request {
-                if let Some(node) = script.node(id) {
-                    app.focus_root(node);
-                }
-                continue;
-            }
             let window = app.window_mut();
             match request {
                 Request::BindShortcut {
@@ -231,7 +227,7 @@ pub fn run_script(
                 Request::UnwatchOverlap(id) => window.unwatch_overlap(id),
                 Request::Peek(mode) => window.peek(Peek::try_from(mode).unwrap_or(Peek::Off)),
                 Request::RevealSession => window.reveal_session(),
-                Request::FocusLayer(_) => {}
+                Request::FocusLayer(id) => focusing = Some(id),
                 Request::Cursor(cursor) => window.set_cursor(match cursor {
                     Cursor::Default => CursorShape::Default,
                     Cursor::Text => CursorShape::Text,
@@ -332,6 +328,9 @@ pub fn run_script(
         script.apply(app.scene());
         app.present()?;
         report_layouts(&mut app, &mut script)?;
+        if let Some(node) = focusing.and_then(|id| script.node(id)) {
+            app.focus_root(node);
+        }
         place(&mut app, &script, &mut placed);
     }
 }

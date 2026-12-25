@@ -136,6 +136,7 @@ export interface LayerProps {
   style?: Style | (() => Style);
   place: LayerPlace | (() => LayerPlace);
   onKey?: (key: Key) => void;
+  onBlur?: () => void;
   children?: Child;
 }
 
@@ -305,6 +306,7 @@ function layer(props: LayerProps): AdlerNode {
   if (typeof place === "function") createEffect(() => host.layer(id, place()));
   else host.layer(id, place);
   if (props.onKey) host.onSurfaceKey(id, props.onKey);
+  if (props.onBlur) host.handle(id, "blur", props.onBlur);
   applyStyle(id, props);
   adopt(id, children);
   return { id };
