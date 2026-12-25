@@ -27,6 +27,7 @@ const aligns: Record<string, Align> = {
   around: "around",
   evenly: "evenly",
 };
+const CONTRAST_BORDER = 60;
 const sides = { t: [0], r: [1], b: [2], l: [3], x: [1, 3], y: [0, 2], "": [0, 1, 2, 3] } as const;
 
 const textAligns: Record<string, "start" | "center" | "end"> = { left: "start", start: "start", center: "center", right: "end", end: "end" };
@@ -87,7 +88,7 @@ function applySurface(surface: Surface, utility: string, theme: Theme, name: str
   if (applyMotion(surface, utility, name)) return;
   const [prefix, value] = split(utility);
   if (prefix === "bg") surface.background = color(value, theme, name);
-  else if (prefix === "border") surface.borderColor = color(value, theme, name);
+  else if (prefix === "border") surface.borderColor = color(value, theme, name, CONTRAST_BORDER);
   else if (prefix === "tint") surface.tint = color(value, theme, name);
   else throw new Error(`"${name}" can only change colors, transforms or opacity`);
 }
@@ -203,7 +204,7 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
     case "border":
       if (/^\d+$/.test(value)) style.borderWidth = Number(value);
       else if (value.startsWith("[") && value.endsWith("px]")) style.borderWidth = arbitrary(value, name);
-      else style.borderColor = color(value, theme, name);
+      else style.borderColor = color(value, theme, name, CONTRAST_BORDER);
       return;
   }
   throw new Error(`Adler doesn't know the class "${name}"`);
@@ -267,7 +268,7 @@ function origin(value: string, name: string): [number, number] {
   return [Number(point[1]) / 100, Number(point[2]) / 100];
 }
 
-function color(value: string, theme: Theme, name: string): Color {
+function color(value: string, theme: Theme, name: string, clearest = 0): Color {
   const [base, opacity] = value.split("/") as [string, string | undefined];
   let found: Color | undefined;
   if (base.startsWith("[#")) {
@@ -280,7 +281,13 @@ function color(value: string, theme: Theme, name: string): Color {
   }
   if (found === undefined) throw new Error(`"${name}" names no color`);
   if (typeof found === "string") return withOpacity(found, opacity, name);
-  return { light: withOpacity(found.light, opacity, name), dark: withOpacity(found.dark, opacity, name) };
+  const clear = opacity === undefined ? undefined : String(Math.max(finiteNumber(opacity, name), clearest));
+  return {
+    light: withOpacity(found.light, opacity, name),
+    dark: withOpacity(found.dark, opacity, name),
+    ...(found.lightContrast ? { lightContrast: withOpacity(found.lightContrast, clear, name) } : {}),
+    ...(found.darkContrast ? { darkContrast: withOpacity(found.darkContrast, clear, name) } : {}),
+  };
 }
 
 function withOpacity(hex: string, opacity: string | undefined, name: string): string {

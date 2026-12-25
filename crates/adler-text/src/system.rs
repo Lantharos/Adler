@@ -81,6 +81,7 @@ impl Default for TextStyle {
 }
 
 pub struct TextSystem {
+    scale: f32,
     fonts: FontContext,
     layouts: LayoutContext<()>,
     ellipses: Vec<(TextStyle, Arc<Layout<()>>)>,
@@ -89,6 +90,7 @@ pub struct TextSystem {
 impl Default for TextSystem {
     fn default() -> Self {
         Self {
+            scale: 1.0,
             fonts: FontContext::new(),
             layouts: LayoutContext::new(),
             ellipses: Vec::new(),
@@ -97,6 +99,11 @@ impl Default for TextSystem {
 }
 
 impl TextSystem {
+    pub fn set_scale(&mut self, scale: f32) {
+        self.scale = scale;
+        self.ellipses.clear();
+    }
+
     pub fn layout(&mut self, text: &str, style: TextStyle) -> TextLayout {
         let layout = self.shape(text, style);
         let unconstrained_width = layout.width();
@@ -123,6 +130,7 @@ impl TextSystem {
     }
 
     fn shape(&mut self, text: &str, style: TextStyle) -> Layout<()> {
+        let size = style.size * self.scale;
         let mut builder = self
             .layouts
             .ranged_builder(&mut self.fonts, text, 1.0, true);
@@ -138,9 +146,9 @@ impl TextSystem {
             }
             None => parley::FontFamily::Single(generic),
         }));
-        builder.push_default(StyleProperty::FontSize(style.size));
+        builder.push_default(StyleProperty::FontSize(size));
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight)));
-        builder.push_default(StyleProperty::LetterSpacing(style.tracking * style.size));
+        builder.push_default(StyleProperty::LetterSpacing(style.tracking * size));
         if let Some(height) = style.line_height {
             builder.push_default(StyleProperty::LineHeight(LineHeight::MetricsRelative(
                 height,

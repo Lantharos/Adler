@@ -8,7 +8,7 @@ mod desktop;
 
 use crate::desktop::{Cursor, LayerSize, Request, Requests, decode_request};
 use crate::failures::{describe, failed};
-use crate::ops::{Pending, decode};
+use crate::ops::{Op, Pending, decode};
 use crate::props::Props;
 use crate::timers::Timers;
 use adler_apps::{AppInfo, Apps};
@@ -74,6 +74,7 @@ pub(crate) fn install<'s>(
             "timeZoneChanged",
             v8::Function::new(scope, time_zone_changed),
         ),
+        ("textScale", v8::Function::new(scope, text_scale)),
         ("measureText", v8::Function::new(scope, measure_text)),
         ("places", v8::Function::new(scope, places)),
     ];
@@ -490,6 +491,19 @@ fn time_zone_changed(
     _: v8::ReturnValue,
 ) {
     scope.date_time_configuration_change_notification(v8::TimeZoneDetection::Redetect);
+}
+
+fn text_scale(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    if let Some(scale) = arguments.get(0).number_value(scope) {
+        let fonts = scope.get_slot::<Fonts>().expect("set at startup");
+        fonts.borrow_mut().set_scale(scale as f32);
+        let pending = scope.get_slot_mut::<Pending>().expect("set at startup");
+        pending.0.push(Op::Reshape);
+    }
 }
 
 fn measure_text(

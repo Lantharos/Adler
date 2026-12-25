@@ -14,7 +14,7 @@ pub use launch::{open, run, set_launch_environment, spawn};
 pub use programs::app_running;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use entry::{Entry, command_words, commands, data_dirs, entries, find_and_read, opens_files};
 use programs::is_field_code;
@@ -143,6 +143,8 @@ fn in_terminal(command: Vec<String>) -> Vec<String> {
 }
 
 pub struct FoundApp {
+    /// The desktop file's name without `.desktop`.
+    pub id: Option<String>,
     pub name: String,
     pub icon: Option<PathBuf>,
 }
@@ -150,6 +152,12 @@ pub struct FoundApp {
 pub fn find_app(app_id: &str) -> Option<FoundApp> {
     let info = lookup(app_id.strip_suffix(".desktop").unwrap_or(app_id))?;
     Some(FoundApp {
+        id: info
+            .file
+            .as_deref()
+            .and_then(Path::file_stem)
+            .and_then(|stem| stem.to_str())
+            .map(str::to_owned),
         name: info.name,
         icon: info.icon,
     })

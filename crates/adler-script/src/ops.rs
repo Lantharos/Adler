@@ -25,6 +25,7 @@ pub(crate) enum Op {
     Layer(u32, LayerPlacement),
     Ink(u32, Option<InkTool>),
     ShowInk(u32, Vec<u32>, bool),
+    Reshape,
 }
 
 #[derive(Default)]

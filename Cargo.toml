@@ -46,3 +46,6 @@ zbus = { version = "6.6", default-features = false, features = ["default-rt", "p
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+
+[patch.crates-io]
+blocking = { git = "https://github.com/smol-rs/blocking", rev = "3886a395058267a2eb444be9f6f63425516b9ced" }

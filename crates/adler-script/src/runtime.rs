@@ -430,6 +430,7 @@ impl Script {
                         scene.show_ink(node, &strokes, shown);
                     }
                 }
+                Op::Reshape => scene.reshape(),
                 Op::Represent(id, toplevel) => {
                     if let Some(&node) = self.nodes.get(&id) {
                         self.represented.insert(toplevel, node);
