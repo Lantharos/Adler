@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 bytemuck.workspace = true
+foldhash.workspace = true
 parley.workspace = true
 skrifa.workspace = true
 swash.workspace = true

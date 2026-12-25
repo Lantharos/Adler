@@ -12,6 +12,7 @@ accesskit = "0.25.2"
 adler-text.workspace = true
 taffy.workspace = true
 bytemuck.workspace = true
+foldhash.workspace = true
 image.workspace = true
 resvg.workspace = true
 tiny-skia.workspace = true

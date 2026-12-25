@@ -99,6 +99,7 @@ dependencies = [
  "accesskit",
  "adler-text",
  "bytemuck",
+ "foldhash",
  "image",
  "resvg",
  "taffy",
@@ -129,6 +130,7 @@ name = "adler-text"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "foldhash",
  "parley",
  "skrifa",
  "swash",

@@ -6,7 +6,7 @@ use parley::{
     LayoutContext, LineHeight, PositionedLayoutItem, StyleProperty,
 };
 
-use crate::atlas::GlyphAtlas;
+use crate::atlas::{Face, GlyphAtlas};
 use crate::ink::{Ink, ink_of};
 
 const ELLIPSIS: &str = "…";
@@ -268,9 +268,11 @@ fn place_glyphs(
             let PositionedLayoutItem::GlyphRun(run) = item else {
                 continue;
             };
-            let font = run.run().font();
-            let size = run.run().font_size() * scale;
-            let coords: &[i16] = bytemuck::cast_slice(run.run().normalized_coords());
+            let face = Face::new(
+                run.run().font(),
+                bytemuck::cast_slice(run.run().normalized_coords()),
+                run.run().font_size() * scale,
+            );
             for glyph in run.positioned_glyphs() {
                 if glyph.x + glyph.advance > room {
                     return end;
@@ -279,7 +281,10 @@ fn place_glyphs(
                 let x = (origin.0 + glyph.x) * scale;
                 let y = ((origin.1 + glyph.y) * scale).round();
                 let column = x.floor();
-                let Some(rasterized) = atlas.glyph(font, coords, glyph.id, size, x - column) else {
+                let Some(rasterized) = face
+                    .as_ref()
+                    .and_then(|face| atlas.glyph(face, glyph.id, x - column))
+                else {
                     continue;
                 };
                 let [left, top] = rasterized.offset();

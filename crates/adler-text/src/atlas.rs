@@ -1,8 +1,9 @@
-use std::collections::HashMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::hash::BuildHasher;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use foldhash::HashMap;
+use foldhash::fast::FixedState;
 use parley::FontData;
 
 use crate::color;
@@ -79,13 +80,45 @@ impl DirtyRect {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-struct GlyphKey {
+struct FaceKey {
     font: u64,
     index: u32,
     coords: u64,
-    glyph: u32,
     size: u32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct GlyphKey {
+    face: FaceKey,
+    glyph: u32,
     subpixel: u8,
+}
+
+pub(crate) struct Face<'a> {
+    font: &'a FontData,
+    coords: &'a [i16],
+    size: f32,
+    key: FaceKey,
+}
+
+impl<'a> Face<'a> {
+    pub(crate) fn new(font: &'a FontData, coords: &'a [i16], size: f32) -> Option<Self> {
+        if !size.is_finite() || size <= 0.0 {
+            return None;
+        }
+        let quantized = (size * SIZE_STEPS).round().clamp(1.0, u32::MAX as f32) as u32;
+        Some(Self {
+            font,
+            coords,
+            size: quantized as f32 / SIZE_STEPS,
+            key: FaceKey {
+                font: font.data.id(),
+                index: font.index,
+                coords: FixedState::default().hash_one(coords),
+                size: quantized,
+            },
+        })
+    }
 }
 
 struct Shelf {
@@ -114,8 +147,8 @@ impl GlyphAtlas {
             size,
             pixels: vec![0; len],
             shelves: Vec::new(),
-            glyphs: HashMap::new(),
-            has_color: HashMap::new(),
+            glyphs: HashMap::default(),
+            has_color: HashMap::default(),
             color_glyphs: 0,
             dirty: None,
             needs_reset: false,
@@ -138,6 +171,10 @@ impl GlyphAtlas {
 
     pub fn epoch(&self) -> u64 {
         self.epoch
+    }
+
+    pub fn overflowed(&self) -> bool {
+        self.needs_reset
     }
 
     pub fn maintain(&mut self) {
@@ -164,34 +201,19 @@ impl GlyphAtlas {
         self.color_glyphs = 0;
     }
 
-    pub(crate) fn glyph(
-        &mut self,
-        font: &FontData,
-        coords: &[i16],
-        glyph: u32,
-        size: f32,
-        offset: f32,
-    ) -> Option<Rasterized> {
-        if !size.is_finite() || size <= 0.0 {
-            return None;
-        }
-        let quantized = (size * SIZE_STEPS).round().clamp(1.0, u32::MAX as f32) as u32;
-        let render_size = quantized as f32 / SIZE_STEPS;
+    pub(crate) fn glyph(&mut self, face: &Face<'_>, glyph: u32, offset: f32) -> Option<Rasterized> {
         let subpixel = (offset * SUBPIXEL_STEPS)
             .floor()
             .clamp(0.0, SUBPIXEL_STEPS - 1.0) as u8;
         let key = GlyphKey {
-            font: font.data.id(),
-            index: font.index,
-            coords: hash_coords(coords),
+            face: face.key,
             glyph,
-            size: quantized,
             subpixel,
         };
         if let Some(found) = self.glyphs.get(&key) {
             return found.clone();
         }
-        match self.rasterize(font, coords, glyph, render_size, subpixel) {
+        match self.rasterize(face, glyph, subpixel) {
             RasterizeOutcome::Placed(placed) => {
                 if matches!(placed, Rasterized::Color(_)) {
                     self.color_glyphs += 1;
@@ -210,14 +232,10 @@ impl GlyphAtlas {
         }
     }
 
-    fn rasterize(
-        &mut self,
-        font: &FontData,
-        coords: &[i16],
-        glyph: u32,
-        size: f32,
-        subpixel: u8,
-    ) -> RasterizeOutcome {
+    fn rasterize(&mut self, face: &Face<'_>, glyph: u32, subpixel: u8) -> RasterizeOutcome {
+        let &Face {
+            font, coords, size, ..
+        } = face;
         let font_key = (font.data.id(), font.index);
         let has_color = *self
             .has_color
@@ -369,10 +387,4 @@ fn color_glyph(image: Image, scale: f32) -> ColorGlyph {
         offset: [placement.left as f32 * scale, placement.top as f32 * scale],
         pixels: pixels.into(),
     }
-}
-
-fn hash_coords(coords: &[i16]) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    coords.hash(&mut hasher);
-    hasher.finish()
 }

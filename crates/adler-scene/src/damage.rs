@@ -1,6 +1,7 @@
-use std::collections::HashMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::hash::{BuildHasher, Hash, Hasher};
 
+use foldhash::HashMap;
+use foldhash::fast::FixedState;
 use taffy::NodeId;
 
 use crate::motion::bounds;
@@ -52,7 +53,7 @@ impl DamageTracker {
         let quads = &list.quads[mark.quads..];
         let glyphs = &list.glyphs[mark.glyphs..];
         let images = &list.images[mark.images..];
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = FixedState::default().build_hasher();
         bytemuck::cast_slice::<_, u8>(quads).hash(&mut hasher);
         bytemuck::cast_slice::<_, u8>(glyphs).hash(&mut hasher);
         bytemuck::cast_slice::<_, u8>(images).hash(&mut hasher);
