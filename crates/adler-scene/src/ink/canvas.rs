@@ -3,8 +3,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use tiny_skia::{Pixmap, Transform};
 
 use crate::Region;
-use crate::image::next_id;
 use crate::ink::stroke::{Area, Stroke};
+use crate::pictures::next_id;
 
 struct Pixels {
     pixmap: Pixmap,

@@ -6,6 +6,7 @@ mod ops;
 mod props;
 mod runtime;
 mod timers;
+mod window_icons;
 
 pub use adler_apps::{
     AppChanges, AppWatch, FoundApp, InstalledApp, data_folders, find_app, find_icon,

@@ -1,3 +1,4 @@
+mod picture;
 mod surface;
 
 use adler_text::{GlyphAtlas, PlacedGlyph, Rasterized};
@@ -6,12 +7,14 @@ use taffy::{Layout, NodeId};
 use crate::damage::DamageTracker;
 use crate::interaction::{Group, Pointer};
 use crate::motion::{Affine, DropFrame, Motions, Pose, Tint, bounds};
+use crate::pictures::Shown;
 use crate::scene::NodeData;
 use crate::typography::ResolvedTypography;
 use crate::{
-    Color, DisplayList, Fit, GlassMaterial, GlyphQuad, Image, ImageQuad, Picture, PreviewArea,
-    Quad, Region, Rounding, Scene, Shadow, Visual,
+    Color, DisplayList, GlassMaterial, GlyphQuad, Image, ImageQuad, Pictures, PreviewArea, Quad,
+    Region, Rounding, Scene, Shadow, Visual,
 };
+use picture::fitted;
 
 const DEEPEST_PRESS: f32 = 0.96;
 const PRESS_DEPTH: f32 = 4.0;
@@ -22,6 +25,8 @@ pub(crate) struct Painter<'a> {
     pub(crate) atlas: &'a mut GlyphAtlas,
     pub(crate) damage: &'a mut DamageTracker,
     pub(crate) motions: &'a mut Motions,
+    pub(crate) pictures: &'a mut Pictures,
+    pub(crate) shown: &'a mut foldhash::HashMap<NodeId, Shown>,
     pub(crate) pointer: Pointer,
     pub(crate) frame: Option<(NodeId, [f32; 2])>,
     pub(crate) height: f32,
@@ -69,90 +74,6 @@ fn grown([x, y, width, height]: [f32; 4], by: f32, shift: (f32, f32)) -> [f32; 4
 }
 
 impl Painter<'_> {
-    fn image(
-        &mut self,
-        Picture { image, fit, .. }: &Picture,
-        tint: Option<Color>,
-        [x, y, width, height]: [f32; 4],
-        radius: f32,
-        shadow: Option<Shadow>,
-        drawn: &Drawn,
-    ) {
-        let scale = self.scale;
-        let box_aspect = width / height.max(1.0);
-        let image_aspect = image.width as f32 / image.height.max(1) as f32;
-        let tint = tint.map_or(UNTINTED, Color::premultiplied);
-        let (rect, uv) = match fit {
-            Fit::Cover if image_aspect > box_aspect => {
-                let visible = box_aspect / image_aspect;
-                (
-                    [x, y, width, height],
-                    [(1.0 - visible) / 2.0, 0.0, visible, 1.0],
-                )
-            }
-            Fit::Cover => {
-                let visible = image_aspect / box_aspect;
-                (
-                    [x, y, width, height],
-                    [0.0, (1.0 - visible) / 2.0, 1.0, visible],
-                )
-            }
-            Fit::Contain if image_aspect > box_aspect => {
-                let shown = width / image_aspect;
-                (
-                    [x, y + (height - shown) / 2.0, width, shown],
-                    [0.0, 0.0, 1.0, 1.0],
-                )
-            }
-            Fit::Contain => {
-                let shown = height * image_aspect;
-                (
-                    [x + (width - shown) / 2.0, y, shown, height],
-                    [0.0, 0.0, 1.0, 1.0],
-                )
-            }
-        };
-        let magnify = scale * drawn.affine.scale();
-        if let Some(shadow) = shadow {
-            let by = reach(&shadow);
-            let per = [uv[2] / rect[2].max(1.0), uv[3] / rect[3].max(1.0)];
-            let (spread, [cos, sin]) = drawn
-                .affine
-                .fold(pixels(grown(rect, by, (shadow.x, shadow.y)), scale));
-            self.list.push_image(
-                image,
-                ImageQuad {
-                    rect: spread,
-                    uv: [
-                        uv[0] - by * per[0],
-                        uv[1] - by * per[1],
-                        uv[2] + 2.0 * by * per[0],
-                        uv[3] + 2.0 * by * per[1],
-                    ],
-                    shape: [0.0, drawn.opacity, cos, sin],
-                    tint: shadow.color.premultiplied(),
-                    shadow: [
-                        shadow.blur * magnify,
-                        shadow.spread * magnify,
-                        by * magnify,
-                        0.0,
-                    ],
-                },
-            );
-        }
-        let (rect, [cos, sin]) = drawn.affine.fold(pixels(rect, scale));
-        self.list.push_image(
-            image,
-            ImageQuad {
-                rect,
-                uv,
-                shape: [radius * magnify, drawn.opacity, cos, sin],
-                tint,
-                shadow: UNSHADOWED,
-            },
-        );
-    }
-
     fn pose(
         &mut self,
         id: NodeId,
@@ -324,11 +245,11 @@ impl Painter<'_> {
                     tint
                 }
             });
-            if visible {
+            if visible && let Some(image) = self.picture(id, picture, rect, &drawn) {
                 self.image(
-                    picture,
+                    &image,
+                    fitted(&image, picture.fit, rect),
                     tint,
-                    rect,
                     visual.radius,
                     typography.icon_shadow,
                     &drawn,

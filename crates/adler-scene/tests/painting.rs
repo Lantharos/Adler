@@ -1,20 +1,24 @@
+use std::path::Path;
 use std::thread::sleep;
 use std::time::Duration;
 
 use adler_scene::taffy::prelude::*;
 use adler_scene::taffy::{Overflow, Point};
 use adler_scene::{
-    Color, DisplayList, Element, Node, Scene, TextSystem, Typography, Variants, Visual,
+    Color, DisplayList, Element, Fit, Node, Picture, Pictures, Scene, Source, TextSystem,
+    Typography, Variants, Visual,
 };
 use adler_text::GlyphAtlas;
 
 const SIZE: (f32, f32) = (400.0, 100.0);
+const SCALE: f32 = 1.0;
 const LETTERS: &str = "abcdefghijklmnopqrstuvwxyz";
 
 struct Page {
     scene: Scene,
     fonts: TextSystem,
     atlas: GlyphAtlas,
+    pictures: Pictures,
 }
 
 impl Page {
@@ -35,6 +39,7 @@ impl Page {
             scene,
             fonts: TextSystem::default(),
             atlas: GlyphAtlas::new(atlas),
+            pictures: Pictures::new().unwrap(),
         }
     }
 
@@ -48,7 +53,8 @@ impl Page {
     fn paint(&mut self) -> DisplayList {
         let root = self.scene.root();
         self.scene.compute(root, Some(SIZE), &mut self.fonts);
-        self.scene.paint(root, 1.0, &mut self.atlas)
+        self.scene
+            .paint(root, SCALE, &mut self.atlas, &mut self.pictures)
     }
 
     fn reset_the_atlas(&mut self, label: Node, mut check: impl FnMut(&mut Self, DisplayList)) {
@@ -157,4 +163,39 @@ fn content_outside_the_clip_waits_without_being_painted() {
     let shown = page.paint();
     assert_eq!(shown.glyphs.len(), "Below".len());
     assert!(!page.scene.animating(page.scene.root()));
+}
+
+#[test]
+fn pictures_are_held_at_the_size_they_are_shown() {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("wide.png");
+    image::RgbaImage::from_pixel(512, 256, image::Rgba([200, 40, 40, 255]))
+        .save(&path)
+        .unwrap();
+    let mut page = Page::new(128);
+    let root = page.scene.root();
+    let node = page.scene.add(root, Element::new(Style::default()));
+    page.scene.set_image(
+        node,
+        Some(Picture {
+            source: Source::Stored(path.to_str().unwrap().into()),
+            fit: Fit::Cover,
+            tint: None,
+        }),
+    );
+    for (side, expected) in [(45.0, [90, 45]), (50.0, [113, 57]), (300.0, [512, 256])] {
+        let layout = Style {
+            size: Size::from_length(side),
+            flex_shrink: 0.0,
+            ..Default::default()
+        };
+        page.scene.set_layout(node, layout);
+        let held = (0..400).any(|_| {
+            page.scene.pictures_ready(&mut page.pictures);
+            let list = page.paint();
+            let held = list.textures.first().map(|held| [held.width, held.height]);
+            sleep(Duration::from_millis(5));
+            held == Some(expected)
+        });
+        assert!(held, "never {expected:?} at {side}");
+    }
 }

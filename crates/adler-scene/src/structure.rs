@@ -3,8 +3,9 @@ use std::collections::HashSet;
 use taffy::{NodeId, Style, TraversePartialTree};
 
 use crate::element::ElementText;
+use crate::pictures::Shown;
 use crate::scene::{NodeData, Text};
-use crate::{Element, Motion, Node, Picture, Scene, Typography, Visual};
+use crate::{Element, Motion, Node, Picture, Pictures, Scene, Source, Typography, Visual};
 
 impl Scene {
     pub fn create(&mut self, element: Element) -> Node {
@@ -109,6 +110,7 @@ impl Scene {
             self.tree.remove(id).expect("node belongs to this scene");
         }
         self.text_nodes.retain(|id| !gone_set.contains(id));
+        self.shown_pictures.retain(|id, _| !gone_set.contains(id));
         self.layout_listeners.retain(|id| !gone_set.contains(id));
         self.reported.retain(|id, _| !gone_set.contains(id));
         self.ink_nodes.retain(|id| !gone_set.contains(id));
@@ -154,9 +156,63 @@ impl Scene {
 
     pub fn set_image(&mut self, node: Node, image: Option<Picture>) {
         let data = self.data_mut(node);
-        if data.image != image {
-            data.image = image;
-            self.touch(node.0);
+        if data.image == image {
+            return;
+        }
+        let stored = matches!(
+            image,
+            Some(Picture {
+                source: Source::Stored(_),
+                ..
+            })
+        );
+        data.image = image;
+        if !stored {
+            self.shown_pictures.remove(&node.0);
+        } else if let Some(shown) = self.shown_pictures.get_mut(&node.0) {
+            shown.look_again();
+        }
+        self.touch(node.0);
+    }
+
+    pub fn pictures_ready(&mut self, pictures: &mut Pictures) {
+        self.pictures_finished(&pictures.finished());
+    }
+
+    pub(crate) fn pictures_finished(&mut self, finished: &[u64]) {
+        self.look_again(|_, shown| shown.awaits(finished));
+    }
+
+    pub fn reload_pictures(
+        &mut self,
+        pictures: &mut Pictures,
+        changed: impl Fn(&str, bool) -> bool,
+    ) {
+        pictures.forget_where(&changed);
+        self.look_again(|source, shown| changed(source, shown.failed()));
+    }
+
+    fn look_again(&mut self, wanted: impl Fn(&str, &Shown) -> bool) {
+        let mut found = Vec::new();
+        for (&id, shown) in &mut self.shown_pictures {
+            let Some(Picture {
+                source: Source::Stored(source),
+                ..
+            }) = &self
+                .tree
+                .get_node_context(id)
+                .expect("every node carries its data")
+                .image
+            else {
+                continue;
+            };
+            if wanted(source, shown) {
+                shown.look_again();
+                found.push(id);
+            }
+        }
+        for id in found {
+            self.touch(id);
         }
     }
 

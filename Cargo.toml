@@ -21,6 +21,7 @@ adler-wayland = { path = "crates/adler-wayland" }
 ash = { git = "https://github.com/ash-rs/ash" }
 drm = "0.15"
 drm-ffi = "0.9"
+fast_image_resize = "6.2"
 foldhash = "0.2"
 bytemuck = { version = "1.25", features = ["derive"] }
 naga = { version = "31", features = ["wgsl-in", "spv-out"] }

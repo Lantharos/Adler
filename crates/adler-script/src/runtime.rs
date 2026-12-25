@@ -1,20 +1,22 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::Once;
 
 use adler_scene::taffy::Style;
-use adler_scene::{Element, Image, Node, PopupPlacement, Scene, TextSystem};
+use adler_scene::{Element, Node, Picture, Pictures, PopupPlacement, Scene, Source, TextSystem};
 use smallvec::{SmallVec, smallvec};
 
 use std::time::Instant;
 
 use crate::Error;
-use crate::desktop::{DIRECTIONS, Images, Request, Requests, Toplevel};
+use crate::desktop::{DIRECTIONS, Request, Requests, Toplevel};
 use crate::icu;
 use crate::natives;
 use crate::ops::{Detached, Op, Pending};
 use crate::timers::Timers;
+use crate::window_icons::WindowIcons;
 use adler_apps::{AppChanges, Apps};
 
 pub struct ScriptKey<'a> {
@@ -36,7 +38,7 @@ pub struct Script {
     callbacks: HashMap<&'static str, v8::Global<v8::Function>>,
     nodes: HashMap<u32, Node>,
     pub(crate) ids: HashMap<Node, u32>,
-    images: Images,
+    window_icons: WindowIcons,
     represented: HashMap<u32, Node>,
     popups: HashMap<u32, PopupPlacement>,
     detached: HashMap<u32, Detached>,
@@ -89,7 +91,7 @@ impl Script {
             callbacks: HashMap::new(),
             nodes: HashMap::new(),
             ids: HashMap::new(),
-            images: Images::default(),
+            window_icons: WindowIcons::default(),
             represented: HashMap::new(),
             popups: HashMap::new(),
             detached: HashMap::new(),
@@ -140,10 +142,19 @@ impl Script {
         })
     }
 
-    pub fn apps_changed(&mut self, scene: &mut Scene, changes: AppChanges) -> Result<bool, Error> {
+    pub fn apps_changed(
+        &mut self,
+        scene: &mut Scene,
+        pictures: &mut Pictures,
+        changes: AppChanges,
+    ) -> Result<bool, Error> {
         let apps = self.isolate.get_slot_mut::<Apps>().expect("set at startup");
         let updated = apps.invalidate(&changes);
-        let windows = self.images.refresh(scene, &changes);
+        let windows = self.window_icons.invalidate(&changes);
+        scene.reload_pictures(pictures, |source, failed| {
+            app_image(source)
+                && (failed && changes.retry_missing() || changes.changed_path(Path::new(source)))
+        });
         if updated {
             self.call("appsChanged", |_| smallvec![])?;
         }
@@ -165,10 +176,10 @@ impl Script {
                 (info.name.clone(), icon)
             })
             .collect();
-        self.images.forget_window_icons(toplevels);
+        self.window_icons.keep(toplevels);
         let window_icons: Vec<String> = toplevels
             .iter()
-            .map(|toplevel| self.images.window_icon(toplevel))
+            .map(|toplevel| self.window_icons.of(toplevel))
             .collect();
         self.call("toplevels", |scope| {
             let items: Vec<v8::Local<v8::Value>> = toplevels
@@ -361,12 +372,8 @@ impl Script {
             .launch(app_id, action, uris, token);
     }
 
-    pub fn image(&mut self, source: &str) -> Option<Image> {
-        self.images.load(source)
-    }
-
-    pub fn forget_image(&mut self, source: &str) {
-        self.images.forget(source);
+    pub fn picture(&self, source: &str) -> Option<Source> {
+        self.window_icons.source(source)
     }
 
     pub fn take_requests(&mut self) -> Vec<Request> {
@@ -480,7 +487,6 @@ impl Script {
                     };
                     let removed = scene.remove(node);
                     for node in removed {
-                        self.images.removed(node);
                         if let Some(id) = self.ids.remove(&node) {
                             self.nodes.remove(&id);
                             self.popups.remove(&id);
@@ -512,7 +518,10 @@ impl Script {
                 }
                 Op::Image(id, source, fit, tint) => {
                     if let Some(&node) = self.nodes.get(&id) {
-                        self.images.apply(scene, node, source, fit, tint);
+                        let picture =
+                            self.picture(&source)
+                                .map(|source| Picture { source, fit, tint });
+                        scene.set_image(node, picture);
                     }
                 }
                 Op::Preview(id, toplevel) => {
@@ -588,6 +597,10 @@ impl Script {
         scope.perform_microtask_checkpoint();
         Ok(())
     }
+}
+
+fn app_image(source: &str) -> bool {
+    source.starts_with('/') && (source.contains("/icons/hicolor/") || source.contains("/pixmaps/"))
 }
 
 pub(crate) fn parse_json_or_null<'s>(

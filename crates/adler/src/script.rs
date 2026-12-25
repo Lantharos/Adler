@@ -116,7 +116,8 @@ pub fn run_script(
                 Event::Due => {
                     if refresh.is_some_and(|deadline| deadline <= Instant::now()) {
                         refresh = None;
-                        if script.apps_changed(app.scene(), std::mem::take(&mut changes))? {
+                        let changes = std::mem::take(&mut changes);
+                        if script.apps_changed(&mut app.scene, &mut app.pictures, changes)? {
                             relist(&app, &mut script, &mut last_launching)?;
                         }
                     }
@@ -266,7 +267,7 @@ pub fn run_script(
                     let token = window.activation_token(None);
                     adler_script::run(&command, token.as_deref());
                 }
-                Request::ForgetImage(source) => script.forget_image(&source),
+                Request::ForgetImage(source) => app.pictures.forget(&source),
                 Request::CopyFile(path, mime) => {
                     if let Some(bytes) = read_copy_file(&path) {
                         window.copy(&mime, bytes);
@@ -274,9 +275,10 @@ pub fn run_script(
                 }
                 Request::GiveFiles(uris, icon) => {
                     let agent = std::mem::take(&mut app.agent_giving);
-                    let window = app.window_mut();
-                    let icon = icon.and_then(|source| script.image(&source));
-                    window.give_files(
+                    let icon = icon
+                        .and_then(|source| script.picture(&source))
+                        .and_then(|source| app.pictures.load(&source, [DragIcon::PIXELS; 2]));
+                    app.window.give_files(
                         agent,
                         &uris,
                         icon.as_ref().map(|icon| DragIcon {

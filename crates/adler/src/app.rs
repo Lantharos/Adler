@@ -1,9 +1,10 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::os::fd::AsFd;
 use std::rc::Rc;
 
 use adler_render::{NewTarget, Presentation, Renderer, Slot};
-use adler_scene::{Inked, LayerPlacement, Node, Pen, PointerEvent, Scene};
+use adler_scene::{Inked, LayerPlacement, Node, Pen, Pictures, PointerEvent, Scene};
 use adler_text::{GlyphAtlas, TextSystem};
 use adler_wayland::{
     Dmabuf, DropSide, Frame, GlassArea, GlassDrop, GlassLens, GlassMaterial, GlassScheme,
@@ -132,6 +133,7 @@ pub struct App {
     pub(crate) scene: Scene,
     pub(crate) text: Rc<RefCell<TextSystem>>,
     atlas: GlyphAtlas,
+    pub(crate) pictures: Pictures,
     pub(crate) surfaces: HashMap<SurfaceId, Shown>,
     pub(crate) dismissed: HashSet<Node>,
     dismiss_press: bool,
@@ -174,6 +176,7 @@ impl App {
             scene,
             text,
             atlas: GlyphAtlas::new(ATLAS_SIZE),
+            pictures: Pictures::new()?,
             surfaces: HashMap::from([(
                 SurfaceId::MAIN,
                 Shown {
@@ -232,14 +235,17 @@ impl App {
                 .fds
                 .iter()
                 .copied()
-                .chain([self.renderer.releases()])
+                .chain([self.renderer.releases(), self.pictures.as_fd()])
                 .chain(access)
                 .collect(),
         })?;
         if changes.ready.contains(&feeds) {
             self.renderer.clear_releases()?;
         }
-        let access_ready = changes.ready.contains(&(feeds + 1));
+        if changes.ready.contains(&(feeds + 1)) {
+            self.scene.pictures_ready(&mut self.pictures);
+        }
+        let access_ready = changes.ready.contains(&(feeds + 2));
         changes.ready.retain(|index| *index < feeds);
         for reply in changes.inspections {
             crate::tandem::reply(
@@ -603,9 +609,12 @@ impl App {
         {
             access.update(&self.scene, &self.window);
         }
-        let list = self
-            .scene
-            .paint(root, self.window.scale(id), &mut self.atlas);
+        let list = self.scene.paint(
+            root,
+            self.window.scale(id),
+            &mut self.atlas,
+            &mut self.pictures,
+        );
         if let Some(region) = list.popup_input {
             let shown = self.surfaces.get_mut(&id).expect("drawing an open popup");
             if shown.popup_input != Some(region) {
