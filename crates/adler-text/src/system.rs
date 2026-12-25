@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use parley::{
     Alignment, AlignmentOptions, FontContext, FontFamilyName, FontWeight, GenericFamily, Layout,
@@ -22,6 +22,7 @@ pub enum TextAlign {
 const TABULAR: &str = "\"tnum\" on";
 const PLAIN_CODE: &str = "\"calt\" off, \"liga\" off";
 const TABULAR_CODE: &str = "\"tnum\" on, \"calt\" off, \"liga\" off";
+const MAX_CACHED_ELLIPSES: usize = 64;
 const MAX_INTERNED_FAMILIES: usize = 256;
 const MAX_FAMILY_NAME_LEN: usize = 128;
 
@@ -82,6 +83,7 @@ impl Default for TextStyle {
 pub struct TextSystem {
     fonts: FontContext,
     layouts: LayoutContext<()>,
+    ellipses: Vec<(TextStyle, Arc<Layout<()>>)>,
 }
 
 impl Default for TextSystem {
@@ -89,6 +91,7 @@ impl Default for TextSystem {
         Self {
             fonts: FontContext::new(),
             layouts: LayoutContext::new(),
+            ellipses: Vec::new(),
         }
     }
 }
@@ -99,12 +102,24 @@ impl TextSystem {
         let unconstrained_width = layout.width();
         TextLayout {
             layout,
-            ellipsis: style.truncate.then(|| self.shape(ELLIPSIS, style)),
+            ellipsis: style.truncate.then(|| self.ellipsis(style)),
             max_width: None,
             aligned_in: unconstrained_width,
             unconstrained_width,
             align: style.align,
         }
+    }
+
+    fn ellipsis(&mut self, style: TextStyle) -> Arc<Layout<()>> {
+        if let Some((_, known)) = self.ellipses.iter().find(|(known, _)| *known == style) {
+            return known.clone();
+        }
+        if self.ellipses.len() == MAX_CACHED_ELLIPSES {
+            self.ellipses.clear();
+        }
+        let shaped = Arc::new(self.shape(ELLIPSIS, style));
+        self.ellipses.push((style, shaped.clone()));
+        shaped
     }
 
     fn shape(&mut self, text: &str, style: TextStyle) -> Layout<()> {
@@ -163,7 +178,7 @@ pub struct PlacedGlyph {
 
 pub struct TextLayout {
     layout: Layout<()>,
-    ellipsis: Option<Layout<()>>,
+    ellipsis: Option<Arc<Layout<()>>>,
     max_width: Option<f32>,
     aligned_in: f32,
     unconstrained_width: f32,

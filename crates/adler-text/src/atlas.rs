@@ -17,6 +17,7 @@ const SIZE_STEPS: f32 = 4.0;
 const PADDING: u32 = 1;
 const COLOR_IDS: u64 = 1 << 63;
 const MAX_COLOR_GLYPHS: usize = 512;
+const KEPT_COLOR_GLYPHS: usize = MAX_COLOR_GLYPHS * 3 / 4;
 const SOURCES: [Source; 2] = [Source::ColorBitmap(StrikeWith::BestFit), Source::Outline];
 
 static NEXT_COLOR: AtomicU64 = AtomicU64::new(0);
@@ -121,6 +122,17 @@ impl<'a> Face<'a> {
     }
 }
 
+struct Cached {
+    glyph: Option<Rasterized>,
+    used: u64,
+}
+
+impl Cached {
+    fn is_color(&self) -> bool {
+        matches!(self.glyph, Some(Rasterized::Color(_)))
+    }
+}
+
 struct Shelf {
     y: u32,
     height: u32,
@@ -131,7 +143,8 @@ pub struct GlyphAtlas {
     size: u32,
     pixels: Vec<u8>,
     shelves: Vec<Shelf>,
-    glyphs: HashMap<GlyphKey, Option<Rasterized>>,
+    glyphs: HashMap<GlyphKey, Cached>,
+    lookups: u64,
     has_color: HashMap<(u64, u32), bool>,
     color_glyphs: usize,
     dirty: Option<DirtyRect>,
@@ -148,6 +161,7 @@ impl GlyphAtlas {
             pixels: vec![0; len],
             shelves: Vec::new(),
             glyphs: HashMap::default(),
+            lookups: 0,
             has_color: HashMap::default(),
             color_glyphs: 0,
             dirty: None,
@@ -178,9 +192,6 @@ impl GlyphAtlas {
     }
 
     pub fn maintain(&mut self) {
-        if !self.needs_reset && self.color_glyphs <= MAX_COLOR_GLYPHS {
-            return;
-        }
         if self.needs_reset {
             self.pixels.fill(0);
             self.shelves.clear();
@@ -194,53 +205,75 @@ impl GlyphAtlas {
                 height: self.size,
             });
             self.epoch += 1;
-            return;
+        } else if self.color_glyphs > MAX_COLOR_GLYPHS {
+            self.evict_color_glyphs();
         }
+    }
+
+    fn evict_color_glyphs(&mut self) {
+        let mut used: Vec<u64> = self
+            .glyphs
+            .values()
+            .filter(|cached| cached.is_color())
+            .map(|cached| cached.used)
+            .collect();
+        let evicted = used.len() - KEPT_COLOR_GLYPHS;
+        let oldest_kept = *used.select_nth_unstable(evicted).1;
         self.glyphs
-            .retain(|_, glyph| !matches!(glyph, Some(Rasterized::Color(_))));
-        self.color_glyphs = 0;
+            .retain(|_, cached| !cached.is_color() || cached.used >= oldest_kept);
+        self.color_glyphs = KEPT_COLOR_GLYPHS;
     }
 
     pub(crate) fn glyph(&mut self, face: &Face<'_>, glyph: u32, offset: f32) -> Option<Rasterized> {
-        let subpixel = (offset * SUBPIXEL_STEPS)
-            .floor()
-            .clamp(0.0, SUBPIXEL_STEPS - 1.0) as u8;
+        let font = face.font;
+        let has_color = *self
+            .has_color
+            .entry((font.data.id(), font.index))
+            .or_insert_with(|| color::has_color_table(font.data.as_ref(), font.index));
+        let subpixel = if has_color {
+            0
+        } else {
+            (offset * SUBPIXEL_STEPS)
+                .floor()
+                .clamp(0.0, SUBPIXEL_STEPS - 1.0) as u8
+        };
         let key = GlyphKey {
             face: face.key,
             glyph,
             subpixel,
         };
-        if let Some(found) = self.glyphs.get(&key) {
-            return found.clone();
+        self.lookups += 1;
+        if let Some(found) = self.glyphs.get_mut(&key) {
+            found.used = self.lookups;
+            return found.glyph.clone();
         }
-        match self.rasterize(face, glyph, subpixel) {
-            RasterizeOutcome::Placed(placed) => {
-                if matches!(placed, Rasterized::Color(_)) {
-                    self.color_glyphs += 1;
-                }
-                self.glyphs.insert(key, Some(placed.clone()));
-                Some(placed)
-            }
-            RasterizeOutcome::Empty => {
-                self.glyphs.insert(key, None);
-                None
-            }
+        let placed = match self.rasterize(face, glyph, subpixel, has_color) {
+            RasterizeOutcome::Placed(placed) => Some(placed),
+            RasterizeOutcome::Empty => None,
             RasterizeOutcome::Full => {
                 self.needs_reset = true;
-                None
+                return None;
             }
-        }
+        };
+        let cached = Cached {
+            glyph: placed.clone(),
+            used: self.lookups,
+        };
+        self.color_glyphs += usize::from(cached.is_color());
+        self.glyphs.insert(key, cached);
+        placed
     }
 
-    fn rasterize(&mut self, face: &Face<'_>, glyph: u32, subpixel: u8) -> RasterizeOutcome {
+    fn rasterize(
+        &mut self,
+        face: &Face<'_>,
+        glyph: u32,
+        subpixel: u8,
+        has_color: bool,
+    ) -> RasterizeOutcome {
         let &Face {
             font, coords, size, ..
         } = face;
-        let font_key = (font.data.id(), font.index);
-        let has_color = *self
-            .has_color
-            .entry(font_key)
-            .or_insert_with(|| color::has_color_table(font.data.as_ref(), font.index));
         if has_color
             && let Some(painted) = color::paint(font.data.as_ref(), font.index, coords, glyph, size)
         {
