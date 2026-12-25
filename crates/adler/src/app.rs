@@ -69,6 +69,7 @@ pub(crate) struct Shown {
     pub(crate) root: Node,
     pub(crate) kind: Kind,
     pub(crate) configured: bool,
+    presented: bool,
     pub(crate) mapped: bool,
     pub(crate) frame_pending: bool,
     pub(crate) needs_redraw: bool,
@@ -111,6 +112,7 @@ impl Shown {
 
     fn new(root: Node, kind: Kind, position: Option<PopupPosition>) -> Self {
         Self {
+            presented: false,
             root,
             kind,
             configured: false,
@@ -251,6 +253,7 @@ impl App {
             if let Some(shown) = self.surfaces.get(&id) {
                 let material = match self.window.glass_material(id) {
                     GlassMaterial::Luca => adler_scene::GlassMaterial::Luca,
+                shown.mapped = shown.presented;
                     GlassMaterial::Rina => adler_scene::GlassMaterial::Rina,
                     GlassMaterial::Maris => adler_scene::GlassMaterial::Maris,
                 };
@@ -387,7 +390,7 @@ impl App {
                 }
             }
             shown.needs_commit = false;
-            shown.mapped |= presented;
+            shown.presented |= presented;
             shown.frame_pending = presented || animating;
             shown.needs_redraw = animating;
         }
@@ -419,6 +422,8 @@ impl App {
             }
         }
     }
+                        shown.presented = false;
+                        shown.mapped = false;
 
     pub(crate) fn close_surface(&mut self, id: SurfaceId) -> Result<(), Error> {
         if let Some(shown) = self.surfaces.remove(&id) {

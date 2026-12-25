@@ -62,7 +62,8 @@ impl App {
         let Some(parent) = self.surface_of(self.scene.root_of(popup.anchor)) else {
             return Ok(false);
         };
-        if !self.surfaces[&parent].mapped {
+        let over = &self.surfaces[&parent];
+        if !over.mapped && !(over.kind == Kind::Decoration && over.configured) {
             return Ok(false);
         }
         self.layout_surface(parent);
