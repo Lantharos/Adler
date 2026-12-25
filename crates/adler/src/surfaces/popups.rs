@@ -78,7 +78,7 @@ impl App {
             return Ok(false);
         };
         self.scene
-            .compute(popup.root, None, &mut self.text.borrow_mut());
+            .compute(popup.root, None, &mut self.fonts.borrow_mut());
         match open {
             Some(id) => {
                 if self.surfaces[&id].needs_commit && self.scene.resizing(popup.root) {

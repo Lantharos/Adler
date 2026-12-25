@@ -1,10 +1,8 @@
-use std::cell::RefCell;
 use std::fmt::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
-use std::rc::Rc;
 
-use adler_scene::TextSystem;
+use adler_scene::Fonts;
 
 mod desktop;
 
@@ -17,9 +15,6 @@ use adler_apps::{AppInfo, Apps};
 
 #[derive(Default)]
 pub(crate) struct Quit(pub(crate) bool);
-
-#[derive(Default)]
-pub(crate) struct Fonts(pub(crate) Rc<RefCell<TextSystem>>);
 
 pub(crate) fn install<'s>(
     scope: &mut v8::PinScope<'s, '_>,
@@ -488,7 +483,7 @@ fn measure_text(
 ) {
     let text = arguments.get(0).to_rust_string_lossy(scope);
     let style = Props::typography(scope, arguments.get(1)).style();
-    let fonts = scope.get_slot::<Fonts>().expect("set at startup").0.clone();
+    let fonts = scope.get_slot::<Fonts>().expect("set at startup").clone();
     let mut layout = fonts.borrow_mut().layout(&text, style);
     let width = arguments.get(2);
     if width.is_number() {

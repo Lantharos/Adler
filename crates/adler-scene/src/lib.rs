@@ -17,7 +17,7 @@ mod scene;
 mod structure;
 mod typography;
 
-pub use adler_text::{FontFamily, Ink, TextAlign, TextSystem, family};
+pub use adler_text::{FontFamily, Fonts, Ink, TextAlign, TextSystem, family};
 pub use color::Color;
 pub use display::{
     Batch, BatchKind, DisplayList, GlassArea, GlassDrop, GlassMaterial, GlassScheme, GlyphQuad,

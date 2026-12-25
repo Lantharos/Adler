@@ -1,11 +1,9 @@
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::os::fd::AsFd;
-use std::rc::Rc;
 
 use adler_render::{NewTarget, Presentation, Renderer, Slot};
-use adler_scene::{Inked, LayerPlacement, Node, Pen, Pictures, PointerEvent, Scene};
-use adler_text::{GlyphAtlas, TextSystem};
+use adler_scene::{Inked, LayerPlacement, Node, Pictures, PointerEvent, Scene};
+use adler_text::{Fonts, GlyphAtlas};
 use adler_wayland::{
     Dmabuf, DropSide, Frame, GlassArea, GlassDrop, GlassLens, GlassMaterial, GlassScheme,
     InputEvent, Key, LockKeys, Modifiers, Motion, Placement, PopupPosition, PreviewArea, Role,
@@ -132,7 +130,7 @@ pub struct App {
     pub(crate) window: Window,
     pub(crate) renderer: Renderer,
     pub(crate) scene: Scene,
-    pub(crate) text: Rc<RefCell<TextSystem>>,
+    pub(crate) fonts: Fonts,
     atlas: GlyphAtlas,
     pub(crate) pictures: Pictures,
     pub(crate) surfaces: HashMap<SurfaceId, Shown>,
@@ -148,14 +146,15 @@ pub struct App {
 
 impl App {
     pub fn new(options: AppOptions, scene: Scene) -> Result<Self, Error> {
-        Self::with_text(options, scene, Rc::default())
+        let (app, ()) = Self::start(options, Fonts::find(), || Ok((scene, ())))?;
+        Ok(app)
     }
 
-    pub(crate) fn with_text(
+    pub(crate) fn start<T>(
         options: AppOptions,
-        scene: Scene,
-        text: Rc<RefCell<TextSystem>>,
-    ) -> Result<Self, Error> {
+        fonts: Fonts,
+        prepare: impl FnOnce() -> Result<(Scene, T), Error>,
+    ) -> Result<(Self, T), Error> {
         let title = match &options.role {
             Role::Toplevel { title, .. } => Some(title.clone()),
             _ => None,
@@ -167,16 +166,22 @@ impl App {
             list_toplevels: options.list_toplevels,
             reopen_lost: options.reopen_lost,
         })?;
-        let mut renderer =
-            Renderer::new(window.main_device(), window.preferred_formats(), ATLAS_SIZE)?;
+        let (device, formats) = (window.main_device(), window.preferred_formats());
+        let (renderer, prepared) = std::thread::scope(|scope| {
+            let renderer = scope.spawn(|| Renderer::new(device, formats, ATLAS_SIZE));
+            let prepared = prepare();
+            (renderer.join(), prepared)
+        });
+        let (scene, rest) = prepared?;
+        let mut renderer = renderer.expect("starting the renderer doesn't panic")?;
         renderer.add_surface(SurfaceId::MAIN.0, window.physical_size(SurfaceId::MAIN));
         let root = scene.root();
-        Ok(Self {
+        let app = Self {
             access: title.map(Bridge::new).transpose()?,
             window,
             renderer,
             scene,
-            text,
+            fonts,
             atlas: GlyphAtlas::new(ATLAS_SIZE),
             pictures: Pictures::new()?,
             surfaces: HashMap::from([(
@@ -195,7 +200,8 @@ impl App {
             held: None,
             hovers: Vec::new(),
             placed: HashMap::new(),
-        })
+        };
+        Ok((app, rest))
     }
 
     pub fn finish(&mut self) -> Result<(), Error> {
@@ -479,7 +485,7 @@ impl App {
             let (width, height) = self.window.logical_size(id);
             (width as f32, height as f32)
         });
-        self.scene.compute(root, size, &mut self.text.borrow_mut());
+        self.scene.compute(root, size, &mut self.fonts.borrow_mut());
     }
 
     fn draw(&mut self, id: SurfaceId, slot: Slot) -> Result<bool, Error> {

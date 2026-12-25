@@ -4,7 +4,7 @@ use std::os::fd::AsFd;
 use std::time::{Duration, Instant};
 
 use adler_scene::taffy::prelude::*;
-use adler_scene::{Node, Scene, Visual};
+use adler_scene::{Fonts, Node, Scene, Visual};
 use adler_script::{
     AppChanges, AppWatch, Cursor, Interface, ListedProperty, ListedSource, Request, ScreenOutput,
     Script, ScriptKey, Toplevel,
@@ -25,6 +25,7 @@ pub fn run_script(
     interface: Interface,
     mut feeds: Vec<Box<dyn Feed>>,
 ) -> Result<(), Error> {
+    let fonts = Fonts::find();
     let mut scene = Scene::new(
         Style {
             size: Size {
@@ -42,16 +43,16 @@ pub fn run_script(
         .transpose()?;
     let mut changes = AppChanges::default();
     let mut refresh = None;
-    let mut script = {
+    let (mut app, mut script) = App::start(options, fonts.clone(), || {
         let first: Vec<Update> = feeds.iter_mut().flat_map(|feed| feed.read()).collect();
         let topics: Vec<_> = first
             .iter()
             .map(|update| (update.topic, update.json.as_str()))
             .collect();
-        Script::new(interface, &topics)?
-    };
-    script.apply(&mut scene);
-    let mut app = App::with_text(options, scene, script.fonts())?;
+        let mut script = Script::new(interface, &topics, fonts)?;
+        script.apply(&mut scene);
+        Ok((scene, script))
+    })?;
     let mut last_launching: Option<Vec<String>> = None;
     let mut watched = Vec::with_capacity(feeds.len());
     loop {

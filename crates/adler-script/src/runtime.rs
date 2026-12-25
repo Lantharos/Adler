@@ -1,11 +1,9 @@
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
-use std::rc::Rc;
 
 use adler_engine::{Interface, Tasks};
 use adler_scene::taffy::Style;
-use adler_scene::{Element, Node, Picture, Pictures, PopupPlacement, Scene, Source, TextSystem};
+use adler_scene::{Element, Fonts, Node, Picture, Pictures, PopupPlacement, Scene, Source};
 use smallvec::{SmallVec, smallvec};
 
 use std::time::Instant;
@@ -58,7 +56,7 @@ extern "C" fn on_promise_reject(message: v8::PromiseRejectMessage) {
 }
 
 impl Script {
-    pub fn new(interface: Interface, feeds: &[(&str, &str)]) -> Result<Self, Error> {
+    pub fn new(interface: Interface, feeds: &[(&str, &str)], fonts: Fonts) -> Result<Self, Error> {
         let tasks = adler_engine::start();
         let mut isolate =
             v8::Isolate::new(v8::CreateParams::default().heap_limits(0, MAX_HEAP_BYTES));
@@ -70,7 +68,7 @@ impl Script {
         isolate.set_slot(Timers::default());
         isolate.set_slot(Failures::default());
         isolate.set_slot(natives::Quit::default());
-        isolate.set_slot(natives::Fonts::default());
+        isolate.set_slot(fonts);
         let (context, adler) = {
             v8::scope!(let scope, &mut isolate);
             let context = v8::Context::new(scope, Default::default());
@@ -221,14 +219,6 @@ impl Script {
                 .collect();
             smallvec![v8::Array::new_with_elements(scope, &ids).into()]
         })
-    }
-
-    pub fn fonts(&self) -> Rc<RefCell<TextSystem>> {
-        self.isolate
-            .get_slot::<natives::Fonts>()
-            .expect("set at startup")
-            .0
-            .clone()
     }
 
     pub fn quitting(&self) -> bool {

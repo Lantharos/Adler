@@ -14,6 +14,8 @@ pub(crate) struct HostBuffer {
     usage: vk::BufferUsageFlags,
 }
 
+unsafe impl Send for HostBuffer {}
+
 impl HostBuffer {
     pub(crate) fn new(
         gpu: &Gpu,
