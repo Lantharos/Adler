@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use adler_render::{NewTarget, Presentation, Renderer};
+use adler_render::{NewTarget, Presentation, Renderer, Slot};
 use adler_scene::{Inked, LayerPlacement, Node, Pen, PointerEvent, Scene};
 use adler_text::{GlyphAtlas, TextSystem};
 use adler_wayland::{
@@ -12,6 +12,7 @@ use adler_wayland::{
 };
 
 use crate::Error;
+use crate::accessibility::Bridge;
 use crate::decorations::BarPointer;
 
 const ATLAS_SIZE: u32 = 2048;
@@ -125,7 +126,7 @@ impl Shown {
 }
 
 pub struct App {
-    access: Option<crate::accessibility::Bridge>,
+    access: Option<Bridge>,
     pub(crate) agent_giving: bool,
     pub(crate) window: Window,
     pub(crate) renderer: Renderer,
@@ -165,7 +166,7 @@ impl App {
         renderer.add_surface(SurfaceId::MAIN.0, window.physical_size(SurfaceId::MAIN));
         let root = scene.root();
         Ok(Self {
-            access: title.map(crate::accessibility::Bridge::new).transpose()?,
+            access: title.map(Bridge::new).transpose()?,
             window,
             renderer,
             scene,
@@ -212,10 +213,23 @@ impl App {
     }
 
     pub fn wait(&mut self, wake: Wake<'_>) -> Result<Option<Vec<Event>>, Error> {
-        let (changes, access_ready) = match &self.access {
-            Some(access) => access.wait(&mut self.window, wake)?,
-            None => (self.window.wait(wake)?, false),
-        };
+        let feeds = wake.fds.len();
+        let access = self.access.as_ref().map(Bridge::requests);
+        let mut changes = self.window.wait(Wake {
+            deadline: wake.deadline,
+            fds: wake
+                .fds
+                .iter()
+                .copied()
+                .chain([self.renderer.releases()])
+                .chain(access)
+                .collect(),
+        })?;
+        if changes.ready.contains(&feeds) {
+            self.renderer.clear_releases()?;
+        }
+        let access_ready = changes.ready.contains(&(feeds + 1));
+        changes.ready.retain(|index| *index < feeds);
         for reply in changes.inspections {
             crate::tandem::reply(
                 reply.into(),
@@ -358,8 +372,12 @@ impl App {
             if !shown.needs_redraw || shown.frame_pending || !shown.configured {
                 continue;
             }
-            let presented = self.draw(id)?;
-            let animating = self.scene.animating(self.surfaces[&id].root);
+            let Some(slot) = self.renderer.next_slot(id.0)? else {
+                continue;
+            };
+            let presented = self.draw(id, slot)?;
+            let root = self.surfaces[&id].root;
+            let animating = self.scene.animating(root);
             let shown = self.surfaces.get_mut(&id).expect("listed above");
             if !presented {
                 if animating {
@@ -554,7 +572,7 @@ impl App {
         self.scene.compute(root, size, &mut self.text.borrow_mut());
     }
 
-    fn draw(&mut self, id: SurfaceId) -> Result<bool, Error> {
+    fn draw(&mut self, id: SurfaceId, slot: Slot) -> Result<bool, Error> {
         let root = self.surfaces[&id].root;
         self.layout_surface(id);
         if self.hidden(id) {
@@ -633,7 +651,7 @@ impl App {
         self.window.set_previews(id, &previews);
         let presentation = self
             .renderer
-            .render(id.0, &list, &mut self.atlas, [0.0; 4])?;
+            .render(slot, &list, &mut self.atlas, [0.0; 4])?;
         self.release_buffers();
         for target in self.renderer.take_new_targets() {
             share(&mut self.window, target);

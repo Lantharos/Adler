@@ -10,6 +10,6 @@ mod renderer;
 mod textures;
 
 pub use present::{NewTarget, TargetPlane};
-pub use renderer::{Presentation, Renderer};
+pub use renderer::{Presentation, Renderer, Slot};
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;

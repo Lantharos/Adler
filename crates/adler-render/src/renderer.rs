@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::os::fd::{FromRawFd, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd, FromRawFd, OwnedFd};
 
 use adler_scene::{DisplayList, Region};
 use adler_text::GlyphAtlas;
@@ -11,7 +11,7 @@ use crate::draw::Draw;
 use crate::frame::Frame;
 use crate::gpu::Gpu;
 use crate::pipelines::Pipelines;
-use crate::present::{Format, NewTarget, Surface, Target, WarmTargets};
+use crate::present::{Format, NewTarget, Releases, Surface, Target, WarmTargets};
 use crate::textures::Textures;
 
 const FRAMES_IN_FLIGHT: usize = 2;
@@ -22,6 +22,11 @@ pub struct Presentation {
     pub release: u64,
     pub damage: Vec<Region>,
     pub extent: (u32, u32),
+}
+
+pub struct Slot {
+    surface: u32,
+    index: usize,
 }
 
 pub struct Renderer {
@@ -36,6 +41,7 @@ pub struct Renderer {
     next_target: u32,
     new_targets: Vec<NewTarget>,
     warm: WarmTargets,
+    releases: Releases,
     retired: Vec<u32>,
     retiring: Vec<Target>,
 }
@@ -62,6 +68,7 @@ impl Renderer {
             next_target: 0,
             new_targets: Vec::new(),
             warm: WarmTargets::default(),
+            releases: Releases::new()?,
             retired: Vec::new(),
             retiring: Vec::new(),
         })
@@ -120,9 +127,27 @@ impl Renderer {
         std::mem::take(&mut self.retired)
     }
 
+    pub fn releases(&self) -> BorrowedFd<'_> {
+        self.releases.as_fd()
+    }
+
+    pub fn clear_releases(&self) -> Result<(), Error> {
+        self.releases.clear()
+    }
+
+    pub fn next_slot(&mut self, surface: u32) -> Result<Option<Slot>, Error> {
+        let target_pool = pool(&mut self.surfaces, surface);
+        self.warm.restore(&self.gpu, target_pool)?;
+        let index = target_pool.next_target(&self.gpu)?;
+        if index.is_none() {
+            self.releases.watch(&self.gpu, &mut target_pool.targets)?;
+        }
+        Ok(index.map(|index| Slot { surface, index }))
+    }
+
     pub fn render(
         &mut self,
-        surface: u32,
+        Slot { surface, index }: Slot,
         list: &DisplayList,
         atlas: &mut GlyphAtlas,
         clear: [f32; 4],
@@ -146,15 +171,20 @@ impl Renderer {
                 .iter()
                 .fold(Region::default(), |all, region| all.union(*region)),
         );
-        self.warm.restore(target_pool);
-        let (index, shared) =
-            target_pool.free_target(&self.gpu, &self.format, &mut self.next_target)?;
+        if index == target_pool.targets.len() {
+            let (target, shared) = Target::new(
+                &self.gpu,
+                self.next_target,
+                target_pool.capacity,
+                &self.format,
+            )?;
+            self.next_target += 1;
+            target_pool.targets.push(target);
+            self.new_targets.push(shared);
+        }
         let region = target_pool
             .history
             .since(target_pool.targets[index].rendered, full);
-        if let Some(shared) = shared {
-            self.new_targets.push(shared);
-        }
         self.record_and_submit(surface, index, list, atlas, region, clear)?;
 
         self.current = (self.current + 1) % FRAMES_IN_FLIGHT;
