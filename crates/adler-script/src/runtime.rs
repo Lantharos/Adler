@@ -19,7 +19,7 @@ use adler_apps::{AppChanges, Apps};
 
 pub struct ScriptKey<'a> {
     pub name: &'a str,
-    pub text: Option<char>,
+    pub text: Option<&'a str>,
     pub shift: bool,
     pub ctrl: bool,
     pub alt: bool,
@@ -118,8 +118,8 @@ impl Script {
                 .into();
             set(scope, "key", name);
             let text = match key.text {
-                Some(text) => v8::String::new(scope, text.encode_utf8(&mut [0; 4]))
-                    .expect("one character")
+                Some(text) => v8::String::new(scope, text)
+                    .expect("typed text is short")
                     .into(),
                 None => v8::null(scope).into(),
             };

@@ -35,7 +35,7 @@ wayland-client = "0.31"
 kestrel-protocols = { git = "https://github.com/Lantharos/Kestrel", features = ["client"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
-kbvm = "0.2"
+kbvm = { version = "0.2", features = ["compose"] }
 libc = "0.2"
 rustix = { version = "1.1", features = ["event", "fs", "mm", "pipe"] }
 

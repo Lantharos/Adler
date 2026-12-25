@@ -58,7 +58,7 @@ impl Dispatch<wl_seat::WlSeat, ()> for State {
             if keyboard.version() >= 3 {
                 keyboard.release();
             }
-            state.keyboard.stop_repeat();
+            state.keyboard.leave();
             state.keyboard_surface = None;
         }
     }
@@ -245,7 +245,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
             }
             wl_keyboard::Event::Leave { .. } => {
                 state.keyboard_surface = None;
-                state.keyboard.stop_repeat();
+                state.keyboard.leave();
             }
             _ => {}
         }

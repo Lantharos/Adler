@@ -130,7 +130,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, Agent> for State {
                 state.agent.focus = state.surface_ids.get(&surface.id()).copied()
             }
             Leave { .. } => {
-                keys.stop_repeat();
+                keys.leave();
                 state.agent.focus = None;
             }
             RepeatInfo { rate, delay } => keys.set_repeat(rate, delay),
