@@ -551,12 +551,7 @@ impl App {
             depth: drop.depth,
             progress: drop.progress,
         });
-        if self.window.set_glass(id, &glass, &lenses, drop) {
-            self.surfaces
-                .get_mut(&id)
-                .expect("drawing an open surface")
-                .needs_commit = true;
-        }
+        let glass_changed = self.window.set_glass(id, &glass, &lenses, drop);
         let previews: Vec<PreviewArea> = list
             .previews
             .iter()
@@ -567,7 +562,12 @@ impl App {
                 opacity: area.opacity,
             })
             .collect();
-        self.window.set_previews(id, &previews);
+        if self.window.set_previews(id, &previews) | glass_changed {
+            self.surfaces
+                .get_mut(&id)
+                .expect("drawing an open surface")
+                .needs_commit = true;
+        }
         let presentation = self
             .renderer
             .render(slot, &list, &mut self.atlas, [0.0; 4])?;

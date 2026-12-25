@@ -119,7 +119,7 @@ impl Window {
                 .bind::<kestrel_glass_manager_v1::KestrelGlassManagerV1, _, _>(&qh, 1..=1, ())
                 .ok(),
             window_manager: globals.bind(&qh, 3..=3, ()).ok(),
-            window_previews: globals.bind(&qh, 1..=3, ()).ok(),
+            window_previews: globals.bind(&qh, 3..=3, ()).ok(),
             wm_base: globals.bind(&qh, 3..=6, ()).ok(),
             seat: globals.bind::<wl_seat::WlSeat, _, _>(&qh, 1..=9, ())?,
         };
@@ -174,7 +174,7 @@ impl Window {
         state.surface_ids.insert(main.object(), SurfaceId::MAIN);
         if options.list_toplevels {
             let list: ExtForeignToplevelListV1 = globals.bind(&qh, 1..=1, ())?;
-            let decorations = globals.bind(&qh, 1..=2, ()).ok();
+            let decorations = globals.bind(&qh, 2..=2, ()).ok();
             let sheets = globals.bind(&qh, 1..=1, ()).ok();
             let controls: Option<KestrelToplevelControlManagerV1> =
                 globals.bind(&qh, 17..=17, ()).ok();
@@ -226,7 +226,7 @@ impl Window {
         let formats = state.formats.take().expect("the loop waited for formats");
         feedback.destroy();
         let reveal = (role.lock().is_some() || role.layer_shell().is_some())
-            .then(|| globals.bind(&qh, 1..=3, ()).ok())
+            .then(|| globals.bind(&qh, 3..=3, ()).ok())
             .flatten();
 
         Ok(Self {
@@ -655,11 +655,11 @@ impl Window {
             .set_glass(areas, lenses, drop, &self.globals, &qh)
     }
 
-    pub fn set_previews(&mut self, id: SurfaceId, areas: &[PreviewArea]) {
+    pub fn set_previews(&mut self, id: SurfaceId, areas: &[PreviewArea]) -> bool {
         let (Some(manager), Some(toplevels)) =
             (&self.globals.window_previews, &self.state.toplevels)
         else {
-            return;
+            return false;
         };
         let qh = self.queue.handle();
         let pane = self.panes.get_mut(&id).expect("the surface is open");
@@ -669,7 +669,7 @@ impl Window {
             toplevels,
             surface: &surface,
         };
-        pane.previews.set(areas, sources, &qh);
+        pane.previews.set(areas, sources, &qh)
     }
 
     pub fn add_buffer(&mut self, buffer: u32, image: Dmabuf, timeline: OwnedFd) {
