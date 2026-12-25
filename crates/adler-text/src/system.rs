@@ -101,7 +101,9 @@ impl TextSystem {
             layout,
             ellipsis: style.truncate.then(|| self.shape(ELLIPSIS, style)),
             max_width: None,
+            aligned_in: unconstrained_width,
             unconstrained_width,
+            align: style.align,
         }
     }
 
@@ -163,7 +165,9 @@ pub struct TextLayout {
     layout: Layout<()>,
     ellipsis: Option<Layout<()>>,
     max_width: Option<f32>,
+    aligned_in: f32,
     unconstrained_width: f32,
+    align: TextAlign,
 }
 
 impl TextLayout {
@@ -186,7 +190,23 @@ impl TextLayout {
 
     /// The box the glyphs' outlines cover, from the layout's top left corner.
     pub fn ink(&self) -> Ink {
-        ink_of(&self.layout)
+        let ink = ink_of(&self.layout);
+        Ink {
+            x: ink.x + self.shift(),
+            ..ink
+        }
+    }
+
+    fn shift(&self) -> f32 {
+        let Some(width) = self.max_width else {
+            return 0.0;
+        };
+        let share = match (self.align, self.layout.is_rtl()) {
+            (TextAlign::Start, false) | (TextAlign::End, true) => 0.0,
+            (TextAlign::Center, _) => 0.5,
+            (TextAlign::Start, true) | (TextAlign::End, false) => 1.0,
+        };
+        (width - self.aligned_in) * share
     }
 
     pub fn fit(&mut self, max_width: Option<f32>) {
@@ -198,6 +218,7 @@ impl TextLayout {
                     && max_width.is_none_or(|width| width >= self.unconstrained_width);
                 if !both_fit {
                     self.layout.break_all_lines(max_width);
+                    self.aligned_in = max_width.unwrap_or(self.unconstrained_width);
                 }
             }
         }
@@ -213,7 +234,7 @@ impl TextLayout {
         let Some((room, ellipsis)) = self.cut() else {
             place_glyphs(
                 &self.layout,
-                origin,
+                (origin.0 + self.shift(), origin.1),
                 scale,
                 f32::INFINITY,
                 atlas,
@@ -271,4 +292,40 @@ fn place_glyphs(
         }
     }
     end
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn left_edge(align: TextAlign, widths: &[f32]) -> f32 {
+        let mut layout = TextSystem::default().layout(
+            "Hello there",
+            TextStyle {
+                align,
+                ..TextStyle::default()
+            },
+        );
+        for &width in widths {
+            layout.fit(Some(width));
+        }
+        layout.ink().x
+    }
+
+    #[test]
+    fn text_that_fits_is_aligned_in_its_box() {
+        let start = left_edge(TextAlign::Start, &[400.0]);
+        let end = left_edge(TextAlign::End, &[400.0]);
+        let center = left_edge(TextAlign::Center, &[400.0]);
+        assert!(end > 300.0);
+        assert!((center - (start + end) / 2.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn text_that_wrapped_before_is_aligned_in_its_wider_box() {
+        assert_eq!(
+            left_edge(TextAlign::End, &[20.0, 200.0, 400.0]),
+            left_edge(TextAlign::End, &[400.0])
+        );
+    }
 }
