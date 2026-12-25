@@ -166,11 +166,7 @@ impl Renderer {
         if damage.is_empty() {
             return Ok(None);
         }
-        let frame_number = target_pool.history.record(
-            damage
-                .iter()
-                .fold(Region::default(), |all, region| all.union(*region)),
-        );
+        let frame_number = target_pool.history.record(&damage);
         if index == target_pool.targets.len() {
             let (target, shared) = Target::new(
                 &self.gpu,
@@ -182,10 +178,10 @@ impl Renderer {
             target_pool.targets.push(target);
             self.new_targets.push(shared);
         }
-        let region = target_pool
+        let regions = target_pool
             .history
             .since(target_pool.targets[index].rendered, full);
-        self.record_and_submit(surface, index, list, atlas, region, clear)?;
+        self.record_and_submit(surface, index, list, atlas, &regions, clear)?;
 
         self.current = (self.current + 1) % FRAMES_IN_FLIGHT;
         let target_pool = pool(&mut self.surfaces, surface);
@@ -211,7 +207,7 @@ impl Renderer {
         index: usize,
         list: &DisplayList,
         atlas: &mut GlyphAtlas,
-        region: Region,
+        regions: &[Region],
         clear: [f32; 4],
     ) -> Result<(), Error> {
         let frame = &mut self.frames[self.current];
@@ -252,7 +248,7 @@ impl Renderer {
             target,
             size: pool.size,
         }
-        .record(list, region, clear);
+        .record(list, regions, clear);
 
         let signals = [vk::SemaphoreSubmitInfo::default()
             .semaphore(frame.rendered)
