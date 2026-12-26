@@ -113,7 +113,7 @@ impl Window {
 
         state.panes.insert(SurfaceId::MAIN, PaneState::new(size));
         if let Ok(provider) = globals
-            .bind::<crate::semantics::adler_semantics_v1::AdlerSemanticsV1, _, _>(&qh, 1..=1, ())
+            .bind::<kestrel_protocols::semantics::client::adler_semantics_v1::AdlerSemanticsV1, _, _>(&qh, 1..=1, ())
         {
             provider.register(&main.surface);
         }
