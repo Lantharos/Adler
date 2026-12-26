@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use entry::{Entry, command_words, commands, data_dirs, entries, find_and_read, opens_files};
+use launch::Handed;
 use programs::is_field_code;
 
 const MAX_CACHED_APPS: usize = 1024;
@@ -104,6 +105,20 @@ impl Apps {
         uris: &[String],
         token: Option<&str>,
     ) {
+        self.start(app_id, action, uris, Handed::token(token));
+    }
+
+    /// Opens an app the person had open before, handing it the keys of the
+    /// windows it had so it can show in them what they showed.
+    pub fn reopen(&mut self, app_id: &str, windows: Option<&str>, token: Option<&str>) {
+        let handed = Handed {
+            windows: windows.map(str::to_owned),
+            ..Handed::token(token)
+        };
+        self.start(app_id, None, &[], handed);
+    }
+
+    fn start(&mut self, app_id: &str, action: Option<&str>, uris: &[String], handed: Handed) {
         let app_id = app_id.strip_suffix(".desktop").unwrap_or(app_id);
         let info = self.info(app_id);
         let exec = match action {
@@ -124,7 +139,7 @@ impl Apps {
             } else {
                 command
             };
-            launch::start(app_id, Some(&info.name), &command, folder, token);
+            launch::start(app_id, Some(&info.name), &command, folder, handed.clone());
         }
     }
 }

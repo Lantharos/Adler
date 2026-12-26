@@ -22,12 +22,28 @@ const UNKNOWN: &str = "org.freedesktop.Unknown";
 const OOM_SCORE_FILE: &CStr = c"/proc/self/oom_score_adj";
 const OOM_SCORE: &[u8] = b"200";
 const DISPLAY: &str = "WAYLAND_DISPLAY";
+const RESTORE_WINDOWS: &str = "SABINE_RESTORE_WINDOWS";
 const OWN_IDS: &str = "com.lantharos.";
 const OWN_PROGRAMS: &str = "/usr/lib/sabine/com.lantharos.";
 const OWN_PATH: &str = "/usr/local/bin:/usr/bin";
 const OWN_LAUNCHER: &str = "/usr/libexec/luft-launch";
 
 static LAUNCH_ENVIRONMENT: RwLock<Vec<(String, String)>> = RwLock::new(Vec::new());
+
+#[derive(Clone, Default)]
+pub(crate) struct Handed {
+    pub(crate) token: Option<String>,
+    pub(crate) windows: Option<String>,
+}
+
+impl Handed {
+    pub(crate) fn token(token: Option<&str>) -> Self {
+        Self {
+            token: token.map(str::to_owned),
+            windows: None,
+        }
+    }
+}
 
 pub(crate) fn is_own(app_id: &str) -> bool {
     app_id.starts_with(OWN_IDS)
@@ -60,13 +76,13 @@ pub fn spawn(command: &[String]) {
         .filter(|path| !program.contains('/') && path.is_file());
     let mut command = Command::new(beside.unwrap_or_else(|| PathBuf::from(program)));
     command.args(arguments).stdin(Stdio::null());
-    share_environment(&mut command, None);
+    share_environment(&mut command, &Handed::default());
     let started = start_detached(&mut command);
     report(&command, started);
 }
 
 pub fn run(command: &[String], token: Option<&str>) {
-    start(UNKNOWN, None, command, None, token);
+    start(UNKNOWN, None, command, None, Handed::token(token));
 }
 
 pub fn open(uri: &str, token: Option<&str>) {
@@ -81,7 +97,7 @@ pub(crate) fn start(
     name: Option<&str>,
     command: &[String],
     folder: Option<&Path>,
-    token: Option<&str>,
+    handed: Handed,
 ) {
     let Some((program, arguments)) = command.split_first() else {
         return;
@@ -99,7 +115,6 @@ pub(crate) fn start(
     }
     let app = escaped(app_id);
     let description = name.unwrap_or(program).to_owned();
-    let token = token.map(str::to_owned);
     thread::spawn(move || {
         let scopes = zbus::block_on(async {
             let scopes = Scopes::on(Connection::session().await?).await?;
@@ -109,12 +124,12 @@ pub(crate) fn start(
         let started = match scopes {
             Ok((scopes, environment)) => {
                 use_environment(&mut command, &environment, own);
-                share_environment(&mut command, token.as_deref());
+                share_environment(&mut command, &handed);
                 start_in_scope(&mut command, &scopes, &app, &description)
             }
             Err(error) => {
                 eprintln!("adler: {description} runs without a scope: {error}");
-                share_environment(&mut command, token.as_deref());
+                share_environment(&mut command, &handed);
                 start_detached(&mut command)
             }
         };
@@ -133,13 +148,16 @@ fn use_environment(command: &mut Command, environment: &[String], only_shared: b
     }
 }
 
-fn share_environment(command: &mut Command, token: Option<&str>) {
+fn share_environment(command: &mut Command, handed: &Handed) {
     let shared = LAUNCH_ENVIRONMENT.read().expect("never poisoned");
     command.envs(shared.iter().map(|(name, value)| (name, value)));
-    if let Some(token) = token {
+    if let Some(token) = &handed.token {
         command
             .env("XDG_ACTIVATION_TOKEN", token)
             .env("DESKTOP_STARTUP_ID", token);
+    }
+    if let Some(windows) = &handed.windows {
+        command.env(RESTORE_WINDOWS, windows);
     }
 }
 

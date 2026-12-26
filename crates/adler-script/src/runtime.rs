@@ -263,6 +263,13 @@ impl Script {
             .launch(app_id, action, uris, token);
     }
 
+    pub fn reopen(&mut self, app_id: &str, windows: Option<&str>, token: Option<&str>) {
+        self.isolate
+            .get_slot_mut::<Apps>()
+            .expect("set at startup")
+            .reopen(app_id, windows, token);
+    }
+
     pub fn picture(&self, source: &str) -> Option<Source> {
         self.windows.source(source)
     }

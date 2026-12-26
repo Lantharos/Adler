@@ -13,6 +13,7 @@ mod surface;
 mod toplevels;
 mod window;
 
+pub use activation::LostApp;
 pub use input::give::DragIcon;
 pub use input::swipes::{SwipeEvent, SwipePhase};
 pub use input::{CursorShape, InputEvent, Key, Modifiers, Pen, PointerButton};

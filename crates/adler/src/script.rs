@@ -80,9 +80,9 @@ pub fn run_script(
             match event {
                 Event::Toplevels => {
                     relist(&app, &mut script, &mut last_launching)?;
-                    for app_id in app.window_mut().take_lost() {
-                        let token = app.window_mut().activation_token(Some(&app_id));
-                        script.launch(&app_id, None, &[], token.as_deref());
+                    for lost in app.window_mut().take_lost() {
+                        let token = app.window_mut().activation_token(Some(&lost.app_id));
+                        script.reopen(&lost.app_id, lost.windows.as_deref(), token.as_deref());
                     }
                 }
                 Event::Screen => {

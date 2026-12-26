@@ -125,7 +125,7 @@ impl Window {
             let controls: Option<KestrelToplevelControlManagerV1> =
                 globals.bind(&qh, 17..=17, ()).ok();
             state.toplevels = Some(Toplevels::new(list, controls, decorations, sheets));
-            let version = if options.reopen_lost { 3 } else { 2 };
+            let version = if options.reopen_lost { 4 } else { 2 };
             state.launches = globals.bind(&qh, version..=version, ()).ok();
         }
         state.shortcuts = globals.bind(&qh, 3..=3, ()).ok().map(Shortcuts::new);

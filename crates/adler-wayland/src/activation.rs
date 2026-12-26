@@ -7,6 +7,11 @@ use wayland_protocols::xdg::activation::v1::client::{
 
 use crate::state::State;
 
+pub struct LostApp {
+    pub app_id: String,
+    pub windows: Option<String>,
+}
+
 impl Dispatch<XdgActivationTokenV1, ()> for State {
     fn event(
         state: &mut Self,
@@ -41,7 +46,9 @@ impl Dispatch<KestrelActivationV1, ()> for State {
             kestrel_activation_v1::Event::Launched { token } => {
                 state.launching.retain(|(known, _)| *known != token);
             }
-            kestrel_activation_v1::Event::Reopen { app_id } => state.lost.push(app_id),
+            kestrel_activation_v1::Event::Reopen { app_id, windows } => {
+                state.lost.push(LostApp { app_id, windows });
+            }
             _ => return,
         }
         state.changes.toplevels = true;

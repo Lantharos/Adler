@@ -1,4 +1,5 @@
 use super::Window;
+use crate::activation::LostApp;
 
 impl Window {
     pub fn activation_token(&mut self, app_id: Option<&str>) -> Option<String> {
@@ -16,7 +17,7 @@ impl Window {
         self.state.token.take()
     }
 
-    pub fn take_lost(&mut self) -> Vec<String> {
+    pub fn take_lost(&mut self) -> Vec<LostApp> {
         std::mem::take(&mut self.state.lost)
     }
 
