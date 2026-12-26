@@ -26,7 +26,7 @@ macro_rules! interface {
 /// Compiles `<name>.js` in a folder to `<name>.code` beside it, and leaves
 /// the script in ASCII, which V8 reads from the program without a copy.
 pub fn compile(folder: impl AsRef<Path>, name: &str) {
-    crate::start();
+    crate::start(crate::Workers::PerCore);
     let script = folder.as_ref().join(name).with_extension("js");
     let source = ascii(&fs::read_to_string(&script).expect("a bundled script"));
     let code = make_code(&source);
@@ -110,7 +110,7 @@ mod tests {
             written,
             r#"const \u0435 = {\u00e9: "\ud83d\udc4d \u2713"}; \u0435.\u00e9"#
         );
-        crate::start();
+        crate::start(crate::Workers::PerCore);
         assert!(accepts(&written, &make_code(&written)));
     }
 }
