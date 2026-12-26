@@ -16,6 +16,7 @@ use wayland_protocols::wp::cursor_shape::v1::client::{
 };
 
 use crate::Changes;
+use crate::activation::LostApp;
 use crate::idle::IdleWatches;
 use crate::input::copy::Clipboard;
 use crate::input::drop::Drops;
@@ -117,7 +118,7 @@ pub(crate) struct State {
     pub(crate) clipboard: Option<Clipboard>,
     pub(crate) launching: Vec<(String, String)>,
     pub(crate) launches: Option<KestrelActivationV1>,
-    pub(crate) lost: Vec<String>,
+    pub(crate) lost: Vec<LostApp>,
 }
 
 impl State {
