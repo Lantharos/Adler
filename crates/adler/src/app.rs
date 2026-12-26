@@ -287,7 +287,9 @@ impl App {
         }
         for id in changes.resized {
             let hidden = self.hidden(id);
-            if let Some(shown) = self.surfaces.get_mut(&id) {
+            if let Some(shown) = self.surfaces.get_mut(&id)
+                && !(self.layer_hidden && matches!(shown.kind, Kind::Main | Kind::Cover))
+            {
                 if !hidden {
                     self.renderer.resize(id.0, self.window.physical_size(id))?;
                 }
