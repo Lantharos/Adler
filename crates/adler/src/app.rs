@@ -287,7 +287,9 @@ impl App {
         }
         for id in changes.resized {
             let hidden = self.hidden(id);
-            if let Some(shown) = self.surfaces.get_mut(&id) {
+            if let Some(shown) = self.surfaces.get_mut(&id)
+                && !(self.layer_hidden && matches!(shown.kind, Kind::Main | Kind::Cover))
+            {
                 if !hidden {
                     self.renderer.resize(id.0, self.window.physical_size(id))?;
                 }
@@ -418,16 +420,17 @@ impl App {
                 self.hovers.extend(self.scene.refresh_pointer_target());
             }
             let shown = self.surfaces.get_mut(&id).expect("listed above");
+            shown.presented |= presented;
+            let continuing = animating && shown.presented;
             if !presented {
-                if animating {
+                if continuing {
                     self.window.request_frame(id);
                 } else if shown.needs_commit {
                     self.window.commit(id);
                 }
             }
             shown.needs_commit = false;
-            shown.presented |= presented;
-            shown.frame_pending = presented || animating;
+            shown.frame_pending = presented || continuing;
             shown.needs_redraw = animating;
         }
         Ok(())
@@ -449,8 +452,9 @@ impl App {
             Some(placement) => self.window.show_layer(placement),
             None => {
                 self.window.hide_layer();
-                for shown in self.surfaces.values_mut() {
+                for (id, shown) in &mut self.surfaces {
                     if matches!(shown.kind, Kind::Main | Kind::Cover) {
+                        self.renderer.renew(id.0);
                         shown.configured = false;
                         shown.presented = false;
                         shown.mapped = false;

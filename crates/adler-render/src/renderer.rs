@@ -106,6 +106,11 @@ impl Renderer {
         Ok(())
     }
 
+    /// Makes the next frame of a surface that lost its buffer a whole one.
+    pub fn renew(&mut self, surface: u32) {
+        pool(&mut self.surfaces, surface).resized = true;
+    }
+
     pub fn reserve(&mut self, surface: u32, size: (u32, u32)) -> Result<(), Error> {
         let retired = pool(&mut self.surfaces, surface).reserve(size);
         self.retire(retired);
