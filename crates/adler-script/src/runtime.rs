@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use adler_engine::{Interface, Tasks};
+use adler_engine::{Interface, Tasks, Workers};
 use adler_scene::taffy::Style;
 use adler_scene::{Element, Fonts, Node, Picture, Pictures, PopupPlacement, Scene, Source};
 use smallvec::{SmallVec, smallvec};
@@ -58,7 +58,7 @@ extern "C" fn on_promise_reject(message: v8::PromiseRejectMessage) {
 
 impl Script {
     pub fn new(interface: Interface, feeds: &[(&str, &str)], fonts: Fonts) -> Result<Self, Error> {
-        let tasks = adler_engine::start();
+        let tasks = adler_engine::start(Workers::PerCore);
         let mut isolate =
             v8::Isolate::new(v8::CreateParams::default().heap_limits(0, MAX_HEAP_BYTES));
         isolate.set_microtasks_policy(v8::MicrotasksPolicy::Explicit);
