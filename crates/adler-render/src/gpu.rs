@@ -1,10 +1,12 @@
 use std::ffi::CStr;
+use std::path::{Path, PathBuf};
 
 use ash::vk;
 use ash::vk::TaggedStructure;
 
+use crate::Error;
+use crate::driver::{self, Driver};
 use crate::render_node::RenderNode;
-use crate::{Error, driver};
 
 const DEVICE_EXTENSIONS: [&CStr; 5] = [
     ash::khr::external_memory_fd::NAME,
@@ -28,15 +30,30 @@ pub(crate) struct Gpu {
     pub(crate) render_node: RenderNode,
 }
 
+struct Picked {
+    physical: vk::PhysicalDevice,
+    family: u32,
+    render_minor: i64,
+}
+
 impl Gpu {
     pub(crate) fn new(main_device: u64) -> Result<Self, Error> {
+        Self::create(main_device, Driver::Card)
+            .or_else(|error| Self::create(main_device, Driver::Processor).map_err(|_| error))
+    }
+
+    fn create(main_device: u64, driver: Driver) -> Result<Self, Error> {
         let entry = unsafe { ash::Entry::load()? };
         let app = vk::ApplicationInfo::default()
             .application_name(c"Adler")
             .engine_name(c"Adler")
             .api_version(vk::API_VERSION_1_4);
-        let instance = driver::create_instance(&entry, &app, main_device)?;
-        let (physical, family, render_minor) = pick_device(&instance, main_device)?;
+        let instance = driver::create_instance(&entry, &app, driver, main_device)?;
+        let Picked {
+            physical,
+            family,
+            render_minor,
+        } = pick_device(&instance, driver, main_device)?;
         let render_node = RenderNode::open(render_minor)?;
         let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
 
@@ -95,8 +112,9 @@ impl Gpu {
 
 fn pick_device(
     instance: &ash::Instance,
+    driver: Driver,
     main_device: u64,
-) -> Result<(vk::PhysicalDevice, u32, i64), Error> {
+) -> Result<Picked, Error> {
     let mut devices = unsafe { instance.enumerate_physical_devices()? };
     devices.sort_by_key(|&physical| {
         let properties = unsafe { instance.get_physical_device_properties(physical) };
@@ -116,7 +134,9 @@ fn pick_device(
         if !DEVICE_EXTENSIONS.into_iter().all(supports) {
             continue;
         }
-        let node = if supports(ash::ext::physical_device_drm::NAME) {
+        let node = if driver == Driver::Processor {
+            only_render_minor(&card_folder(main_device))
+        } else if supports(ash::ext::physical_device_drm::NAME) {
             drm_render_minor(instance, physical, main_device)
         } else {
             venus_render_minor(instance, physical, main_device)
@@ -132,7 +152,11 @@ fn pick_device(
             if let Ok(name) = properties.device_name_as_c_str() {
                 eprintln!("adler: rendering on {}", name.to_string_lossy());
             }
-            return Ok((physical, family as u32, render_minor));
+            return Ok(Picked {
+                physical,
+                family: family as u32,
+                render_minor,
+            });
         }
     }
     Err("no Vulkan 1.4 device matches the compositor's GPU".into())
@@ -174,9 +198,7 @@ fn venus_render_minor(
     if driver.driver_id != vk::DriverId::MESA_VENUS {
         return None;
     }
-    let major = rustix::fs::major(main_device);
-    let minor = rustix::fs::minor(main_device);
-    let device = std::fs::canonicalize(format!("/sys/dev/char/{major}:{minor}/device")).ok()?;
+    let device = card_folder(main_device).canonicalize().ok()?;
     let mut gpus = std::fs::read_dir("/sys/bus/virtio/drivers/virtio_gpu")
         .ok()?
         .filter_map(Result::ok)
@@ -185,6 +207,16 @@ fn venus_render_minor(
     if gpus.next().is_some() || (gpu != device && gpu.parent() != Some(device.as_path())) {
         return None;
     }
+    only_render_minor(&device)
+}
+
+fn card_folder(main_device: u64) -> PathBuf {
+    let major = rustix::fs::major(main_device);
+    let minor = rustix::fs::minor(main_device);
+    PathBuf::from(format!("/sys/dev/char/{major}:{minor}/device"))
+}
+
+fn only_render_minor(device: &Path) -> Option<i64> {
     let mut nodes = std::fs::read_dir(device.join("drm"))
         .ok()?
         .filter_map(|entry| {
