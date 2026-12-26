@@ -747,7 +747,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1331,7 +1331,7 @@ dependencies = [
 [[package]]
 name = "kestrel-protocols"
 version = "0.1.0"
-source = "git+https://github.com/Lantharos/Kestrel#63f2427d40ae3948ce631b2fe9058642dffb8196"
+source = "git+https://github.com/Lantharos/Kestrel#3c304d9a4669b38daad44645e19cf79ee13886e2"
 dependencies = [
  "bitflags",
  "wayland-backend",
@@ -1989,7 +1989,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.101.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2253,7 +2253,7 @@ dependencies = [
  "getrandom",
  "once_cell",
  "rustix 1.1.7",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
