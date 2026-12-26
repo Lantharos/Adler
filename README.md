@@ -4,9 +4,10 @@ Adler is a framework for native desktop shells and apps. Interfaces are written 
 
 ## Try it
 
-Building needs Rust, Bun and a Vulkan 1.4 driver, and a compositor with `linux-dmabuf` 4 and `linux-drm-syncobj`.
+Building needs Rust, Bun and a Vulkan 1.4 driver, and a compositor with `linux-dmabuf` 4 and `linux-drm-syncobj`. Adler takes its Wayland protocols from a checkout of [Kestrel](https://github.com/Lantharos/Kestrel) next to it.
 
 ```sh
+git clone https://github.com/Lantharos/Kestrel ../kestrel
 cargo run -p hello
 bun install && cargo run -p counter
 ```

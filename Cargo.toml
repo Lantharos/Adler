@@ -36,7 +36,7 @@ resvg = { version = "0.51", default-features = false }
 v8 = "158.1"
 taffy = "0.17"
 wayland-client = "0.31"
-kestrel-protocols = { git = "https://github.com/Lantharos/Kestrel", features = ["client"] }
+kestrel-protocols = { path = "../kestrel/crates/kestrel-protocols", features = ["client"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
 kbvm = { version = "0.2", features = ["compose"] }
