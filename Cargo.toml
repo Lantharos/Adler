@@ -42,7 +42,7 @@ wayland-protocols = { version = "0.32", features = ["client", "staging", "unstab
 kbvm = { version = "0.2", features = ["compose"] }
 libc = "0.2"
 rustix = { version = "1.1", features = ["event", "fs", "mm", "pipe"] }
-zbus = { version = "6.6", default-features = false, features = ["default-rt", "proxy"] }
+zbus = { version = "6.9", default-features = false, features = ["default-rt", "proxy"] }
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
