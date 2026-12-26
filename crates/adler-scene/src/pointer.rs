@@ -192,7 +192,7 @@ impl Scene {
             });
         }
         self.restyle(self.pressed);
-        self.pressed.map(Node)
+        self.click_target(self.pressed).map(Node)
     }
 
     pub fn pointer_button(&mut self, pressed: bool) -> Vec<PointerEvent> {
@@ -212,8 +212,10 @@ impl Scene {
         let released = self.pressed.take();
         self.restyle(released);
         let drag = self.drag.take();
-        let clicked = released
-            .filter(|&id| Some(id) == self.hovered && !drag.as_ref().is_some_and(|drag| drag.moved))
+        let clicked = self
+            .click_target(released)
+            .filter(|_| !drag.as_ref().is_some_and(|drag| drag.moved))
+            .filter(|&id| self.click_target(self.hovered) == Some(id))
             .map(|id| PointerEvent::Click(Node(id)));
         drag.filter(|drag| !drag.gives_files)
             .map(|drag| PointerEvent::DragEnd(Node(drag.node), drag.velocity()))
@@ -277,16 +279,27 @@ impl Scene {
         left.into_iter().chain(entered).collect()
     }
 
+    fn click_target(&self, id: Option<NodeId>) -> Option<NodeId> {
+        self.lineage(id)
+            .into_iter()
+            .find(|&id| self.listens(id, Listen::Click) || self.listens(id, Listen::Drag))
+            .filter(|&id| self.listens(id, Listen::Click))
+    }
+
+    fn listens(&self, id: NodeId, listen: Listen) -> bool {
+        self.tree
+            .get_node_context(id)
+            .is_some_and(|data| data.states.listens.has(listen))
+    }
+
     fn listener(&self, listen: Listen) -> Option<NodeId> {
         self.listener_above(self.hovered, listen)
     }
 
     fn listener_above(&self, id: Option<NodeId>, listen: Listen) -> Option<NodeId> {
-        self.lineage(id).into_iter().find(|&id| {
-            self.tree
-                .get_node_context(id)
-                .is_some_and(|data| data.states.listens.has(listen))
-        })
+        self.lineage(id)
+            .into_iter()
+            .find(|&id| self.listens(id, listen))
     }
 
     fn local(&self, id: NodeId) -> Option<[f32; 2]> {
@@ -297,15 +310,11 @@ impl Scene {
     }
 
     fn start_drag(&mut self) -> Option<PointerEvent> {
-        let id = self.lineage(self.hovered).into_iter().find(|&id| {
-            self.tree.get_node_context(id).is_some_and(|data| {
-                data.states.listens.has(Listen::Drag) || data.states.listens.has(Listen::GiveFiles)
-            })
-        })?;
-        let gives_files = !self
-            .tree
-            .get_node_context(id)
-            .is_some_and(|data| data.states.listens.has(Listen::Drag));
+        let id = self
+            .lineage(self.hovered)
+            .into_iter()
+            .find(|&id| self.listens(id, Listen::Drag) || self.listens(id, Listen::GiveFiles))?;
+        let gives_files = !self.listens(id, Listen::Drag);
         let (root, point) = self.pointer_at?;
         let start = self.content_point(root, point);
         let [left, top, width, height] = self.rect(Node(id))?;
@@ -339,9 +348,7 @@ impl Scene {
             if other.contains(id) {
                 return false;
             }
-            self.tree
-                .get_node_context(*id)
-                .is_some_and(|data| data.states.listens.has(Listen::Hover))
+            self.listens(*id, Listen::Hover)
         };
         let left = before
             .iter()
