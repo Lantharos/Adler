@@ -80,6 +80,7 @@ pub(crate) fn positioner(
 ) -> xdg_positioner::XdgPositioner {
     use xdg_positioner::ConstraintAdjustment;
     let positioner = wm_base.create_positioner(qh, ());
+    positioner.set_reactive();
     let [x, y, width, height] = position.anchor_rect;
     positioner.set_anchor_rect(x, y, width.max(1), height.max(1));
     let inner = |size: u32| size.saturating_sub(2 * position.margin).max(1) as i32;
