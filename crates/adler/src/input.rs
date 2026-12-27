@@ -122,6 +122,10 @@ impl App {
                 pressed,
             } => {
                 if !agent {
+                    if pressed && self.close_menu_over_panel(events) {
+                        self.dismiss_press = true;
+                        return;
+                    }
                     if pressed && let Some(popup) = self.popup_over_pointer_layer() {
                         self.dismiss_press = true;
                         let target = self.scene.press_hovered();
@@ -140,12 +144,17 @@ impl App {
             InputEvent::PointerButton {
                 button: PointerButton::Secondary,
                 pressed: true,
-            } => (!agent)
-                .then(|| self.bar_menu())
-                .flatten()
-                .or_else(|| self.scene.pointer_menu())
-                .into_iter()
-                .collect(),
+            } => {
+                if !agent {
+                    self.close_menu_over_panel(events);
+                }
+                (!agent)
+                    .then(|| self.bar_menu())
+                    .flatten()
+                    .or_else(|| self.scene.pointer_menu())
+                    .into_iter()
+                    .collect()
+            }
             InputEvent::PointerButton {
                 button: PointerButton::Middle,
                 pressed: true,

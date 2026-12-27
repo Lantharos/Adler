@@ -1,9 +1,9 @@
-use adler_scene::{Node, Popup};
+use adler_scene::{FluidTarget, Node, Popup};
 use adler_wayland::SurfaceId;
 
 use super::placement::position;
 use crate::Error;
-use crate::app::{App, Kind, Shown};
+use crate::app::{App, Event, Kind, Shown};
 
 impl App {
     pub(crate) fn popup_over_pointer_layer(&self) -> Option<Popup> {
@@ -13,6 +13,30 @@ impl App {
                 && !self.dismissed.contains(&popup.root)
                 && self.scene.root_of(popup.anchor) == layer
         })
+    }
+
+    pub(crate) fn close_menu_over_panel(&mut self, events: &mut Vec<Event>) -> bool {
+        let Some(panel) = self.scene.pointer_root() else {
+            return false;
+        };
+        if !self
+            .scene
+            .popups()
+            .any(|popup| popup.root == panel && popup.placement.sheet)
+        {
+            return false;
+        }
+        let menu = self.scene.popups().find(|popup| {
+            popup.placement.grab
+                && !popup.placement.sheet
+                && popup.placement.fluid != Some(FluidTarget::Closed)
+                && self.scene.root_of(popup.anchor) == panel
+        });
+        let Some(menu) = menu else {
+            return false;
+        };
+        events.push(Event::Dismissed(menu.root));
+        true
     }
 
     pub(crate) fn sync_popups(&mut self) -> Result<(), Error> {
