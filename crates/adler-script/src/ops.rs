@@ -411,12 +411,12 @@ pub(crate) enum Detached {
 }
 
 impl Detached {
-    pub(crate) fn attach(self, scene: &mut Scene, node: Node) {
+    pub(crate) fn attach(self, scene: &mut Scene, node: Node, id: u32) {
         match self {
             Self::Decoration(toplevel) => scene.add_decoration(node, toplevel),
             Self::Sheet(toplevel, top) => scene.add_sheet(node, toplevel, top),
             Self::Cover(output) => scene.add_cover(node, output),
-            Self::Layer(placement) => scene.place_layer(node, placement),
+            Self::Layer(placement) => scene.place_layer(node, id, placement),
         }
     }
 }

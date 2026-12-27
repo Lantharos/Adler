@@ -33,11 +33,11 @@ pub struct LayerPlacement {
 }
 
 impl Scene {
-    pub fn place_layer(&mut self, node: Node, placement: LayerPlacement) {
+    pub fn place_layer(&mut self, node: Node, made: u32, placement: LayerPlacement) {
         self.roots
             .entry(node.0)
             .or_insert_with(|| Root::new(None))
-            .layer = Some(placement);
+            .layer = Some((made, placement));
     }
 
     pub fn holds_layer(&self, node: Node) -> bool {
@@ -46,9 +46,16 @@ impl Scene {
             .is_some_and(|root| root.layer.is_some())
     }
 
-    pub fn layers(&self) -> impl Iterator<Item = (Node, LayerPlacement)> + '_ {
-        self.roots
+    pub fn layers(&self) -> Vec<(Node, LayerPlacement)> {
+        let mut layers: Vec<_> = self
+            .roots
             .iter()
             .filter_map(|(&root, surface)| Some((Node(root), surface.layer?)))
+            .collect();
+        layers.sort_unstable_by_key(|(_, (made, _))| *made);
+        layers
+            .into_iter()
+            .map(|(root, (_, placement))| (root, placement))
+            .collect()
     }
 }

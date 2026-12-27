@@ -1,4 +1,4 @@
-use adler_scene::{LayerKeyboard, LayerPlacement, Level, Node};
+use adler_scene::{LayerKeyboard, LayerPlacement, Level};
 use adler_wayland::{Edges, KeyboardMode, Layer, Placement, SurfaceId};
 
 use crate::Error;
@@ -6,7 +6,7 @@ use crate::app::{App, Kind, Shown};
 
 impl App {
     pub(crate) fn sync_layers(&mut self) -> Result<(), Error> {
-        let wanted: Vec<(Node, LayerPlacement)> = self.scene.layers().collect();
+        let wanted = self.scene.layers();
         let gone: Vec<SurfaceId> = self
             .surfaces
             .iter()

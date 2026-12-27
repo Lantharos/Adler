@@ -320,7 +320,7 @@ impl Script {
                     if let (Some(&node), Some(&owner)) =
                         (self.nodes.get(&child), self.nodes.get(&parent))
                     {
-                        self.detached[&child].attach(scene, node);
+                        self.detached[&child].attach(scene, node, child);
                         scene.set_surface_owner(node, owner);
                     }
                 }
@@ -376,7 +376,7 @@ impl Script {
                     if let Some(&node) = self.nodes.get(&id)
                         && scene.holds_layer(node)
                     {
-                        scene.place_layer(node, placement);
+                        scene.place_layer(node, id, placement);
                     }
                 }
                 Op::Remove(id) => {
@@ -396,7 +396,7 @@ impl Script {
                 }
                 Op::Mount(id) if self.detached.contains_key(&id) => {
                     if let Some(&node) = self.nodes.get(&id) {
-                        self.detached[&id].attach(scene, node);
+                        self.detached[&id].attach(scene, node, id);
                     }
                 }
                 Op::Mount(id) => {

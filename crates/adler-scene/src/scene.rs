@@ -46,7 +46,7 @@ pub(crate) struct Root {
     pub(crate) decorates: Option<u32>,
     pub(crate) sheet: Option<(u32, u32)>,
     pub(crate) covers: Option<u32>,
-    pub(crate) layer: Option<crate::LayerPlacement>,
+    pub(crate) layer: Option<(u32, crate::LayerPlacement)>,
     pub(crate) tap: Option<Tap>,
     damage: DamageTracker,
     pub(crate) motions: Motions,
