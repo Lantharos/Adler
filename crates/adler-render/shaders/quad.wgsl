@@ -14,6 +14,7 @@ struct QuadOut {
     @location(4) @interpolate(flat) shape: vec2<f32>,
     @location(5) @interpolate(flat) squircles: vec4<f32>,
     @location(6) @interpolate(flat) clip_params: vec2<f32>,
+    @location(7) strength: f32,
 }
 
 @vertex
@@ -44,6 +45,10 @@ fn vs_main(@builtin(vertex_index) index: u32, quad: QuadIn) -> QuadOut {
     out.shape = quad.shape.xy;
     out.squircles = vec4<f32>(outer, inner);
     out.clip_params = clip_squircle_params();
+    out.strength = 1.0;
+    if border == 0.0 && any(quad.border_color.xy != vec2<f32>(0.0)) {
+        out.strength = 0.5 + dot(corner - 0.5, quad.border_color.xy);
+    }
     return out;
 }
 
@@ -124,5 +129,6 @@ fn fs_main(quad: QuadOut) -> @location(0) vec4<f32> {
         let inner = squircle_distance_fast(quad.local, quad.half_size - border, quad.squircles.zw);
         fill = min(coverage, clamp(0.5 - inner, 0.0, 1.0));
     }
-    return (quad.color * fill + quad.border_color * (coverage - fill)) * clip_coverage_fast(quad.position.xy, quad.clip_params);
+    let color = quad.color * quad.strength * quad.strength;
+    return (color * fill + quad.border_color * (coverage - fill)) * clip_coverage_fast(quad.position.xy, quad.clip_params);
 }

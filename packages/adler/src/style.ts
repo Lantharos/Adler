@@ -44,11 +44,11 @@ export interface Style extends Surface {
   maxHeight?: Length;
   align?: Align;
   justify?: Align;
+  backgroundFade?: "top" | "right" | "bottom" | "left";
   borderWidth?: number;
   radius?: number;
   glass?: boolean;
   glassShade?: number;
-  glassFade?: "top" | "right" | "bottom" | "left";
   glassScheme?: "light" | "dark";
   lens?: boolean;
   color?: Color;

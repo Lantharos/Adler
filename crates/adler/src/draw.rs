@@ -33,12 +33,6 @@ impl App {
                 shown.needs_commit = true;
             }
         }
-        let side = |side| match side {
-            adler_scene::Side::Top => DropSide::Top,
-            adler_scene::Side::Right => DropSide::Right,
-            adler_scene::Side::Bottom => DropSide::Bottom,
-            adler_scene::Side::Left => DropSide::Left,
-        };
         let glass: Vec<GlassArea> = list
             .glass
             .iter()
@@ -46,7 +40,6 @@ impl App {
                 rect: area.rect,
                 radius: area.radius,
                 shade: area.shade,
-                fade: area.fade.map(side),
                 scheme: area.scheme.map(|scheme| match scheme {
                     adler_scene::GlassScheme::Light => GlassScheme::Light,
                     adler_scene::GlassScheme::Dark => GlassScheme::Dark,
@@ -64,7 +57,12 @@ impl App {
             })
             .collect();
         let drop = list.drop.map(|drop| GlassDrop {
-            side: side(drop.side),
+            side: match drop.side {
+                adler_scene::Side::Top => DropSide::Top,
+                adler_scene::Side::Right => DropSide::Right,
+                adler_scene::Side::Bottom => DropSide::Bottom,
+                adler_scene::Side::Left => DropSide::Left,
+            },
             center: drop.center,
             tip: drop.tip,
             width: drop.width,

@@ -12,7 +12,7 @@ use crate::scene::NodeData;
 use crate::typography::ResolvedTypography;
 use crate::{
     Color, DisplayList, GlassMaterial, GlyphQuad, Image, ImageQuad, Pictures, PreviewArea, Quad,
-    Region, Rounding, Scene, Shadow, Visual,
+    Region, Rounding, Scene, Shadow, Side, Visual,
 };
 use picture::fitted;
 
@@ -231,16 +231,18 @@ impl Painter<'_> {
                     scale * drawn.affine.scale(),
                 ),
             };
+            let (border, border_color) = match visual.background_fade {
+                Some(side) => (0.0, outward(side)),
+                None if visual.border.width > 0.0 => {
+                    (visual.border.width, drawn.fade(visual.border.color))
+                }
+                None => (0.0, [0.0; 4]),
+            };
             self.list.push_quad(Quad {
                 rect,
                 color: drawn.fade(visual.background),
-                border_color: drawn.fade(visual.border.color),
-                shape: [
-                    visual.radius * magnify,
-                    visual.border.width * magnify,
-                    cos,
-                    sin,
-                ],
+                border_color,
+                shape: [visual.radius * magnify, border * magnify, cos, sin],
             });
         }
 
@@ -499,6 +501,15 @@ fn pose_of(visual: &Visual, squeeze: f32) -> Pose {
         transform.rotate,
         visual.opacity,
     )
+}
+
+fn outward(side: Side) -> [f32; 4] {
+    match side {
+        Side::Top => [0.0, -1.0, 0.0, 0.0],
+        Side::Right => [1.0, 0.0, 0.0, 0.0],
+        Side::Bottom => [0.0, 1.0, 0.0, 0.0],
+        Side::Left => [-1.0, 0.0, 0.0, 0.0],
+    }
 }
 
 fn pixels([x, y, width, height]: [f32; 4], scale: f32) -> [f32; 4] {

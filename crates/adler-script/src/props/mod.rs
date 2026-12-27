@@ -204,9 +204,9 @@ impl Props {
                 }
                 "glass" => props.visual.glass = val.is_true(),
                 "glassShade" => props.visual.glass_shade = as_number(scope, val),
-                "glassFade" => {
+                "backgroundFade" => {
                     use adler_scene::Side;
-                    props.visual.glass_fade = match val.to_rust_string_lossy(scope).as_str() {
+                    props.visual.background_fade = match val.to_rust_string_lossy(scope).as_str() {
                         "top" => Some(Side::Top),
                         "bottom" => Some(Side::Bottom),
                         "left" => Some(Side::Left),

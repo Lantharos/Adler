@@ -31,12 +31,12 @@ impl Default for Transform {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Visual {
     pub background: Color,
+    pub background_fade: Option<crate::Side>,
     pub border: Border,
     pub radius: f32,
     pub scroll_fade: [f32; 2],
     pub glass: bool,
     pub glass_shade: Option<f32>,
-    pub glass_fade: Option<crate::Side>,
     pub glass_scheme: Option<GlassScheme>,
     pub lens: bool,
     pub transform: Transform,
@@ -50,12 +50,12 @@ impl Default for Visual {
     fn default() -> Self {
         Self {
             background: Color::default(),
+            background_fade: None,
             border: Border::default(),
             radius: 0.0,
             scroll_fade: [0.0; 2],
             glass: false,
             glass_shade: None,
-            glass_fade: None,
             glass_scheme: None,
             lens: false,
             transform: Transform::default(),
