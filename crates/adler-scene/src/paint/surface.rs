@@ -121,7 +121,7 @@ impl Painter<'_> {
         visual: &mut Visual,
         opacity: f32,
     ) {
-        if visual.glass {
+        if visual.glass && opacity > 0.0 {
             self.list.glass.push(GlassArea {
                 rect: rect.map(|p| p.round() as i32),
                 radius: radius.round() as i32,

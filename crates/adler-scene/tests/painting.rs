@@ -199,3 +199,20 @@ fn pictures_are_held_at_the_size_they_are_shown() {
         assert!(held, "never {expected:?} at {side}");
     }
 }
+
+#[test]
+fn glass_blurs_what_is_behind_it_only_while_it_can_be_seen() {
+    let mut page = Page::new(128);
+    let label = page.label("Clock");
+    let mut areas = |opacity| {
+        let visual = Visual {
+            glass: true,
+            opacity,
+            ..Visual::default()
+        };
+        page.scene.set_visual(label, visual);
+        page.settle().glass.len()
+    };
+    assert_eq!(areas(1.0), 1);
+    assert_eq!(areas(0.0), 0);
+}
