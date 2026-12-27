@@ -100,7 +100,10 @@ impl Painter<'_> {
                 .starting
                 .map(|visual| pose_of(&visual, 1.0))
         };
-        let pose = self.motions.node(id, target, phase, start, &data.motion);
+        let mut pose = self.motions.node(id, target, phase, start, &data.motion);
+        if pose == target {
+            pose = pose.on_pixels(self.scale);
+        }
         match &data.motion.layout_id {
             Some(key) if data.motion.morph.is_none() => {
                 let slide = self.motions.place(

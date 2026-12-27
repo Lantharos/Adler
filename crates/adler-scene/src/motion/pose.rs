@@ -47,6 +47,13 @@ impl Pose {
         moved
     }
 
+    pub(crate) fn on_pixels(self, scale: f32) -> Self {
+        let mut placed = self;
+        placed.0[X] = (self.0[X] * scale).round() / scale;
+        placed.0[Y] = (self.0[Y] * scale).round() / scale;
+        placed
+    }
+
     pub(crate) fn transparent(self) -> Self {
         let mut faded = self;
         faded.0[OPACITY] = 0.0;

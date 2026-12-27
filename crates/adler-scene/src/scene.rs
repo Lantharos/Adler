@@ -376,7 +376,7 @@ impl Scene {
         changed
     }
 
-    fn popup_frame(&mut self, root: Node) -> Option<DropFrame> {
+    fn popup_frame(&mut self, root: Node, scale: f32) -> Option<DropFrame> {
         let surface = self.roots.get(&root.0)?;
         let placement = surface.popup?;
         let open = placement.fluid?;
@@ -410,6 +410,9 @@ impl Scene {
             let center = Pose::new((rect[2] - width) * 0.5, 0.0, 1.0, 0.0, 1.0);
             frame.content = frame.content.then(Affine::around((0.0, 0.0), center));
         }
+        if !fluid.moving() {
+            frame.content = frame.content.on_pixels(scale);
+        }
         fluid.shown = Some(frame);
         Some(frame)
     }
@@ -421,7 +424,7 @@ impl Scene {
         atlas: &mut GlyphAtlas,
         pictures: &mut Pictures,
     ) -> DisplayList {
-        let popup = self.popup_frame(root);
+        let popup = self.popup_frame(root, scale);
         self.prepare_inks(root.0, scale);
         self.surface_mut(root).changed = false;
         let mut list = self.paint_once(root, scale, atlas, pictures, popup);

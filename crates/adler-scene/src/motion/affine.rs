@@ -56,6 +56,14 @@ impl Affine {
         }
     }
 
+    pub(crate) fn on_pixels(self, scale: f32) -> Self {
+        Self {
+            x: (self.x * scale).round() / scale,
+            y: (self.y * scale).round() / scale,
+            ..self
+        }
+    }
+
     pub(crate) fn scale(self) -> f32 {
         self.scale
     }
