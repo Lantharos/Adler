@@ -107,6 +107,13 @@ impl Scene {
             next += 1;
         }
         let gone_set: HashSet<NodeId> = doomed.iter().copied().collect();
+        let outlasting = |hovered| {
+            self.lineage(hovered)
+                .into_iter()
+                .find(|id| !gone_set.contains(id))
+        };
+        let hovered = outlasting(self.hovered);
+        let other_hovered = outlasting(self.other.hovered);
         self.roots.retain(|id, _| !gone_set.contains(id));
         for &id in doomed.iter().rev() {
             self.tree.remove(id).expect("node belongs to this scene");
@@ -120,7 +127,7 @@ impl Scene {
         self.other.file_target = gone(self.other.file_target, &gone_set);
         self.other.inking = gone(self.other.inking, &gone_set);
         self.other.pressed = gone(self.other.pressed, &gone_set);
-        self.other.hovered = gone(self.other.hovered, &gone_set);
+        self.other.hovered = other_hovered;
         if self
             .other
             .drag
@@ -142,7 +149,7 @@ impl Scene {
         {
             self.drag = None;
         }
-        self.hovered = gone(self.hovered, &gone_set);
+        self.hovered = hovered;
         self.pressed = gone(self.pressed, &gone_set);
         doomed.into_iter().map(Node).collect()
     }
