@@ -49,6 +49,7 @@ export interface LayerPlace {
   boardNote?: number;
   margin?: [number, number, number, number];
   input?: boolean;
+  passive?: [number, number, number, number];
   keyboard?: "none" | "onDemand" | "exclusive";
 }
 
@@ -374,7 +375,7 @@ export const host = {
   layer(id: number, place: LayerPlace) {
     const [top, right, bottom, left] = place.margin ?? [0, 0, 0, 0];
     const edges = (place.anchor ?? []).reduce((bits, edge) => bits | EDGE_BITS[edge], 0);
-    ops.push(Op.Layer, id, place.output ?? -1, place.level ?? "top", edges, place.width, place.height, place.exclusiveZone ?? 0, top, right, bottom, left, place.input ?? true, place.keyboard ?? "none", place.overLock ?? false, place.boardNote ?? 0);
+    ops.push(Op.Layer, id, place.output ?? -1, place.level ?? "top", edges, place.width, place.height, place.exclusiveZone ?? 0, top, right, bottom, left, place.input ?? true, ...(place.passive ?? [0, 0, 0, 0]), place.keyboard ?? "none", place.overLock ?? false, place.boardNote ?? 0);
     scheduleFlush();
   },
   ink(id: number, tool: InkTool, eraser: number) {

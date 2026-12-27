@@ -28,7 +28,7 @@ pub use layer::{LayerKeyboard, LayerPlacement, Level};
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub use element::{Border, Element, Listen, Transform, Variants, Visual};
-pub use motion::{MorphEdge, Motion, Spring};
+pub use motion::{Jump, MorphEdge, Motion, Spring};
 pub use pictures::{Fit, Image, Picture, Pictures, Source};
 pub use pointer::PointerEvent;
 pub use popup::{Align, FluidTarget, Popup, PopupPlacement, Side};

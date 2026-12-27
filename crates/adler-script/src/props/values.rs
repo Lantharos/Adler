@@ -1,6 +1,6 @@
 use adler_scene::taffy::prelude::*;
 use adler_scene::taffy::{Dimension, LengthPercentage, LengthPercentageAuto};
-use adler_scene::{Color, Shadow};
+use adler_scene::{Color, Jump, Shadow};
 
 enum Length {
     Pixels(f32),
@@ -76,6 +76,25 @@ pub(super) fn as_inset(
         }
     }
     Some(sides)
+}
+
+pub(super) fn as_jump(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Option<Jump> {
+    let object = value.to_object(scope)?;
+    let field = |name: &str| {
+        let key = v8::String::new(scope, name)?;
+        object.get(scope, key.into()).filter(|v| !v.is_undefined())
+    };
+    let (id, x, y, going) = (field("id")?, field("x"), field("y"), field("going")?);
+    let mut reach = |value: Option<v8::Local<v8::Value>>| {
+        value
+            .and_then(|value| as_number(scope, value))
+            .unwrap_or_default()
+    };
+    Some(Jump {
+        reach: [reach(x), reach(y)],
+        id: id.to_rust_string_lossy(scope),
+        going: going.boolean_value(scope),
+    })
 }
 
 pub(super) fn as_shadow(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Option<Shadow> {

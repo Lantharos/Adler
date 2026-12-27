@@ -4,6 +4,8 @@ use adler_wayland::{Edges, KeyboardMode, Layer, Placement, SurfaceId};
 use crate::Error;
 use crate::app::{App, Kind, Shown};
 
+const STRETCHED: i32 = 1 << 20;
+
 impl App {
     pub(crate) fn sync_layers(&mut self) -> Result<(), Error> {
         let wanted = self.scene.layers();
@@ -30,7 +32,7 @@ impl App {
                     self.window.move_layer(
                         id,
                         wayland_placement(placement),
-                        placement.input,
+                        input(placement),
                         keyboard(placement.keyboard),
                     );
                     self.surfaces.get_mut(&id).expect("found above").layer = Some(placement);
@@ -53,7 +55,7 @@ impl App {
                         level,
                         anchor,
                         wayland_placement(placement),
-                        placement.input,
+                        input(placement),
                         keyboard(placement.keyboard),
                     ) {
                         if placement.board_note != 0 {
@@ -78,6 +80,26 @@ fn same_surface(open: LayerPlacement, wanted: LayerPlacement) -> bool {
         && open.anchor == wanted.anchor
         && open.over_lock == wanted.over_lock
         && open.board_note == wanted.board_note
+}
+
+fn input(placement: LayerPlacement) -> Option<[i32; 4]> {
+    let [top, right, bottom, left] = placement.passive;
+    if !placement.input {
+        return Some([0; 4]);
+    }
+    if placement.passive == [0; 4] {
+        return None;
+    }
+    let left_over = |length: u32, passive: i32| match length {
+        0 => STRETCHED,
+        length => length as i32 - passive,
+    };
+    Some([
+        left,
+        top,
+        left_over(placement.size.0, left + right),
+        left_over(placement.size.1, top + bottom),
+    ])
 }
 
 fn wayland_placement(placement: LayerPlacement) -> Placement {

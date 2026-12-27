@@ -5,6 +5,7 @@ use crate::surface::glass::GlassRole;
 use crate::surface::pane::{Pane, SurfaceId};
 use crate::surface::popup::{PopupObjects, PopupPosition, positioner};
 use kestrel_protocols::decoration::client::kestrel_decoration_v1::KestrelDecorationV1;
+use wayland_client::protocol::wl_surface::WlSurface;
 
 impl Window {
     pub fn open_popup(
@@ -99,7 +100,11 @@ impl Window {
         self.panes.get(&id)?.decoration.as_ref()
     }
 
-    pub fn set_popup_input(&self, id: SurfaceId, [x, y, width, height]: [i32; 4]) {
+    pub fn set_popup_input(&self, id: SurfaceId, area: [i32; 4]) {
+        self.set_input(&self.panes[&id].surface, area);
+    }
+
+    pub(super) fn set_input(&self, surface: &WlSurface, [x, y, width, height]: [i32; 4]) {
         let region = self
             .globals
             .compositor
@@ -107,7 +112,7 @@ impl Window {
         if width > 0 && height > 0 {
             region.add(x, y, width, height);
         }
-        self.panes[&id].surface.set_input_region(Some(&region));
+        surface.set_input_region(Some(&region));
         region.destroy();
     }
 

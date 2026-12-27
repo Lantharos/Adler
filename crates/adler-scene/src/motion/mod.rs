@@ -2,6 +2,7 @@ mod affine;
 mod animated;
 mod fade;
 mod fluid;
+mod jump;
 mod morph;
 mod pose;
 mod resize;
@@ -20,6 +21,8 @@ use animated::Animated;
 pub(crate) use animated::Phase;
 use fade::Fade;
 pub(crate) use fluid::{DropFrame, Fluid};
+pub use jump::Jump;
+use jump::Jumping;
 use morph::Morph;
 pub use morph::MorphEdge;
 pub(crate) use pose::Pose;
@@ -33,6 +36,7 @@ pub struct Motion {
     pub settle: Spring,
     pub layout_id: Option<String>,
     pub morph: Option<MorphEdge>,
+    pub jump: Option<Jump>,
 }
 
 impl Default for Motion {
@@ -43,6 +47,7 @@ impl Default for Motion {
             settle: Spring::SNAPPY,
             layout_id: None,
             morph: None,
+            jump: None,
         }
     }
 }
@@ -65,6 +70,7 @@ pub(crate) struct Motions {
     places: HashMap<String, Place>,
     pub(crate) lifted: Option<NodeId>,
     morphs: HashMap<String, Morph>,
+    jumps: HashMap<String, Jumping>,
     generation: u64,
     now: Instant,
     still: bool,
@@ -78,6 +84,7 @@ impl Default for Motions {
             places: HashMap::default(),
             lifted: None,
             morphs: HashMap::default(),
+            jumps: HashMap::default(),
             generation: 0,
             now: Instant::now(),
             still: false,
@@ -209,6 +216,25 @@ impl Motions {
         morph.advance(holder, target, spring, now)
     }
 
+    pub(crate) fn jump(&mut self, jump: &Jump) -> [f32; 2] {
+        if self.still {
+            return [0.0; 2];
+        }
+        let now = self.now;
+        if jump.going && !self.jumps.contains_key(&jump.id) {
+            self.jumps.insert(jump.id.clone(), Jumping::from(now));
+        }
+        let Some(jumping) = self.jumps.get_mut(&jump.id) else {
+            return [0.0; 2];
+        };
+        if !jumping.advance(jump, now) {
+            self.jumps.remove(&jump.id);
+            return [0.0; 2];
+        }
+        jumping.seen = self.generation;
+        jumping.shown
+    }
+
     pub(crate) fn finish(&mut self) {
         let generation = self.generation;
         self.nodes
@@ -217,6 +243,7 @@ impl Motions {
         self.places
             .retain(|_, place| place.slide.seen == generation);
         self.morphs.retain(|_, morph| morph.seen == generation);
+        self.jumps.retain(|_, jumping| jumping.seen == generation);
     }
 
     pub(crate) fn moving(&self) -> bool {
@@ -224,14 +251,24 @@ impl Motions {
             || self.fades.values().any(|fade| fade.moving(self.now))
             || self.places.values().any(|place| place.slide.moving())
             || self.morphs.values().any(Morph::moving)
+            || !self.jumps.is_empty()
     }
 
-    pub(crate) fn shown(&self, id: NodeId, layout_id: Option<&str>) -> Pose {
+    pub(crate) fn shown(&self, id: NodeId, motion: &Motion) -> Pose {
         let pose = self
             .nodes
             .get(&id)
             .map_or(Pose::REST, |animated| animated.shown);
-        match layout_id.and_then(|key| self.places.get(key)) {
+        let jump = motion.jump.as_ref();
+        let [x, y] = jump
+            .and_then(|jump| self.jumps.get(&jump.id))
+            .map_or([0.0; 2], |jumping| jumping.shown);
+        let pose = pose.offset(x, y);
+        match motion
+            .layout_id
+            .as_ref()
+            .and_then(|key| self.places.get(key))
+        {
             Some(place) => {
                 let slide = place.slide.shown;
                 Pose::new(

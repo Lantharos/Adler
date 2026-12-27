@@ -27,6 +27,7 @@ pub struct LayerPlacement {
     pub exclusive_zone: i32,
     pub margin: [i32; 4],
     pub input: bool,
+    pub passive: [i32; 4],
     pub keyboard: LayerKeyboard,
     pub over_lock: bool,
     pub board_note: u32,

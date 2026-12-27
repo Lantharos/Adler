@@ -12,8 +12,8 @@ use surface::decode_surface;
 use typography::apply_typography_field;
 pub(crate) use values::parse_color;
 use values::{
-    align, as_bound, as_color, as_dimension, as_inset, as_number, as_shadow, as_sides, justify,
-    length, margin,
+    align, as_bound, as_color, as_dimension, as_inset, as_jump, as_number, as_shadow, as_sides,
+    justify, length, margin,
 };
 
 const MAX_DELAY_MS: f32 = 3_600_000.0;
@@ -302,6 +302,7 @@ impl Props {
                         };
                     }
                 }
+                "jump" => props.motion.jump = as_jump(scope, val),
                 other => apply_typography_field(scope, &mut props.typography, other, val),
             }
         }

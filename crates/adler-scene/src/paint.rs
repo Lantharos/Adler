@@ -104,6 +104,10 @@ impl Painter<'_> {
         if pose == target {
             pose = pose.on_pixels(self.scale);
         }
+        if let Some(jump) = &data.motion.jump {
+            let [x, y] = self.motions.jump(jump);
+            pose = pose.offset(x, y);
+        }
         match &data.motion.layout_id {
             Some(key) if data.motion.morph.is_none() => {
                 let slide = self.motions.place(

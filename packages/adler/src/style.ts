@@ -72,6 +72,7 @@ export interface Style extends Surface {
   settleDuration?: number;
   layoutId?: string;
   morph?: "top" | "bottom";
+  jump?: { id: string; x?: number; y?: number; going: boolean };
   group?: boolean;
   hover?: Surface;
   pressed?: Surface;

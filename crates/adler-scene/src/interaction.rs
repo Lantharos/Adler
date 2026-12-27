@@ -176,7 +176,7 @@ impl Scene {
         let x = origin.0 + layout.location.x;
         let y = origin.1 + layout.location.y;
         let data = self.tree.get_node_context(id)?;
-        let pose = motions.shown(id, data.motion.layout_id.as_deref());
+        let pose = motions.shown(id, &data.motion);
         let [origin_x, origin_y] = data.motion.origin;
         let pivot = (
             x + layout.size.width * origin_x,

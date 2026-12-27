@@ -274,6 +274,18 @@ pub(crate) fn decode<'s>(
                 let Some(input) = next(scope, &mut index) else {
                     break;
                 };
+                let Some(p0) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(p1) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(p2) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(p3) = next(scope, &mut index) else {
+                    break;
+                };
                 let Some(keyboard) = next(scope, &mut index) else {
                     break;
                 };
@@ -305,6 +317,7 @@ pub(crate) fn decode<'s>(
                         exclusive_zone: exclusive_zone.int32_value(scope).unwrap_or_default(),
                         margin: [m0, m1, m2, m3].map(|m| m.int32_value(scope).unwrap_or_default()),
                         input: input.boolean_value(scope),
+                        passive: [p0, p1, p2, p3].map(|p| p.int32_value(scope).unwrap_or_default()),
                         keyboard,
                         over_lock: over_lock.boolean_value(scope),
                         board_note: note.uint32_value(scope).unwrap_or_default(),

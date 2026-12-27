@@ -12,7 +12,7 @@ impl Window {
         layer: Layer,
         anchor: Edges,
         placement: Placement,
-        input: bool,
+        input: Option<[i32; 4]>,
         keyboard: KeyboardMode,
     ) -> Option<SurfaceId> {
         let (shell, namespace) = self.role.layer_shell()?;
@@ -47,7 +47,7 @@ impl Window {
             surface,
             anchor,
             placement,
-            input: true,
+            input: None,
             keyboard,
         };
         pane.layer = Some(layer);
@@ -71,7 +71,7 @@ impl Window {
         &mut self,
         id: SurfaceId,
         placement: Placement,
-        input: bool,
+        input: Option<[i32; 4]>,
         keyboard: KeyboardMode,
     ) {
         let Some(mut pane) = self.panes.remove(&id) else {
@@ -119,20 +119,14 @@ impl Window {
         }
     }
 
-    fn take_input(&self, pane: &mut Pane, input: bool) -> bool {
+    fn take_input(&self, pane: &mut Pane, input: Option<[i32; 4]>) -> bool {
         let Some(layer) = pane.layer.as_mut().filter(|layer| layer.input != input) else {
             return false;
         };
         layer.input = input;
-        if input {
-            pane.surface.set_input_region(None);
-        } else {
-            let nothing = self
-                .globals
-                .compositor
-                .create_region(&self.queue.handle(), ());
-            pane.surface.set_input_region(Some(&nothing));
-            nothing.destroy();
+        match input {
+            Some(area) => self.set_input(&pane.surface, area),
+            None => pane.surface.set_input_region(None),
         }
         true
     }

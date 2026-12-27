@@ -16,7 +16,7 @@ pub(crate) struct OwnLayer {
     pub(crate) surface: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
     pub(crate) anchor: Edges,
     pub(crate) placement: Placement,
-    pub(crate) input: bool,
+    pub(crate) input: Option<[i32; 4]>,
     pub(crate) keyboard: KeyboardMode,
 }
 
