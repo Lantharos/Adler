@@ -1,6 +1,7 @@
 use crate::input::give::{DragIcon, Giving};
 
 use super::Window;
+use crate::input::selection::Selection;
 
 impl Window {
     pub fn give_files(&mut self, agent: bool, uris: &[String], icon: Option<DragIcon<'_>>) {
@@ -41,6 +42,23 @@ impl Window {
         let queue = self.queue.handle();
         if let Some(clipboard) = self.state.clipboard.as_mut() {
             clipboard.copy(mime, bytes, &queue);
+        } else if let Some(drops) = &self.state.drops {
+            Selection::bytes(mime, bytes).offer(drops, self.state.last_serial, &queue);
         }
+    }
+
+    pub fn copy_files(&mut self, uris: &[String], cut: bool) {
+        if !uris.is_empty()
+            && let Some(drops) = &self.state.drops
+        {
+            Selection::files(uris, cut).offer(drops, self.state.last_serial, &self.queue.handle());
+        }
+    }
+
+    pub fn paste(&mut self, id: u32, files: bool) -> bool {
+        self.state
+            .drops
+            .as_mut()
+            .is_some_and(|drops| drops.paste(id, files))
     }
 }

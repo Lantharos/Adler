@@ -183,6 +183,12 @@ impl App {
                 events
             }
             InputEvent::DropLeft => self.scene.files_left(),
+            InputEvent::FileSelection(available) => {
+                return events.push(Event::FileSelection(available));
+            }
+            InputEvent::Pasted(id, mime, text) => {
+                return events.push(Event::Pasted(id, mime, text));
+            }
             InputEvent::FilesDropped(uris) => {
                 if let Some((node, position)) = self.scene.files_dropped() {
                     events.push(Event::Pointer(PointerEvent::FileHover(node, false)));

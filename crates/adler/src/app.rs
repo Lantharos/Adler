@@ -19,6 +19,8 @@ const ATLAS_SIZE: u32 = 2048;
 pub enum Event {
     Pointer(PointerEvent),
     Inked(Node, Inked),
+    FileSelection(bool),
+    Pasted(u32, String, String),
     Files(Node, Vec<String>, [f32; 2]),
     Dismissed(Node),
     ParentPress(Node, Option<Node>),

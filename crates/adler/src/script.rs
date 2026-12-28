@@ -93,6 +93,11 @@ pub fn run_script(
                 Event::Outputs => script.outputs(&outputs(app.window()))?,
                 Event::Pointer(pointer) => script.pointer(pointer)?,
                 Event::Inked(node, inked) => script.inked(node, &inked)?,
+                Event::FileSelection(available) => script.emit(
+                    "adler.clipboard.files",
+                    if available { "true" } else { "false" },
+                )?,
+                Event::Pasted(id, mime, data) => script.pasted(id, &mime, &data)?,
                 Event::Files(node, uris, position) => script.files(node, &uris, position)?,
                 Event::ParentPress(node, target) => script.parent_press(node, target)?,
                 Event::Dismissed(node) => script.dispatch(node, "close", &[])?,
@@ -280,6 +285,15 @@ pub fn run_script(
                     adler_script::run(&command, token.as_deref());
                 }
                 Request::ForgetImage(source) => app.pictures.forget(&source),
+                Request::CopyText(text) => app
+                    .window_mut()
+                    .copy("text/plain;charset=utf-8", text.into_bytes()),
+                Request::CopyFiles(uris, cut) => app.window_mut().copy_files(&uris, cut),
+                Request::Paste(id, files) => {
+                    if !app.window_mut().paste(id, files) {
+                        script.pasted(id, "", "")?;
+                    }
+                }
                 Request::CopyFile(path, mime) => {
                     if let Some(bytes) = read_copy_file(&path) {
                         app.window_mut().copy(&mime, bytes);

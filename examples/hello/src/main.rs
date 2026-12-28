@@ -206,6 +206,8 @@ fn main() -> Result<(), adler::Error> {
         | Event::Pointer(_)
         | Event::Inked(..)
         | Event::Files(..)
+        | Event::FileSelection(_)
+        | Event::Pasted(..)
         | Event::KeyReleased(_)
         | Event::Scroll(_)
         | Event::Ready(_)

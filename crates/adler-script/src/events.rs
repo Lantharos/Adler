@@ -355,6 +355,20 @@ impl Script {
         })
     }
 
+    pub fn pasted(&mut self, id: u32, mime: &str, text: &str) -> Result<(), Error> {
+        self.call("pasted", |scope| {
+            smallvec![
+                v8::Integer::new_from_unsigned(scope, id).into(),
+                v8::String::new(scope, mime)
+                    .expect("clipboard type fits")
+                    .into(),
+                v8::String::new(scope, text)
+                    .expect("clipboard data is bounded")
+                    .into(),
+            ]
+        })
+    }
+
     pub fn files(&mut self, node: Node, uris: &[String], [x, y]: [f32; 2]) -> Result<(), Error> {
         let Some(&id) = self.ids.get(&node) else {
             return Ok(());

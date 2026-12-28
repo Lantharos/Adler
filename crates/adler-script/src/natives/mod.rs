@@ -50,6 +50,9 @@ pub(crate) fn install<'s>(
         ("launch", v8::Function::new(scope, launch)),
         ("open", v8::Function::new(scope, open)),
         ("giveFiles", v8::Function::new(scope, give_files)),
+        ("copyText", v8::Function::new(scope, copy_text)),
+        ("copyFiles", v8::Function::new(scope, copy_files)),
+        ("paste", v8::Function::new(scope, paste)),
         ("copyFile", v8::Function::new(scope, copy_file)),
         ("forgetImage", v8::Function::new(scope, forget_image)),
         ("revealSession", v8::Function::new(scope, reveal_session)),
@@ -391,6 +394,32 @@ fn give_files(
         .is_string()
         .then(|| arguments.get(1).to_rust_string_lossy(scope));
     request(scope, Request::GiveFiles(uris, icon));
+}
+
+fn copy_text(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    let data = arguments.get(0).to_rust_string_lossy(scope);
+    request(scope, Request::CopyText(data));
+}
+
+fn copy_files(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    let uris = strings(scope, arguments.get(0));
+    let cut = arguments.get(1).boolean_value(scope);
+    request(scope, Request::CopyFiles(uris, cut));
+}
+
+fn paste(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
+    if let Some(id) = arguments.get(0).uint32_value(scope) {
+        let files = arguments.get(1).boolean_value(scope);
+        request(scope, Request::Paste(id, files));
+    }
 }
 
 fn copy_file(

@@ -15,10 +15,17 @@ use crate::input::InputEvent;
 use crate::state::State;
 use crate::surface::pane::SurfaceId;
 
-const URI_LIST: &str = "text/uri-list";
+use super::selection::{FILES, TEXT, URIS};
 const READ_CHUNK: usize = 16 * 1024;
-const MAX_DROP_BYTES: usize = 4 * 1024 * 1024;
+const MAX_TRANSFER_BYTES: usize = 4 * 1024 * 1024;
 const MAX_OFFERED: usize = 64;
+
+fn receive(offer: &wl_data_offer::WlDataOffer, mime: &str) -> Option<OwnedFd> {
+    let (pipe, writer) = pipe_with(PipeFlags::CLOEXEC).ok()?;
+    fcntl_setfl(&pipe, OFlags::NONBLOCK).ok()?;
+    offer.receive(mime.to_owned(), writer.as_fd());
+    Some(pipe)
+}
 
 struct Hovering {
     offer: wl_data_offer::WlDataOffer,
@@ -28,8 +35,13 @@ struct Hovering {
     accepted: bool,
 }
 
+enum Transfer {
+    Drop(wl_data_offer::WlDataOffer),
+    Paste(u32, String),
+}
+
 struct Receiving {
-    offer: wl_data_offer::WlDataOffer,
+    transfer: Transfer,
     pipe: OwnedFd,
     data: Vec<u8>,
 }
@@ -66,7 +78,7 @@ impl Drops {
             hovering.accepted = accept;
             hovering
                 .offer
-                .accept(hovering.serial, accept.then(|| URI_LIST.to_owned()));
+                .accept(hovering.serial, accept.then(|| URIS.to_owned()));
         }
     }
 
@@ -81,27 +93,42 @@ impl Drops {
             return;
         };
         let mut chunk = [0; READ_CHUNK];
-        let mut overflow = false;
+        let mut failed = false;
         loop {
             match rustix::io::read(&receiving.pipe, &mut chunk) {
                 Ok(0) => break,
                 Ok(read) => {
-                    if receiving.data.len() + read > MAX_DROP_BYTES {
-                        overflow = true;
+                    if receiving.data.len() + read > MAX_TRANSFER_BYTES {
+                        failed = true;
                         break;
                     }
                     receiving.data.extend_from_slice(&chunk[..read]);
                 }
                 Err(Errno::AGAIN) => return,
-                Err(_) => break,
+                Err(_) => {
+                    failed = true;
+                    break;
+                }
             }
         }
         let receiving = self.receiving.take().expect("checked above");
-        if receiving.offer.version() >= 3 {
-            receiving.offer.finish();
+        match receiving.transfer {
+            Transfer::Drop(offer) => {
+                if offer.version() >= 3 {
+                    offer.finish();
+                }
+                self.forget(&offer);
+            }
+            Transfer::Paste(id, mime) => {
+                if !failed && let Ok(text) = String::from_utf8(receiving.data) {
+                    input.push(InputEvent::Pasted(id, mime, text));
+                } else {
+                    input.push(InputEvent::Pasted(id, String::new(), String::new()));
+                }
+                return;
+            }
         }
-        self.forget(&receiving.offer);
-        if overflow {
+        if failed {
             return;
         }
         let uris = String::from_utf8_lossy(&receiving.data)
@@ -127,7 +154,7 @@ impl Drops {
         let files = self
             .offered
             .get(&offer.id())
-            .is_some_and(|mime_types| mime_types.iter().any(|mime_type| mime_type == URI_LIST));
+            .is_some_and(|mime_types| mime_types.iter().any(|mime_type| mime_type == URIS));
         if files && offer.version() >= 3 {
             offer.set_actions(DndAction::Copy, DndAction::Copy);
         }
@@ -157,21 +184,43 @@ impl Drops {
         let Some(hovering) = self.hovering.take() else {
             return false;
         };
-        if !hovering.accepted {
+        if !hovering.accepted || self.receiving.is_some() {
             self.forget(&hovering.offer);
             return false;
         }
-        let Ok((pipe, writer)) = pipe_with(PipeFlags::CLOEXEC) else {
+        let Some(pipe) = receive(&hovering.offer, URIS) else {
             self.forget(&hovering.offer);
             return false;
         };
-        if fcntl_setfl(&pipe, OFlags::NONBLOCK).is_err() {
-            self.forget(&hovering.offer);
+        self.receiving = Some(Receiving {
+            transfer: Transfer::Drop(hovering.offer),
+            pipe,
+            data: Vec::new(),
+        });
+        true
+    }
+
+    fn mime(&self, files: bool) -> Option<&'static str> {
+        let offered = self.offered.get(&self.selection.as_ref()?.id())?;
+        let choices = if files { &[FILES, URIS][..] } else { TEXT };
+        choices
+            .iter()
+            .copied()
+            .find(|t| offered.iter().any(|m| m == t))
+    }
+
+    pub(crate) fn paste(&mut self, id: u32, files: bool) -> bool {
+        let (Some(offer), Some(mime)) = (&self.selection, self.mime(files)) else {
+            return false;
+        };
+        if self.receiving.is_some() {
             return false;
         }
-        hovering.offer.receive(URI_LIST.to_owned(), writer.as_fd());
+        let Some(pipe) = receive(offer, mime) else {
+            return false;
+        };
         self.receiving = Some(Receiving {
-            offer: hovering.offer,
+            transfer: Transfer::Paste(id, mime.to_owned()),
             pipe,
             data: Vec::new(),
         });
@@ -211,7 +260,10 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for State {
             wl_data_device::Event::DataOffer { id } => {
                 if drops.offered.len() >= MAX_OFFERED {
                     let keep_hover = drops.hovering.as_ref().map(|h| h.offer.id());
-                    let keep_recv = drops.receiving.as_ref().map(|r| r.offer.id());
+                    let keep_recv = drops.receiving.as_ref().and_then(|r| match &r.transfer {
+                        Transfer::Drop(offer) => Some(offer.id()),
+                        _ => None,
+                    });
                     let keep_sel = drops.selection.as_ref().map(|s| s.id());
                     drops.offered.retain(|key, _| {
                         Some(key) == keep_hover.as_ref()
@@ -264,7 +316,10 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for State {
                     input.push(InputEvent::DropLeft);
                 }
             }
-            wl_data_device::Event::Selection { id } => drops.select(id),
+            wl_data_device::Event::Selection { id } => {
+                drops.select(id);
+                input.push(InputEvent::FileSelection(drops.mime(true).is_some()));
+            }
             _ => {}
         }
     }

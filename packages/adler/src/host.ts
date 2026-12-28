@@ -163,6 +163,9 @@ interface Native {
   launch(appId: string, uris: string[], action?: string): void;
   open(uri: string): void;
   giveFiles(uris: string[], icon?: string): void;
+  copyText(text: string): void;
+  copyFiles(uris: string[], cut: boolean): void;
+  paste(id: number, files: boolean): void;
   copyFile(path: string, mime: string): void;
   forgetImage(source: string): void;
   revealSession(): void;
@@ -216,6 +219,7 @@ declare global {
     launching(appIds: string[]): void;
     screen(width: number, height: number): void;
     outputs(outputs: Output[]): void;
+    pasted(id: number, mime: string, data: string): void;
     emit(topic: string, value: unknown): void;
     fire(timers: number[]): void;
     shortcutEvent(id: number, phase: "pressed" | "released" | "cancelled", output: string | undefined, serial: number): void;

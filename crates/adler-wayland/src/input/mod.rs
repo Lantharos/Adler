@@ -5,6 +5,7 @@ pub(crate) mod drop;
 pub(crate) mod give;
 pub(crate) mod keyboard;
 pub(crate) mod seat;
+pub(crate) mod selection;
 pub(crate) mod swipes;
 pub(crate) mod tablet;
 
@@ -86,6 +87,8 @@ pub enum InputEvent {
         y: f32,
     },
     DropLeft,
+    FileSelection(bool),
+    Pasted(u32, String, String),
     FilesDropped(Vec<String>),
 }
 
