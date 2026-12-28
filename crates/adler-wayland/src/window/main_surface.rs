@@ -26,6 +26,28 @@ pub(super) fn place(
 }
 
 impl Window {
+    pub fn move_window(&self) {
+        if let RoleObjects::Toplevel { toplevel, .. } = &self.role {
+            toplevel._move(&self.globals.seat, self.state.last_serial);
+        }
+    }
+
+    pub fn minimize_window(&self) {
+        if let RoleObjects::Toplevel { toplevel, .. } = &self.role {
+            toplevel.set_minimized();
+        }
+    }
+
+    pub fn toggle_maximize_window(&self) {
+        if let RoleObjects::Toplevel { toplevel, .. } = &self.role {
+            if self.state.maximized {
+                toplevel.unset_maximized();
+            } else {
+                toplevel.set_maximized();
+            }
+        }
+    }
+
     pub fn main_lost(&self) -> bool {
         self.state.main_lost && self.state.outputs.main().is_some()
     }

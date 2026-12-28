@@ -120,6 +120,10 @@ export function hideLayer(): void {
   adler.layer(null);
 }
 
+export function windowAction(action: "move" | "minimize" | "toggle-maximize"): void {
+  adler.windowAction(action);
+}
+
 export function quit(): void {
   adler.quit();
 }

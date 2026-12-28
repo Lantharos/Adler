@@ -81,7 +81,7 @@ impl Role {
 
 pub(crate) enum RoleObjects {
     Toplevel {
-        _toplevel: xdg_toplevel::XdgToplevel,
+        toplevel: xdg_toplevel::XdgToplevel,
         xdg_surface: xdg_surface::XdgSurface,
     },
     Layer {
@@ -109,7 +109,7 @@ impl RoleObjects {
                 toplevel.set_title(title);
                 toplevel.set_app_id(app_id);
                 Self::Toplevel {
-                    _toplevel: toplevel,
+                    toplevel,
                     xdg_surface,
                 }
             }
@@ -252,8 +252,20 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for State {
         _: &QueueHandle<Self>,
     ) {
         match event {
-            xdg_toplevel::Event::Configure { width, height, .. } if width > 0 && height > 0 => {
-                if let Some(pane) = state.panes.get_mut(&SurfaceId::MAIN) {
+            xdg_toplevel::Event::Configure {
+                width,
+                height,
+                states,
+                ..
+            } => {
+                state.maximized = states
+                    .as_chunks::<4>()
+                    .0
+                    .contains(&(xdg_toplevel::State::Maximized as u32).to_ne_bytes());
+                if width > 0
+                    && height > 0
+                    && let Some(pane) = state.panes.get_mut(&SurfaceId::MAIN)
+                {
                     pane.pending_size = (width as u32, height as u32);
                 }
             }

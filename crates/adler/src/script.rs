@@ -335,6 +335,9 @@ pub fn run_script(
                     margin: size.margin,
                 })),
                 Request::RelistToplevels => relist(&app, &mut script, &mut last_launching)?,
+                Request::MoveWindow => app.window_mut().move_window(),
+                Request::MinimizeWindow => app.window_mut().minimize_window(),
+                Request::ToggleMaximizeWindow => app.window_mut().toggle_maximize_window(),
                 Request::Post(topic, json) => {
                     for feed in &mut feeds {
                         if feed.receive_with_activation(&topic, &json, &mut || {

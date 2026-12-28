@@ -44,6 +44,7 @@ pub(crate) fn install<'s>(
         ("quit", v8::Function::new(scope, quit)),
         ("spawn", v8::Function::new(scope, spawn)),
         ("run", v8::Function::new(scope, run)),
+        ("windowAction", v8::Function::new(scope, window_action)),
         ("post", v8::Function::new(scope, post)),
         ("layer", v8::Function::new(scope, layer)),
         ("launch", v8::Function::new(scope, launch)),
@@ -224,6 +225,21 @@ fn strings(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Vec<String>
         .filter_map(|index| array.get_index(scope, index))
         .map(|item| item.to_rust_string_lossy(scope))
         .collect()
+}
+
+fn window_action(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    let action = arguments.get(0).to_rust_string_lossy(scope);
+    let command = match action.as_str() {
+        "move" => Request::MoveWindow,
+        "minimize" => Request::MinimizeWindow,
+        "toggle-maximize" => Request::ToggleMaximizeWindow,
+        _ => return,
+    };
+    request(scope, command);
 }
 
 fn post(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {

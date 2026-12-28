@@ -52,6 +52,9 @@ pub enum Request {
         vertical: bool,
     },
     ReleaseSwipe(u32),
+    MoveWindow,
+    MinimizeWindow,
+    ToggleMaximizeWindow,
     Post(String, String),
     BindShortcut {
         id: u32,
