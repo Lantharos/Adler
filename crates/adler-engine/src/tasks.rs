@@ -1,25 +1,82 @@
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
-use std::sync::{LazyLock, Mutex, MutexGuard};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock};
 use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
 use rustix::event::{EventfdFlags, eventfd};
 use v8::{PlatformImpl, Task};
 
-pub(crate) static TASKS: LazyLock<Tasks> = LazyLock::new(|| Tasks {
-    waiting: Mutex::default(),
-    wake: eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK).expect("room for one more fd"),
-    thread: thread::current().id(),
+pub(crate) static TASKS: LazyLock<Tasks> = LazyLock::new(|| {
+    let tasks = Tasks::new();
+    tasks.thread.get_or_init(|| thread::current().id());
+    tasks
 });
+
+type Registry = Mutex<HashMap<usize, Arc<Tasks>>>;
+static ISOLATES: OnceLock<Registry> = OnceLock::new();
+
+pub struct IsolateTasks {
+    key: usize,
+    tasks: Arc<Tasks>,
+}
+
+impl IsolateTasks {
+    pub fn create(params: v8::CreateParams) -> (v8::OwnedIsolate, Self) {
+        let registry = ISOLATES.get_or_init(Registry::default);
+        let isolate = v8::Isolate::new(params);
+        // UnsafeRawIsolatePtr is a transparent pointer. We only compare its address
+        // with the isolate argument V8 supplies to PlatformImpl.
+        let key = unsafe {
+            std::mem::transmute::<v8::UnsafeRawIsolatePtr, *mut c_void>(
+                isolate.as_raw_isolate_ptr(),
+            )
+        }
+        .addr();
+        let tasks = for_isolate(registry, key);
+        tasks.thread.get_or_init(|| thread::current().id());
+        (isolate, Self { key, tasks })
+    }
+
+    pub fn queue(&self) -> &Tasks {
+        &self.tasks
+    }
+}
+
+impl Drop for IsolateTasks {
+    fn drop(&mut self) {
+        if let Some(registry) = ISOLATES.get() {
+            registry.lock().expect("never poisoned").remove(&self.key);
+        }
+    }
+}
+
+fn for_isolate(registry: &Registry, key: usize) -> Arc<Tasks> {
+    registry
+        .lock()
+        .expect("never poisoned")
+        .entry(key)
+        .or_insert_with(|| Arc::new(Tasks::new()))
+        .clone()
+}
 
 pub struct Tasks {
     waiting: Mutex<Vec<(Instant, Task)>>,
     wake: OwnedFd,
-    thread: ThreadId,
+    thread: OnceLock<ThreadId>,
 }
 
 impl Tasks {
+    fn new() -> Self {
+        Self {
+            waiting: Mutex::default(),
+            wake: eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)
+                .expect("room for one more fd"),
+            thread: OnceLock::new(),
+        }
+    }
+
     pub fn next_deadline(&self) -> Option<Instant> {
         self.waiting().first().map(|&(due, _)| due)
     }
@@ -57,7 +114,7 @@ impl Tasks {
             waiting.insert(index, (due, task));
             index
         };
-        if index == 0 && thread::current().id() != self.thread {
+        if index == 0 && self.thread.get() != Some(&thread::current().id()) {
             rustix::io::write(&self.wake, &1u64.to_ne_bytes()).expect("an open eventfd");
         }
     }
@@ -72,25 +129,33 @@ impl AsFd for Tasks {
 pub(crate) struct Foreground(&'static Tasks);
 
 impl Foreground {
+    fn post(&self, isolate: *mut c_void, task: Task, delay: Duration) {
+        if let Some(registry) = ISOLATES.get() {
+            for_isolate(registry, isolate.addr()).add(task, delay);
+        } else {
+            self.0.add(task, delay);
+        }
+    }
+
     pub(crate) fn on(tasks: &'static Tasks) -> Self {
         Self(tasks)
     }
 }
 
 impl PlatformImpl for Foreground {
-    fn post_task(&self, _: *mut c_void, task: Task) {
-        self.0.add(task, Duration::ZERO);
+    fn post_task(&self, isolate: *mut c_void, task: Task) {
+        self.post(isolate, task, Duration::ZERO);
     }
 
-    fn post_non_nestable_task(&self, _: *mut c_void, task: Task) {
-        self.0.add(task, Duration::ZERO);
+    fn post_non_nestable_task(&self, isolate: *mut c_void, task: Task) {
+        self.post(isolate, task, Duration::ZERO);
     }
 
-    fn post_delayed_task(&self, _: *mut c_void, task: Task, seconds: f64) {
-        self.0.add(task, Duration::from_secs_f64(seconds));
+    fn post_delayed_task(&self, isolate: *mut c_void, task: Task, seconds: f64) {
+        self.post(isolate, task, Duration::from_secs_f64(seconds));
     }
 
-    fn post_non_nestable_delayed_task(&self, _: *mut c_void, task: Task, seconds: f64) {
-        self.0.add(task, Duration::from_secs_f64(seconds));
+    fn post_non_nestable_delayed_task(&self, isolate: *mut c_void, task: Task, seconds: f64) {
+        self.post(isolate, task, Duration::from_secs_f64(seconds));
     }
 }

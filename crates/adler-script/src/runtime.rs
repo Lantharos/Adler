@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use adler_engine::{Interface, Tasks, Workers};
+use adler_engine::{Interface, IsolateTasks, Tasks, Workers};
 use adler_scene::taffy::Style;
 use adler_scene::{Element, Fonts, Node, Picture, Pictures, PopupPlacement, Scene, Source};
 use smallvec::{SmallVec, smallvec};
@@ -31,8 +31,8 @@ pub struct ScriptKey<'a> {
 const MAX_HEAP_BYTES: usize = 512 * 1024 * 1024;
 
 pub struct Script {
-    tasks: &'static Tasks,
     isolate: v8::OwnedIsolate,
+    tasks: IsolateTasks,
     context: v8::Global<v8::Context>,
     adler: v8::Global<v8::Object>,
     callbacks: HashMap<&'static str, v8::Global<v8::Function>>,
@@ -59,9 +59,9 @@ extern "C" fn on_promise_reject(message: v8::PromiseRejectMessage) {
 
 impl Script {
     pub fn new(interface: Interface, feeds: &[(&str, &str)], fonts: Fonts) -> Result<Self, Error> {
-        let tasks = adler_engine::start(Workers::PerCore);
-        let mut isolate =
-            v8::Isolate::new(v8::CreateParams::default().heap_limits(0, MAX_HEAP_BYTES));
+        adler_engine::start(Workers::PerCore);
+        let (mut isolate, tasks) =
+            IsolateTasks::create(v8::CreateParams::default().heap_limits(0, MAX_HEAP_BYTES));
         isolate.set_microtasks_policy(v8::MicrotasksPolicy::Explicit);
         isolate.set_promise_reject_callback(on_promise_reject);
         isolate.set_slot(Pending::default());
@@ -207,16 +207,16 @@ impl Script {
             .expect("set at startup")
             .next_deadline()
             .into_iter()
-            .chain(self.tasks.next_deadline())
+            .chain(self.tasks.queue().next_deadline())
             .min()
     }
 
-    pub fn tasks(&self) -> &'static Tasks {
-        self.tasks
+    pub fn tasks(&self) -> &Tasks {
+        self.tasks.queue()
     }
 
     pub fn run_tasks(&mut self) {
-        self.tasks.run_due(&mut self.isolate);
+        self.tasks.queue().run_due(&mut self.isolate);
     }
 
     pub fn free_memory(&mut self) {

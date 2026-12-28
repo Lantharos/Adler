@@ -5,7 +5,7 @@ mod tasks;
 use std::sync::Once;
 
 pub use interface::{Interface, compile};
-pub use tasks::Tasks;
+pub use tasks::{IsolateTasks, Tasks};
 
 use tasks::{Foreground, TASKS};
 
@@ -16,9 +16,8 @@ pub enum Workers {
     PerCore = 0,
 }
 
-/// Starts V8 on the thread that will run the program's one isolate. The
-/// program waits for the returned tasks beside its own events and runs them
-/// while nothing else is due.
+/// Starts V8. Single-isolate programs use the returned task queue. Programs
+/// with multiple isolates use [`IsolateTasks::create`] for each window.
 pub fn start(workers: Workers) -> &'static Tasks {
     static ENGINE: Once = Once::new();
     ENGINE.call_once(|| {

@@ -14,7 +14,7 @@ use adler_wayland::{
     SwipePhase, Wake, Window,
 };
 
-use crate::feed::{Feed, Update};
+use crate::feed::{Activation, Feed, Update};
 use crate::{App, AppOptions, Error, Event};
 
 const LAYOUT_ROUNDS: usize = 3;
@@ -64,6 +64,9 @@ pub fn run_script(
         for feed in &mut feeds {
             feed.portal_parent(parent);
         }
+    }
+    for feed in &mut feeds {
+        activate(&mut app, feed.as_mut());
     }
     let mut last_launching: Option<Vec<String>> = None;
     let mut watched = Vec::with_capacity(feeds.len());
@@ -146,9 +149,7 @@ pub fn run_script(
                         }
                     }
                 }
-                Event::Ready(index) => {
-                    emit(&mut script, app.scene(), feeds[watched[index]].as_mut())?
-                }
+                Event::Ready(index) => emit(&mut script, &mut app, feeds[watched[index]].as_mut())?,
                 Event::Due => {
                     if refresh.is_some_and(|deadline| deadline <= Instant::now()) {
                         refresh = None;
@@ -381,7 +382,7 @@ pub fn run_script(
                         if feed.receive_with_activation(&topic, &json, &mut || {
                             app.window_mut().activation_token(None)
                         }) {
-                            emit(&mut script, app.scene(), feed.as_mut())?;
+                            emit(&mut script, &mut app, feed.as_mut())?;
                         }
                     }
                 }
@@ -463,8 +464,18 @@ fn relist(
     Ok(())
 }
 
-fn emit(script: &mut Script, scene: &mut Scene, feed: &mut dyn Feed) -> Result<(), Error> {
+fn activate(app: &mut App, feed: &mut dyn Feed) {
+    match feed.take_activation() {
+        Some(Activation::Request) => app.window_mut().activate(None),
+        Some(Activation::Token(token)) => app.window_mut().activate(Some(token)),
+        None => (),
+    }
+}
+
+fn emit(script: &mut Script, app: &mut App, feed: &mut dyn Feed) -> Result<(), Error> {
     let updates = feed.read();
+    activate(app, feed);
+    let scene = app.scene();
     for frame in feed.frames() {
         script.frame(scene, frame);
     }

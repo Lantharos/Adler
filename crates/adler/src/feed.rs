@@ -5,7 +5,16 @@ pub struct Update {
     pub json: String,
 }
 
+pub enum Activation {
+    Request,
+    Token(String),
+}
+
 pub trait Feed {
+    fn take_activation(&mut self) -> Option<Activation> {
+        None
+    }
+
     fn portal_parent(&mut self, _parent: &str) {}
 
     fn fd(&self) -> Option<BorrowedFd<'_>>;

@@ -1,7 +1,17 @@
-use super::Window;
+use super::{SurfaceId, Window};
 use crate::activation::LostApp;
 
 impl Window {
+    pub fn activate(&mut self, token: Option<String>) {
+        if let Some(token) = token {
+            if let Some(activation) = &self.activation {
+                activation.activate(token, &self.panes[&SurfaceId::MAIN].surface);
+            }
+        } else {
+            self.focus_surface(SurfaceId::MAIN);
+        }
+    }
+
     pub fn activation_token(&mut self, app_id: Option<&str>) -> Option<String> {
         let activation = self.activation.as_ref()?;
         let qh = self.queue.handle();
