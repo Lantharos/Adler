@@ -8,7 +8,7 @@ mod steam;
 mod watch;
 pub use watch::{AppChanges, AppWatch};
 
-pub use chosen::{STYLED_NOW, own_icons, styled_icons};
+pub use chosen::{GLASS_LOOK, STYLED_NOW, own_icons, styled_icons};
 pub use defaults::{app_in_category, default_app};
 pub use entry::Action;
 pub use icons::find_icon;

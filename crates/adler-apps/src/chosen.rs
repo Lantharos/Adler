@@ -14,6 +14,10 @@ const PICTURES: [&str; 2] = ["png", "svg"];
 /// The link in [`styled_icons`] to the folder with the icons shown now.
 pub const STYLED_NOW: &str = "current";
 
+/// What the folders in [`styled_icons`] start with when their icons are plates
+/// of glass, which Rina glass bends around.
+pub const GLASS_LOOK: &str = "glass-";
+
 /// The names and icons shown for apps in place of the ones they come with.
 #[derive(Default)]
 pub(crate) struct Chosen {

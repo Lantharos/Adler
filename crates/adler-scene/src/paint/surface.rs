@@ -143,7 +143,8 @@ impl Painter<'_> {
             self.lens(rect, radius, opacity);
         }
     }
-    fn lens(&mut self, [x, y, width, height]: [f32; 4], radius: f32, strength: f32) {
+
+    pub(super) fn lens(&mut self, [x, y, width, height]: [f32; 4], radius: f32, strength: f32) {
         let rect = Region::covering([x, y, width, height]);
         let shown = rect.intersect(self.logical(self.list.clip));
         if shown.is_empty() || strength <= 0.0 {

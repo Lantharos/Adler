@@ -17,6 +17,7 @@ use loader::{Job, Loader};
 const BUDGET_BYTES: usize = 64 * 1024 * 1024;
 const LEAST_GROWTH: f32 = 1.25;
 const PATIENCE: Duration = Duration::from_millis(4);
+const GLASS_ICONS: &str = "/kestrel/app-icons/glass-";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Source {
@@ -29,6 +30,13 @@ pub struct Picture {
     pub source: Source,
     pub fit: Fit,
     pub tint: Option<Color>,
+}
+
+impl Picture {
+    /// Whether this is an app's icon drawn as a plate of glass.
+    pub(crate) fn is_glass(&self) -> bool {
+        matches!(&self.source, Source::Stored(source) if source.contains(GLASS_ICONS))
+    }
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]

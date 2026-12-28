@@ -18,6 +18,7 @@ use picture::fitted;
 
 const DEEPEST_PRESS: f32 = 0.96;
 const PRESS_DEPTH: f32 = 4.0;
+const GLASS_ICON_CORNER: f32 = 0.225;
 
 pub(crate) struct Painter<'a> {
     pub(crate) scene: &'a Scene,
@@ -255,9 +256,15 @@ impl Painter<'_> {
                 }
             });
             if visible && let Some(image) = self.picture(id, picture, rect, &drawn) {
+                let (shown, uv) = fitted(&image, picture.fit, rect);
+                if self.glass_material == GlassMaterial::Rina && picture.is_glass() {
+                    let (shape, turn) = affine.fold(shown);
+                    let radius = shape[2] * GLASS_ICON_CORNER;
+                    self.lens(bounds(shape, turn), radius, drawn.opacity);
+                }
                 self.image(
                     &image,
-                    fitted(&image, picture.fit, rect),
+                    (shown, uv),
                     tint,
                     visual.radius,
                     typography.icon_shadow,
