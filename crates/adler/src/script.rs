@@ -54,9 +54,17 @@ pub fn run_script(
             .map(|update| (update.topic, update.json.as_str()))
             .collect();
         let mut script = Script::new(interface, &topics, fonts)?;
+        for frame in feeds.iter_mut().flat_map(|feed| feed.frames()) {
+            script.frame(&mut scene, frame);
+        }
         script.apply(&mut scene);
         Ok((scene, script))
     })?;
+    if let Some(parent) = app.window().portal_parent() {
+        for feed in &mut feeds {
+            feed.portal_parent(parent);
+        }
+    }
     let mut last_launching: Option<Vec<String>> = None;
     let mut watched = Vec::with_capacity(feeds.len());
     loop {
@@ -138,7 +146,9 @@ pub fn run_script(
                         }
                     }
                 }
-                Event::Ready(index) => emit(&mut script, feeds[watched[index]].read())?,
+                Event::Ready(index) => {
+                    emit(&mut script, app.scene(), feeds[watched[index]].as_mut())?
+                }
                 Event::Due => {
                     if refresh.is_some_and(|deadline| deadline <= Instant::now()) {
                         refresh = None;
@@ -371,7 +381,7 @@ pub fn run_script(
                         if feed.receive_with_activation(&topic, &json, &mut || {
                             app.window_mut().activation_token(None)
                         }) {
-                            emit(&mut script, feed.read())?;
+                            emit(&mut script, app.scene(), feed.as_mut())?;
                         }
                     }
                 }
@@ -453,7 +463,11 @@ fn relist(
     Ok(())
 }
 
-fn emit(script: &mut Script, updates: Vec<Update>) -> Result<(), Error> {
+fn emit(script: &mut Script, scene: &mut Scene, feed: &mut dyn Feed) -> Result<(), Error> {
+    let updates = feed.read();
+    for frame in feed.frames() {
+        script.frame(scene, frame);
+    }
     for update in updates {
         script.emit(update.topic, &update.json)?;
     }

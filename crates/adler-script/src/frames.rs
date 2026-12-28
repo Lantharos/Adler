@@ -1,0 +1,68 @@
+use std::collections::HashMap;
+
+use adler_scene::{Color, Fit, Image, Node, Picture, Scene, Source};
+
+use crate::Script;
+
+pub struct Frame {
+    pub name: &'static str,
+    pub image: Option<Image>,
+}
+
+struct Binding {
+    name: String,
+    fit: Fit,
+    tint: Option<Color>,
+}
+
+#[derive(Default)]
+pub(crate) struct Frames {
+    latest: HashMap<&'static str, Image>,
+    bindings: HashMap<Node, Binding>,
+}
+
+impl Frames {
+    pub(crate) fn remove(&mut self, node: Node) {
+        self.bindings.remove(&node);
+    }
+
+    pub(crate) fn bind(
+        &mut self,
+        node: Node,
+        name: &str,
+        fit: Fit,
+        tint: Option<Color>,
+    ) -> Option<Source> {
+        self.bindings.insert(
+            node,
+            Binding {
+                name: name.into(),
+                fit,
+                tint,
+            },
+        );
+        self.latest.get(name).cloned().map(Source::Pixels)
+    }
+}
+
+impl Script {
+    pub fn frame(&mut self, scene: &mut Scene, frame: Frame) {
+        for (&node, binding) in &self.frames.bindings {
+            if binding.name == frame.name {
+                scene.set_image(
+                    node,
+                    frame.image.clone().map(|image| Picture {
+                        source: Source::Pixels(image),
+                        fit: binding.fit,
+                        tint: binding.tint,
+                    }),
+                );
+            }
+        }
+        if let Some(image) = frame.image {
+            self.frames.latest.insert(frame.name, image);
+        } else {
+            self.frames.latest.remove(frame.name);
+        }
+    }
+}

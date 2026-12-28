@@ -10,6 +10,7 @@ use crate::overlap::OverlapWatches;
 use crate::shortcuts::Shortcuts;
 use crate::sources::InputSources;
 use crate::state::{PaneState, SessionLock, State};
+use crate::surface::dialog;
 use crate::surface::glass::GlassRole;
 use crate::surface::pane::{Globals, Pane, SurfaceId};
 use crate::surface::present::Buffers;
@@ -111,6 +112,7 @@ impl Window {
             &qh,
         )?;
 
+        let exporting = !role.shell() && dialog::export(&main.surface, &globals, &qh);
         state.panes.insert(SurfaceId::MAIN, PaneState::new(size));
         if let Ok(provider) = globals
             .bind::<kestrel_protocols::semantics::client::adler_semantics_v1::AdlerSemanticsV1, _, _>(&qh, 1..=1, ())
@@ -165,6 +167,7 @@ impl Window {
         while !(state.panes[&SurfaceId::MAIN].configured
             || state.session_lock == SessionLock::Refused)
             || state.formats.is_none()
+            || (exporting && state.portal_parent.is_none())
         {
             placed = placed || main_surface::place(&mut main, &role, &mut state, true, &qh);
             queue.blocking_dispatch(&mut state)?;

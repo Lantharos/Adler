@@ -6,8 +6,14 @@ pub struct Update {
 }
 
 pub trait Feed {
+    fn portal_parent(&mut self, _parent: &str) {}
+
     fn fd(&self) -> Option<BorrowedFd<'_>>;
     fn read(&mut self) -> Vec<Update>;
+
+    fn frames(&mut self) -> Vec<crate::Frame> {
+        Vec::new()
+    }
 
     fn receive_with_activation(
         &mut self,

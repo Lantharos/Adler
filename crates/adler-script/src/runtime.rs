@@ -39,6 +39,7 @@ pub struct Script {
     nodes: HashMap<u32, Node>,
     pub(crate) ids: HashMap<Node, u32>,
     windows: Windows,
+    pub(crate) frames: crate::frames::Frames,
     represented: HashMap<u32, Node>,
     popups: HashMap<u32, PopupPlacement>,
     detached: HashMap<u32, Detached>,
@@ -90,6 +91,7 @@ impl Script {
             nodes: HashMap::new(),
             ids: HashMap::new(),
             windows: Windows::default(),
+            frames: Default::default(),
             represented: HashMap::new(),
             popups: HashMap::new(),
             detached: HashMap::new(),
@@ -387,6 +389,7 @@ impl Script {
                     for node in removed {
                         if let Some(id) = self.ids.remove(&node) {
                             self.nodes.remove(&id);
+                            self.frames.remove(node);
                             self.popups.remove(&id);
                             self.detached.remove(&id);
                         }
@@ -416,9 +419,13 @@ impl Script {
                 }
                 Op::Image(id, source, fit, tint) => {
                     if let Some(&node) = self.nodes.get(&id) {
-                        let picture =
+                        let source = if let Some(name) = source.strip_prefix("frame:") {
+                            self.frames.bind(node, name, fit, tint)
+                        } else {
+                            self.frames.remove(node);
                             self.picture(&source)
-                                .map(|source| Picture { source, fit, tint });
+                        };
+                        let picture = source.map(|source| Picture { source, fit, tint });
                         scene.set_image(node, picture);
                     }
                 }

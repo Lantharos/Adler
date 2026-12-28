@@ -4,6 +4,7 @@ fn main() -> Result<(), adler::Error> {
     run_script(
         AppOptions {
             role: Role::Toplevel {
+                tag: None,
                 title: "Counter".into(),
                 app_id: "com.lantharos.AdlerCounter".into(),
             },

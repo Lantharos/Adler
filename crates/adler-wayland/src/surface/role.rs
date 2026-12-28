@@ -4,6 +4,7 @@ use wayland_protocols::ext::session_lock::v1::client::{
     ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1,
 };
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+use wayland_protocols::xdg::toplevel_tag::v1::client::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1;
 
 use crate::Error;
@@ -67,6 +68,8 @@ pub enum Role {
     Toplevel {
         title: String,
         app_id: String,
+        /// Stable window identifier for a desktop reopening this toplevel.
+        tag: Option<String>,
     },
     /// A modal toplevel for the Wayland parent identifier supplied by the desktop portal.
     Dialog {
@@ -114,6 +117,7 @@ impl RoleObjects {
             Role::Toplevel {
                 ref title,
                 ref app_id,
+                ..
             }
             | Role::Dialog {
                 ref title,
@@ -125,6 +129,13 @@ impl RoleObjects {
                 let toplevel = xdg_surface.get_toplevel(qh, ());
                 toplevel.set_title(title.clone());
                 toplevel.set_app_id(app_id.clone());
+                if let Role::Toplevel { tag: Some(tag), .. } = &role
+                    && let Ok(manager) =
+                        globals.bind::<XdgToplevelTagManagerV1, _, _>(qh, 1..=1, ())
+                {
+                    manager.set_toplevel_tag(&toplevel, tag.clone());
+                    manager.destroy();
+                }
                 if let Role::Dialog { parent, .. } = role {
                     super::dialog::attach(&parent, surface, &toplevel, globals, qh);
                 }
@@ -343,3 +354,5 @@ impl Dispatch<ext_session_lock_surface_v1::ExtSessionLockSurfaceV1, SurfaceId> f
 
 wayland_client::delegate_noop!(State: ext_session_lock_manager_v1::ExtSessionLockManagerV1);
 wayland_client::delegate_noop!(State: kestrel_protocols::lock::client::kestrel_lock_manager_v1::KestrelLockManagerV1);
+
+wayland_client::delegate_noop!(State: XdgToplevelTagManagerV1);

@@ -152,6 +152,7 @@ fn main() -> Result<(), adler::Error> {
     App::new(
         AppOptions {
             role: Role::Toplevel {
+                tag: None,
                 title: "Adler".into(),
                 app_id: "com.lantharos.AdlerHello".into(),
             },

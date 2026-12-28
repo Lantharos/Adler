@@ -1,13 +1,43 @@
 use wayland_client::{
-    QueueHandle, delegate_noop, globals::GlobalList, protocol::wl_surface::WlSurface,
+    Connection, Dispatch, QueueHandle, delegate_noop, globals::GlobalList,
+    protocol::wl_surface::WlSurface,
 };
 use wayland_protocols::xdg::{
     dialog::v1::client::{xdg_dialog_v1::XdgDialogV1, xdg_wm_dialog_v1::XdgWmDialogV1},
-    foreign::zv2::client::{zxdg_imported_v2::ZxdgImportedV2, zxdg_importer_v2::ZxdgImporterV2},
+    foreign::zv2::client::{
+        zxdg_exported_v2::{self, ZxdgExportedV2},
+        zxdg_exporter_v2::ZxdgExporterV2,
+        zxdg_imported_v2::ZxdgImportedV2,
+        zxdg_importer_v2::ZxdgImporterV2,
+    },
     shell::client::xdg_toplevel::XdgToplevel,
 };
 
 use crate::state::State;
+
+pub(crate) fn export(surface: &WlSurface, globals: &GlobalList, qh: &QueueHandle<State>) -> bool {
+    let Ok(exporter) = globals.bind::<ZxdgExporterV2, _, _>(qh, 1..=1, ()) else {
+        return false;
+    };
+    exporter.export_toplevel(surface, qh, ());
+    exporter.destroy();
+    true
+}
+
+impl Dispatch<ZxdgExportedV2, ()> for State {
+    fn event(
+        state: &mut Self,
+        _: &ZxdgExportedV2,
+        event: zxdg_exported_v2::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let zxdg_exported_v2::Event::Handle { handle } = event {
+            state.portal_parent = Some(format!("wayland:{handle}"));
+        }
+    }
+}
 
 pub(crate) fn attach(
     parent: &str,
@@ -32,6 +62,7 @@ pub(crate) fn attach(
     }
 }
 
+delegate_noop!(State: ZxdgExporterV2);
 delegate_noop!(State: ZxdgImporterV2);
 delegate_noop!(State: ignore ZxdgImportedV2);
 delegate_noop!(State: XdgWmDialogV1);

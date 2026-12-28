@@ -1,6 +1,7 @@
 mod desktop;
 mod events;
 mod failures;
+mod frames;
 mod natives;
 mod ops;
 mod props;
@@ -16,6 +17,7 @@ pub use adler_engine::{Interface, Tasks, interface};
 pub use desktop::{Cursor, LayerSize, Request, Toplevel};
 pub use events::{ListedProperty, ListedSource, ScreenOutput};
 pub use failures::report_script_errors;
+pub use frames::Frame;
 pub use runtime::{Script, ScriptKey};
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;

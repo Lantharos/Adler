@@ -7,7 +7,7 @@ pub(crate) const ICON_SIZES: [&str; 7] = [
     "scalable", "512x512", "256x256", "128x128", "96x96", "64x64", "48x48",
 ];
 const SYMBOL_THEMES: [&str; 2] = ["Mochi", "Adwaita"];
-const SYMBOL_CONTEXTS: [&str; 9] = [
+const SYMBOL_CONTEXTS: [&str; 10] = [
     "status",
     "actions",
     "devices",
@@ -16,6 +16,7 @@ const SYMBOL_CONTEXTS: [&str; 9] = [
     "categories",
     "mimetypes",
     "ui",
+    "emotes",
     "legacy",
 ];
 const STATUS_CONTEXTS: [&str; 5] = ["apps", "status", "devices", "categories", "actions"];

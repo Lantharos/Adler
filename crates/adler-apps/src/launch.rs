@@ -158,6 +158,8 @@ fn share_environment(command: &mut Command, handed: &Handed) {
     }
     if let Some(windows) = &handed.windows {
         command.env(RESTORE_WINDOWS, windows);
+    } else {
+        command.env_remove(RESTORE_WINDOWS);
     }
 }
 

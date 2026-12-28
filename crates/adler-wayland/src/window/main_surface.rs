@@ -26,6 +26,10 @@ pub(super) fn place(
 }
 
 impl Window {
+    pub fn portal_parent(&self) -> Option<&str> {
+        self.state.portal_parent.as_deref()
+    }
+
     pub fn move_window(&self) {
         if let RoleObjects::Toplevel { toplevel, .. } = &self.role {
             toplevel._move(&self.globals.seat, self.state.last_serial);
