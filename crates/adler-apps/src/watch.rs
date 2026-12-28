@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use rustix::fs::inotify::{self, CreateFlags, ReadFlags, Reader, WatchFlags};
 
+use crate::chosen::{self, Chosen, STYLED_NOW};
 use crate::entry::list;
 use crate::icons::{self, ICON_SIZES};
 use crate::{Apps, data_folders};
@@ -15,6 +16,9 @@ use crate::{Apps, data_folders};
 pub struct AppChanges {
     entries: HashSet<String>,
     icons: HashSet<String>,
+    names: bool,
+    own_icons: bool,
+    styled: bool,
     retry: bool,
     rescan: bool,
 }
@@ -34,8 +38,21 @@ impl AppChanges {
         self.retry
     }
 
+    /// Whether the apps installed or the icons they're drawn from changed.
+    pub fn changed_sources(&self) -> bool {
+        self.retry
+            || self.rescan
+            || self.own_icons
+            || !self.entries.is_empty()
+            || !self.icons.is_empty()
+    }
+
     pub fn is_empty(&self) -> bool {
-        !self.retry && !self.rescan && self.entries.is_empty() && self.icons.is_empty()
+        !self.changed_sources() && !self.names && !self.styled
+    }
+
+    fn changed_choice(&self) -> bool {
+        self.rescan || self.names || self.own_icons || self.styled
     }
 
     fn record(&mut self, prefix: &str, name: &str) {
@@ -52,8 +69,9 @@ impl AppChanges {
 
 impl Apps {
     pub fn invalidate(&mut self, changes: &AppChanges) -> bool {
-        if changes.rescan {
+        if changes.changed_choice() {
             self.known.clear();
+            self.chosen = Some(Chosen::read());
             return true;
         }
         let listed = !changes.entries.is_empty();
@@ -70,7 +88,8 @@ impl Apps {
             {
                 return false;
             }
-            if let Some(name) = &info.icon_name
+            if !info.icon_chosen
+                && let Some(name) = &info.icon_name
                 && (changes.icons.contains(name)
                     || info
                         .icon
@@ -88,17 +107,23 @@ impl Apps {
     }
 }
 
+enum Holds {
+    Icons,
+    Entries(String),
+    Names,
+    OwnIcons,
+    Styled,
+}
+
 #[derive(Default)]
 struct Folder {
-    files: bool,
-    applications: Option<String>,
+    holds: Option<Holds>,
     children: HashSet<OsString>,
 }
 
 pub struct AppWatch {
     fd: OwnedFd,
     folders: HashMap<i32, Folder>,
-    extra: Option<PathBuf>,
 }
 
 impl AsFd for AppWatch {
@@ -108,23 +133,28 @@ impl AsFd for AppWatch {
 }
 
 impl AppWatch {
-    pub fn new(extra: Option<PathBuf>) -> io::Result<Self> {
+    pub fn new() -> io::Result<Self> {
         let mut watch = Self {
             fd: inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)?,
             folders: HashMap::new(),
-            extra,
         };
         for data in data_folders() {
             watch.add_applications(data.join("applications"));
-            watch.add(&data.join("pixmaps"));
+            watch.add(&data.join("pixmaps"), Holds::Icons);
             let theme = data.join("icons/hicolor");
-            watch.add(&theme);
-            for size in ICON_SIZES {
-                watch.add(&theme.join(size).join("apps"));
+            watch.add(&theme, Holds::Icons);
+            for size in ICON_SIZES.into_iter().chain(["symbolic"]) {
+                watch.add(&theme.join(size).join("apps"), Holds::Icons);
             }
         }
-        if let Some(path) = watch.extra.clone() {
-            watch.add(&path);
+        for (folder, holds) in [
+            (chosen::own_folder(), Holds::Names),
+            (chosen::own_icons_folder(), Holds::OwnIcons),
+            (chosen::styled_icons(), Holds::Styled),
+        ] {
+            if let Some(folder) = folder {
+                watch.add(&folder, holds);
+            }
         }
         Ok(watch)
     }
@@ -132,15 +162,12 @@ impl AppWatch {
     fn add_applications(&mut self, folder: PathBuf) {
         let mut pending = vec![(String::new(), folder)];
         while let Some((prefix, folder)) = pending.pop() {
-            let watched = self.add(&folder);
             pending.extend(list(&folder, &prefix).folders);
-            if let Some(watched) = watched {
-                watched.applications = Some(prefix);
-            }
+            self.add(&folder, Holds::Entries(prefix));
         }
     }
 
-    fn add(&mut self, path: &Path) -> Option<&mut Folder> {
+    fn add(&mut self, path: &Path, holds: Holds) {
         let events = WatchFlags::CREATE
             | WatchFlags::DELETE
             | WatchFlags::MOVED_TO
@@ -156,12 +183,11 @@ impl AppWatch {
             let folder = self.folders.entry(wd).or_default();
             if let Some(child) = path.strip_prefix(parent).unwrap().iter().next() {
                 folder.children.insert(child.to_owned());
-                return None;
+            } else {
+                folder.holds = Some(holds);
             }
-            folder.files = true;
-            return Some(folder);
+            return;
         }
-        None
     }
 
     pub fn drain(&mut self, changes: &mut AppChanges) -> io::Result<()> {
@@ -182,17 +208,23 @@ impl AppWatch {
                     | ReadFlags::MOVE_SELF,
             ) || folder.zip(name).is_some_and(|(folder, name)| {
                 folder.children.contains(OsStr::new(name))
-                    || folder.applications.is_some() && event.events().contains(ReadFlags::ISDIR)
+                    || matches!(folder.holds, Some(Holds::Entries(_)))
+                        && event.events().contains(ReadFlags::ISDIR)
             }) {
-                *self = Self::new(self.extra.clone())?;
+                *self = Self::new()?;
                 changes.rescan = true;
                 return Ok(());
             }
-            if let (Some(folder), Some(name)) = (folder, name)
-                && folder.files
-            {
-                let prefix = folder.applications.as_deref().unwrap_or_default();
-                changes.record(prefix, name);
+            let (Some(holds), Some(name)) = (folder.and_then(|folder| folder.holds.as_ref()), name)
+            else {
+                continue;
+            };
+            match holds {
+                Holds::Icons => changes.record("", name),
+                Holds::Entries(prefix) => changes.record(prefix, name),
+                Holds::Names => changes.names |= name == chosen::NAMES,
+                Holds::OwnIcons => changes.own_icons = true,
+                Holds::Styled => changes.styled |= name == STYLED_NOW,
             }
         }
     }

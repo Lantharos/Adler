@@ -37,10 +37,7 @@ pub fn run_script(
         },
         Visual::default(),
     );
-    let mut watch = options
-        .list_toplevels
-        .then(|| AppWatch::new(None))
-        .transpose()?;
+    let mut watch = options.list_toplevels.then(AppWatch::new).transpose()?;
     let mut changes = AppChanges::default();
     let mut refresh = None;
     let (mut app, mut script) = App::start(options, fonts.clone(), || {

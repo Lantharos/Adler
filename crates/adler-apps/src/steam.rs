@@ -23,34 +23,37 @@ pub(crate) fn game_id(app_id: &str) -> Option<&str> {
         .filter(|id| !id.is_empty() && *id != "0" && id.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
-pub(crate) fn launchers(dirs: &[PathBuf], game: &str) -> (Option<Entry>, Option<Entry>) {
+type Launcher = (String, Entry);
+
+pub(crate) fn launchers(dirs: &[PathBuf], game: &str) -> (Option<Launcher>, Option<Launcher>) {
     let mut shown = None;
     let mut hidden = None;
-    for (_, entry) in entries(dirs) {
+    for (id, entry) in entries(dirs) {
         if entry.exec.as_deref().and_then(launched_game) != Some(game) {
             continue;
         }
         if entry.shown {
             if shown.is_none() {
-                shown = Some(entry);
+                shown = Some((id, entry));
                 break;
             }
         } else if hidden.is_none() {
-            hidden = Some(entry);
+            hidden = Some((id, entry));
         }
     }
     (shown, hidden)
 }
 
-pub(crate) fn describe(game: &str) -> Option<Entry> {
+pub(crate) fn describe(game: &str) -> Option<Launcher> {
     let (name, icon) = find_game(game)?;
     let text = desktop_entry(game, &name, icon.as_deref());
+    let id = format!("{STEAM_CLASS}{game}");
     let file = data_home()?
         .join("applications")
-        .join(format!("{STEAM_CLASS}{game}.desktop"));
+        .join(format!("{id}.desktop"));
     if fs::read_to_string(&file).ok().as_deref() != Some(text.as_str()) {
         let dir = file.parent()?;
-        let staging = dir.join(format!(".{STEAM_CLASS}{game}.{}.tmp", std::process::id()));
+        let staging = dir.join(format!(".{id}.{}.tmp", std::process::id()));
         let written = fs::create_dir_all(dir)
             .and_then(|()| {
                 OpenOptions::new()
@@ -66,10 +69,11 @@ pub(crate) fn describe(game: &str) -> Option<Entry> {
             eprintln!("adler: couldn't describe Steam game {game}: {error}");
         }
     }
-    Some(Entry {
+    let entry = Entry {
         file: Some(file),
         ..Entry::parse(&text)
-    })
+    };
+    Some((id, entry))
 }
 
 fn launched_game(exec: &str) -> Option<&str> {

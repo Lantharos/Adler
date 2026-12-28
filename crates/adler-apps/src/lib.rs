@@ -1,3 +1,4 @@
+mod chosen;
 mod defaults;
 mod entry;
 mod icons;
@@ -7,6 +8,7 @@ mod steam;
 mod watch;
 pub use watch::{AppChanges, AppWatch};
 
+pub use chosen::{STYLED_NOW, own_icons, styled_icons};
 pub use defaults::{app_in_category, default_app};
 pub use entry::Action;
 pub use icons::find_icon;
@@ -16,6 +18,7 @@ pub use programs::app_running;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use chosen::Chosen;
 use entry::{Entry, command_words, commands, data_dirs, entries, find_and_read, opens_files};
 use launch::Handed;
 use programs::is_field_code;
@@ -32,6 +35,7 @@ pub struct AppInfo {
     pub generic_name: Option<String>,
     pub keywords: Vec<String>,
     pub icon: Option<PathBuf>,
+    icon_chosen: bool,
     pub exec: Option<String>,
     pub opens_files: bool,
     pub categories: Vec<String>,
@@ -48,6 +52,7 @@ pub struct Listed {
 #[derive(Default)]
 pub struct Apps {
     known: HashMap<String, AppInfo>,
+    chosen: Option<Chosen>,
     symbols: HashMap<String, Option<PathBuf>>,
 }
 
@@ -58,7 +63,8 @@ impl Apps {
             if self.known.len() >= MAX_CACHED_APPS {
                 self.known.clear();
             }
-            let info = lookup(app_id).unwrap_or_else(|| AppInfo {
+            let chosen = self.chosen.get_or_insert_with(Chosen::read);
+            let info = lookup(app_id, chosen).unwrap_or_else(|| AppInfo {
                 name: app_id.rsplit('.').next().unwrap_or(app_id).to_owned(),
                 icon: icons::unknown_app(),
                 ..AppInfo::default()
@@ -85,11 +91,12 @@ impl Apps {
 
     pub fn all(&mut self) -> Vec<Listed> {
         let dirs = data_dirs();
+        let chosen = self.chosen.get_or_insert_with(Chosen::read);
         let mut listed: Vec<Listed> = entries(&dirs)
             .into_iter()
             .filter(|(_, entry)| entry.shown && entry.exec.is_some())
             .filter_map(|(id, entry)| {
-                let info = info_of(&dirs, entry)?;
+                let info = info_of(&dirs, &id, entry, chosen)?;
                 self.known.insert(id.clone(), info.clone());
                 Some(Listed { id, info })
             })
@@ -165,7 +172,8 @@ pub struct FoundApp {
 }
 
 pub fn find_app(app_id: &str) -> Option<FoundApp> {
-    let info = lookup(app_id.strip_suffix(".desktop").unwrap_or(app_id))?;
+    let app_id = app_id.strip_suffix(".desktop").unwrap_or(app_id);
+    let info = lookup(app_id, &Chosen::read())?;
     Some(FoundApp {
         id: info
             .file
@@ -199,27 +207,32 @@ pub fn data_folders() -> Vec<PathBuf> {
     data_dirs()
 }
 
-fn lookup(app_id: &str) -> Option<AppInfo> {
+fn lookup(app_id: &str, chosen: &Chosen) -> Option<AppInfo> {
     let dirs = data_dirs();
     let Some(game) = steam::game_id(app_id) else {
-        return info_of(&dirs, find_and_read(&dirs, app_id)?);
+        let (id, entry) = find_and_read(&dirs, app_id)?;
+        return info_of(&dirs, &id, entry, chosen);
     };
     let (shown, hidden) = steam::launchers(&dirs, game);
-    let entry = shown.or_else(|| steam::describe(game)).or(hidden)?;
-    info_of(&dirs, entry)
+    let (id, entry) = shown.or_else(|| steam::describe(game)).or(hidden)?;
+    info_of(&dirs, &id, entry, chosen)
 }
 
-fn info_of(dirs: &[PathBuf], entry: Entry) -> Option<AppInfo> {
+fn info_of(dirs: &[PathBuf], id: &str, entry: Entry, chosen: &Chosen) -> Option<AppInfo> {
+    let mut name = entry.name?;
+    let mut keywords = entry.keywords;
+    if let Some(own) = chosen.name(id) {
+        keywords.push(std::mem::replace(&mut name, own.clone()));
+    }
+    let icon = chosen.icon(id).cloned();
     Some(AppInfo {
-        name: entry.name?,
+        name,
         generic_name: entry.generic_name,
         comment: entry.comment,
-        keywords: entry.keywords,
+        keywords,
         actions: entry.actions,
-        icon: entry
-            .icon
-            .as_deref()
-            .and_then(|icon| icons::app_icon(dirs, icon)),
+        icon_chosen: icon.is_some(),
+        icon: icon.or_else(|| icons::app_icon(dirs, entry.icon.as_deref()?)),
         icon_name: entry.icon,
         opens_files: entry.exec.as_deref().is_some_and(opens_files),
         exec: entry.exec,

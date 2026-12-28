@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
 pub(crate) use exec::{command_words, commands, opens_files};
-pub(crate) use folders::{config_dirs, data_dirs, data_home, entries, find_and_read, list, read};
+pub(crate) use folders::{
+    cache_home, config_dirs, data_dirs, data_home, entries, find_and_read, list, read,
+};
 
 use crate::programs;
 
@@ -256,6 +258,21 @@ enum Group {
     Main,
     Action(String),
     Other,
+}
+
+/// The keys and values written under `[group]`.
+pub(crate) fn group_values<'a>(
+    text: &'a str,
+    group: &str,
+) -> impl Iterator<Item = (&'a str, String)> {
+    let header = format!("[{group}]");
+    text.lines()
+        .map(str::trim)
+        .skip_while(move |line| *line != header)
+        .skip(1)
+        .take_while(|line| !line.starts_with('['))
+        .filter_map(|line| line.split_once('='))
+        .map(|(key, value)| (key.trim_end(), unescape_value(value.trim_start())))
 }
 
 fn unescape_value(value: &str) -> String {
