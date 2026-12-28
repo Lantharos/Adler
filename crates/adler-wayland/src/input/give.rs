@@ -47,7 +47,7 @@ impl Drop for Icon {
 
 pub(crate) struct Given {
     source: wl_data_source::WlDataSource,
-    uris: Arc<[u8]>,
+    pub(super) uris: Arc<[u8]>,
     _icon: Option<Icon>,
 }
 

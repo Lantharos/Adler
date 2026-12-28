@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::sync::Arc;
 
 use rustix::fs::{OFlags, fcntl_setfl};
 use rustix::io::Errno;
@@ -36,7 +37,7 @@ struct Hovering {
 }
 
 enum Transfer {
-    Drop(wl_data_offer::WlDataOffer),
+    Drop(wl_data_offer::WlDataOffer, Option<Arc<[u8]>>),
     Paste(u32, String),
 }
 
@@ -112,12 +113,13 @@ impl Drops {
             }
         }
         let receiving = self.receiving.take().expect("checked above");
-        match receiving.transfer {
-            Transfer::Drop(offer) => {
+        let internal = match receiving.transfer {
+            Transfer::Drop(offer, local) => {
                 if offer.version() >= 3 {
                     offer.finish();
                 }
                 self.forget(&offer);
+                local.as_deref() == Some(receiving.data.as_slice())
             }
             Transfer::Paste(id, mime) => {
                 if !failed && let Ok(text) = String::from_utf8(receiving.data) {
@@ -127,7 +129,7 @@ impl Drops {
                 }
                 return;
             }
-        }
+        };
         if failed {
             return;
         }
@@ -137,7 +139,7 @@ impl Drops {
             .filter(|line| !line.is_empty() && !line.starts_with('#'))
             .map(str::to_owned)
             .collect();
-        input.push(InputEvent::FilesDropped(uris));
+        input.push(InputEvent::FilesDropped(uris, internal));
     }
 
     fn forget(&mut self, offer: &wl_data_offer::WlDataOffer) {
@@ -180,7 +182,7 @@ impl Drops {
         hovering.files
     }
 
-    fn drop_here(&mut self) -> bool {
+    fn drop_here(&mut self, local: Option<Arc<[u8]>>) -> bool {
         let Some(hovering) = self.hovering.take() else {
             return false;
         };
@@ -193,7 +195,7 @@ impl Drops {
             return false;
         };
         self.receiving = Some(Receiving {
-            transfer: Transfer::Drop(hovering.offer),
+            transfer: Transfer::Drop(hovering.offer, local),
             pipe,
             data: Vec::new(),
         });
@@ -243,15 +245,19 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        let (drops, input) = if state
+        let (drops, input, given) = if state
             .agent
             .drops
             .as_ref()
             .is_some_and(|d| d.device == *device)
         {
-            (&mut state.agent.drops, &mut state.changes.agent_input)
+            (
+                &mut state.agent.drops,
+                &mut state.changes.agent_input,
+                &state.agent.given,
+            )
         } else {
-            (&mut state.drops, &mut state.input)
+            (&mut state.drops, &mut state.input, &state.given)
         };
         let Some(drops) = drops.as_mut() else {
             return;
@@ -261,7 +267,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for State {
                 if drops.offered.len() >= MAX_OFFERED {
                     let keep_hover = drops.hovering.as_ref().map(|h| h.offer.id());
                     let keep_recv = drops.receiving.as_ref().and_then(|r| match &r.transfer {
-                        Transfer::Drop(offer) => Some(offer.id()),
+                        Transfer::Drop(offer, _) => Some(offer.id()),
                         _ => None,
                     });
                     let keep_sel = drops.selection.as_ref().map(|s| s.id());
@@ -312,7 +318,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for State {
                     .hovering
                     .as_ref()
                     .is_some_and(|hovering| hovering.files);
-                if !drops.drop_here() && files {
+                if !drops.drop_here(given.as_ref().map(|g| g.uris.clone())) && files {
                     input.push(InputEvent::DropLeft);
                 }
             }

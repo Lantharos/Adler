@@ -211,7 +211,7 @@ declare global {
     dispatch(node: number, event: string, ...args: number[]): void;
     inkDrawn(node: number, stroke: number, numbers: Float32Array): void;
     inkErased(node: number, strokes: Uint32Array): void;
-    files(node: number, uris: string[], x: number, y: number): void;
+    files(node: number, uris: string[], x: number, y: number, internal: boolean): void;
     key(key: Key & { root: number }): void;
     scroll(delta: number, sideways: number): void;
     appsChanged(): void;
@@ -247,7 +247,7 @@ const popupTargets = new Map<number, string>();
 const handlers = new Map<number, Map<string, Handler>>();
 const inkDrawnHandlers = new Map<number, (stroke: number, numbers: Float32Array) => void>();
 const inkErasedHandlers = new Map<number, (strokes: Uint32Array) => void>();
-const fileHandlers = new Map<number, (uris: string[], x: number, y: number) => void>();
+const fileHandlers = new Map<number, (uris: string[], x: number, y: number, internal: boolean) => void>();
 const listening = new Map<number, Set<Listener>>();
 const children = new Map<number, Set<number>>();
 const parents = new Map<number, number>();
@@ -261,7 +261,7 @@ globalThis.console = { log: logLine, warn: logLine, error: logLine } as Console;
 adler.dispatch = (node, event, ...args) => handlers.get(node)?.get(event)?.(...args);
 adler.inkDrawn = (node, stroke, numbers) => inkDrawnHandlers.get(node)?.(stroke, numbers);
 adler.inkErased = (node, strokes) => inkErasedHandlers.get(node)?.(strokes);
-adler.files = (node, uris, x, y) => fileHandlers.get(node)?.(uris, x, y);
+adler.files = (node, uris, x, y, internal) => fileHandlers.get(node)?.(uris, x, y, internal);
 adler.key = ({ root, ...key }) => {
   const surface = surfaceKeyListeners.get(root);
   if (!surface?.exclusive) notify(key.pressed ? keyListeners : releaseListeners, key);
@@ -419,7 +419,7 @@ export const host = {
     ops.push(Op.Listen, id, kind);
     scheduleFlush();
   },
-  takeFiles(id: number, hover: (over: boolean) => void, drop: (uris: string[], x: number, y: number) => void) {
+  takeFiles(id: number, hover: (over: boolean) => void, drop: (uris: string[], x: number, y: number, internal: boolean) => void) {
     host.listen(id, "files");
     host.handle(id, "filehover", (over) => hover(over === 1));
     fileHandlers.set(id, drop);

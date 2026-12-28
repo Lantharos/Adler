@@ -89,7 +89,7 @@ pub enum InputEvent {
     DropLeft,
     FileSelection(bool),
     Pasted(u32, String, String),
-    FilesDropped(Vec<String>),
+    FilesDropped(Vec<String>, bool),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

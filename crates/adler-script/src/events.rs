@@ -369,7 +369,13 @@ impl Script {
         })
     }
 
-    pub fn files(&mut self, node: Node, uris: &[String], [x, y]: [f32; 2]) -> Result<(), Error> {
+    pub fn files(
+        &mut self,
+        node: Node,
+        uris: &[String],
+        [x, y]: [f32; 2],
+        internal: bool,
+    ) -> Result<(), Error> {
         let Some(&id) = self.ids.get(&node) else {
             return Ok(());
         };
@@ -383,6 +389,7 @@ impl Script {
                 v8::Array::new_with_elements(scope, &uris).into(),
                 v8::Number::new(scope, f64::from(x)).into(),
                 v8::Number::new(scope, f64::from(y)).into(),
+                v8::Boolean::new(scope, internal).into(),
             ]
         })
     }

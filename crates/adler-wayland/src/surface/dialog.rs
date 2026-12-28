@@ -1,0 +1,38 @@
+use wayland_client::{
+    QueueHandle, delegate_noop, globals::GlobalList, protocol::wl_surface::WlSurface,
+};
+use wayland_protocols::xdg::{
+    dialog::v1::client::{xdg_dialog_v1::XdgDialogV1, xdg_wm_dialog_v1::XdgWmDialogV1},
+    foreign::zv2::client::{zxdg_imported_v2::ZxdgImportedV2, zxdg_importer_v2::ZxdgImporterV2},
+    shell::client::xdg_toplevel::XdgToplevel,
+};
+
+use crate::state::State;
+
+pub(crate) fn attach(
+    parent: &str,
+    surface: &WlSurface,
+    toplevel: &XdgToplevel,
+    globals: &GlobalList,
+    qh: &QueueHandle<State>,
+) {
+    let Some(handle) = parent.strip_prefix("wayland:").filter(|s| !s.is_empty()) else {
+        return;
+    };
+    let Ok(importer) = globals.bind::<ZxdgImporterV2, _, _>(qh, 1..=1, ()) else {
+        return;
+    };
+    let imported = importer.import_toplevel(handle.to_owned(), qh, ());
+    importer.destroy();
+    imported.set_parent_of(surface);
+    if let Ok(manager) = globals.bind::<XdgWmDialogV1, _, _>(qh, 1..=1, ()) {
+        let dialog = manager.get_xdg_dialog(toplevel, qh, ());
+        manager.destroy();
+        dialog.set_modal();
+    }
+}
+
+delegate_noop!(State: ZxdgImporterV2);
+delegate_noop!(State: ignore ZxdgImportedV2);
+delegate_noop!(State: XdgWmDialogV1);
+delegate_noop!(State: XdgDialogV1);

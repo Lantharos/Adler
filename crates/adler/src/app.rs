@@ -21,7 +21,7 @@ pub enum Event {
     Inked(Node, Inked),
     FileSelection(bool),
     Pasted(u32, String, String),
-    Files(Node, Vec<String>, [f32; 2]),
+    Files(Node, Vec<String>, [f32; 2], bool),
     Dismissed(Node),
     ParentPress(Node, Option<Node>),
     SheetColor(Node, [u32; 3]),
@@ -158,7 +158,7 @@ impl App {
         prepare: impl FnOnce() -> Result<(Scene, T), Error>,
     ) -> Result<(Self, T), Error> {
         let title = match &options.role {
-            Role::Toplevel { title, .. } => Some(title.clone()),
+            Role::Toplevel { title, .. } | Role::Dialog { title, .. } => Some(title.clone()),
             _ => None,
         };
         let window = Window::open(WindowOptions {

@@ -98,7 +98,9 @@ pub fn run_script(
                     if available { "true" } else { "false" },
                 )?,
                 Event::Pasted(id, mime, data) => script.pasted(id, &mime, &data)?,
-                Event::Files(node, uris, position) => script.files(node, &uris, position)?,
+                Event::Files(node, uris, position, internal) => {
+                    script.files(node, &uris, position, internal)?
+                }
                 Event::ParentPress(node, target) => script.parent_press(node, target)?,
                 Event::Dismissed(node) => script.dispatch(node, "close", &[])?,
                 Event::Blur(node) => script.dispatch(node, "blur", &[])?,

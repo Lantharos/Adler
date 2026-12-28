@@ -18,7 +18,7 @@ export interface Drag {
 
 export interface Files {
   hover?(over: boolean): void;
-  drop(uris: string[], x: number, y: number): void;
+  drop(uris: string[], x: number, y: number, internal: boolean): void;
 }
 
 export interface GivenFiles {

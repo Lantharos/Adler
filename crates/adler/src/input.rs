@@ -189,10 +189,10 @@ impl App {
             InputEvent::Pasted(id, mime, text) => {
                 return events.push(Event::Pasted(id, mime, text));
             }
-            InputEvent::FilesDropped(uris) => {
+            InputEvent::FilesDropped(uris, internal) => {
                 if let Some((node, position)) = self.scene.files_dropped() {
                     events.push(Event::Pointer(PointerEvent::FileHover(node, false)));
-                    events.push(Event::Files(node, uris, position));
+                    events.push(Event::Files(node, uris, position, internal));
                 }
                 return;
             }

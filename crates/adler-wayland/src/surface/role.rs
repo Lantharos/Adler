@@ -64,7 +64,16 @@ pub struct LayerOptions {
 
 #[derive(Clone, Debug)]
 pub enum Role {
-    Toplevel { title: String, app_id: String },
+    Toplevel {
+        title: String,
+        app_id: String,
+    },
+    /// A modal toplevel for the Wayland parent identifier supplied by the desktop portal.
+    Dialog {
+        title: String,
+        app_id: String,
+        parent: String,
+    },
     Layer(LayerOptions),
     Lock,
 }
@@ -72,7 +81,7 @@ pub enum Role {
 impl Role {
     pub(crate) fn glass(&self) -> GlassRole {
         match self {
-            Self::Toplevel { .. } => GlassRole::Window,
+            Self::Toplevel { .. } | Self::Dialog { .. } => GlassRole::Window,
             Self::Layer(options) => options.glass,
             Self::Lock => GlassRole::Transient,
         }
@@ -102,12 +111,23 @@ impl RoleObjects {
         qh: &QueueHandle<State>,
     ) -> Result<Self, Error> {
         Ok(match role {
-            Role::Toplevel { title, app_id } => {
+            Role::Toplevel {
+                ref title,
+                ref app_id,
+            }
+            | Role::Dialog {
+                ref title,
+                ref app_id,
+                ..
+            } => {
                 let wm_base = wm_base.ok_or("the compositor has no xdg-shell")?;
                 let xdg_surface = wm_base.get_xdg_surface(surface, qh, SurfaceId::MAIN);
                 let toplevel = xdg_surface.get_toplevel(qh, ());
-                toplevel.set_title(title);
-                toplevel.set_app_id(app_id);
+                toplevel.set_title(title.clone());
+                toplevel.set_app_id(app_id.clone());
+                if let Role::Dialog { parent, .. } = role {
+                    super::dialog::attach(&parent, surface, &toplevel, globals, qh);
+                }
                 Self::Toplevel {
                     toplevel,
                     xdg_surface,
