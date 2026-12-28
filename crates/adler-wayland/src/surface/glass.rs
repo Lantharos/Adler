@@ -59,12 +59,15 @@ pub struct GlassDrop {
     pub progress: i32,
 }
 
+const OPAQUE: u32 = 1000;
+
 pub(crate) struct Glass {
     effect: ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1,
     glass: Option<kestrel_glass_v1::KestrelGlassV1>,
     areas: Vec<GlassArea>,
     lenses: Vec<GlassLens>,
     drop: Option<GlassDrop>,
+    opacity: u32,
 }
 
 impl Glass {
@@ -78,6 +81,7 @@ impl Glass {
             areas: Vec::new(),
             lenses: Vec::new(),
             drop: None,
+            opacity: OPAQUE,
         }
     }
 
@@ -93,10 +97,23 @@ impl Glass {
         areas: &[GlassArea],
         lenses: &[GlassLens],
         drop: Option<GlassDrop>,
+        opacity: f32,
         compositor: &wl_compositor::WlCompositor,
         qh: &QueueHandle<State>,
     ) -> bool {
         let mut changed = false;
+        let opacity = if areas.is_empty() {
+            self.opacity
+        } else {
+            (opacity.min(1.0) * OPAQUE as f32).round() as u32
+        };
+        if self.opacity != opacity
+            && let Some(glass) = &self.glass
+        {
+            glass.set_opacity(opacity);
+            self.opacity = opacity;
+            changed = true;
+        }
         if self.drop != drop
             && let Some(glass) = &self.glass
         {

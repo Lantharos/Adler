@@ -124,6 +124,7 @@ impl Scene {
 
     pub fn pointer_moved(&mut self, root: Node, x: f32, y: f32) -> Vec<PointerEvent> {
         self.pointer_at = Some((root, [x, y]));
+        self.hover_popup(root, [x, y]);
         let target = self.hit_at(root, [x, y]);
         let mut events = self.set_hovered(target);
         if let Some(id) = self.inking {

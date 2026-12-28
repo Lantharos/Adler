@@ -122,6 +122,7 @@ impl Painter<'_> {
         opacity: f32,
     ) {
         if visual.glass && opacity > 0.0 {
+            self.list.glass_opacity = self.list.glass_opacity.max(opacity);
             self.list.glass.push(GlassArea {
                 rect: rect.map(|p| p.round() as i32),
                 radius: radius.round() as i32,

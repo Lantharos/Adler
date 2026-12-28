@@ -159,14 +159,14 @@ impl Painter<'_> {
         let [origin_x, origin_y] = data.motion.origin;
         let local = Affine::around((x + rect[2] * origin_x, y + rect[3] * origin_y), pose);
         let affine = placement.affine.then(local);
+        let popup = self.popup.filter(|frame| frame.holder == id);
         let drawn = Drawn {
             affine: affine.magnified(scale),
-            opacity: placement.opacity * pose.opacity(),
+            opacity: placement.opacity * pose.opacity() * popup.map_or(1.0, |frame| frame.fade),
         };
 
         let mark = DamageTracker::mark(&self.list);
         let (folded_rect, folded_turn) = affine.fold(rect);
-        let popup = self.popup.filter(|frame| frame.holder == id);
         if let Some(frame) = popup
             && !self.popup_surface(frame, &mut visual, &drawn)
         {

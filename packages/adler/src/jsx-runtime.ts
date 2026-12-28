@@ -84,7 +84,7 @@ export interface PopupProps {
   class?: string;
   classes?: Style;
   style?: Style | (() => Style);
-  side?: "top" | "bottom" | "left" | "right";
+  side?: "top" | "bottom" | "left" | "right" | "center";
   align?: "start" | "center" | "end";
   gap?: number;
   shift?: number;
@@ -250,7 +250,7 @@ function popup(props: PopupProps): AdlerNode {
   if (typeof fluid === "function") createEffect(() => place(fluid()));
   else place(fluid);
   if (margin) {
-    const edge = { top: 2, bottom: 0, left: 1, right: 3 }[side];
+    const edge = { top: 2, bottom: 0, left: 1, right: 3, center: 0 }[side];
     const pad = (base: Style): Style => {
       const padding: NonNullable<Style["padding"]> = base.padding ? [...base.padding] : [0, 0, 0, 0];
       for (let i = 0; i < padding.length; i++) padding[i]! += margin;

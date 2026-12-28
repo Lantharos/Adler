@@ -100,6 +100,16 @@ impl Window {
         self.panes.get(&id)?.decoration.as_ref()
     }
 
+    /// Gives the popup's grab up while it closes, or takes it back.
+    pub fn yield_popup(&self, id: SurfaceId, yielding: bool) {
+        if let (Some(manager), Some(popup)) = (
+            &self.globals.window_manager,
+            self.panes.get(&id).and_then(|pane| pane.popup.as_ref()),
+        ) {
+            manager.yield_grab(&popup.popup, u32::from(yielding));
+        }
+    }
+
     pub fn set_popup_input(&self, id: SurfaceId, area: [i32; 4]) {
         self.set_input(&self.panes[&id].surface, area);
     }

@@ -76,6 +76,7 @@ pub(crate) struct Shown {
     pub(crate) needs_commit: bool,
     pub(crate) position: Option<PopupPosition>,
     pub(crate) popup_input: Option<[i32; 4]>,
+    pub(crate) yields: bool,
     pub(crate) layer: Option<LayerPlacement>,
 }
 
@@ -119,6 +120,7 @@ impl Shown {
             needs_commit: false,
             position,
             popup_input: None,
+            yields: false,
             layer: None,
         }
     }

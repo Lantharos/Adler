@@ -341,12 +341,13 @@ impl Window {
         areas: &[GlassArea],
         lenses: &[GlassLens],
         drop: Option<GlassDrop>,
+        opacity: f32,
     ) -> bool {
         let qh = self.queue.handle();
         self.panes
             .get_mut(&id)
             .expect("the surface is open")
-            .set_glass(areas, lenses, drop, &self.globals, &qh)
+            .set_glass(areas, lenses, drop, opacity, &self.globals, &qh)
     }
 
     pub fn set_previews(&mut self, id: SurfaceId, areas: &[PreviewArea]) -> bool {

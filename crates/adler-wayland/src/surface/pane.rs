@@ -108,12 +108,13 @@ impl Pane {
         areas: &[GlassArea],
         lenses: &[GlassLens],
         drop: Option<GlassDrop>,
+        opacity: f32,
         globals: &Globals,
         qh: &QueueHandle<State>,
     ) -> bool {
-        self.glass
-            .as_mut()
-            .is_some_and(|glass| glass.set_region(areas, lenses, drop, &globals.compositor, qh))
+        self.glass.as_mut().is_some_and(|glass| {
+            glass.set_region(areas, lenses, drop, opacity, &globals.compositor, qh)
+        })
     }
 
     pub(crate) fn request_frame(&self, id: SurfaceId, qh: &QueueHandle<State>) {

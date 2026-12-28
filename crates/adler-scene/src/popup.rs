@@ -39,6 +39,8 @@ pub struct PopupPlacement {
     pub grab: bool,
     pub parent_press: bool,
     pub sheet: bool,
+    /// Over the middle of its anchor rather than beside it.
+    pub centered: bool,
     pub fluid: Option<FluidTarget>,
 }
 
@@ -73,6 +75,19 @@ impl Scene {
             .map(|(_, point)| point);
         let surface = self.roots.get_mut(&root.0).expect("popup is attached");
         surface.fluid.get_or_insert_with(Box::default).pointer = pointer;
+    }
+
+    pub(crate) fn hover_popup(&mut self, root: Node, point: [f32; 2]) {
+        if let Some(fluid) = self
+            .roots
+            .get_mut(&root.0)
+            .and_then(|surface| surface.fluid.as_mut())
+            && let Some(frame) = fluid.shown
+            && fluid.open()
+        {
+            let [x, y, w, h] = frame.rect;
+            fluid.hovered = Some([point[0].clamp(x, x + w), point[1].clamp(y, y + h)]);
+        }
     }
 
     pub fn position_popup(&mut self, root: Node, origin: [i32; 2]) {
