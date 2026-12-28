@@ -43,6 +43,10 @@ pub fn run_script(
         .transpose()?;
     let mut changes = AppChanges::default();
     let mut refresh = None;
+    let toplevel = matches!(
+        options.role,
+        crate::Role::Toplevel { .. } | crate::Role::Dialog { .. }
+    );
     let (mut app, mut script) = App::start(options, fonts.clone(), || {
         let first: Vec<Update> = feeds.iter_mut().flat_map(|feed| feed.read()).collect();
         let topics: Vec<_> = first
@@ -73,8 +77,16 @@ pub fn run_script(
         }
         let tasks_index = wake.fds.len();
         wake.fds.push(script.tasks().as_fd());
-        let Some(events) = app.wait(wake)? else {
-            return Ok(());
+        let events = match app.wait(wake)? {
+            Some(events) => events,
+            None if toplevel => {
+                script.close_requested()?;
+                if script.quitting() {
+                    return app.finish();
+                }
+                Vec::new()
+            }
+            None => return Ok(()),
         };
         for event in events {
             match event {

@@ -1,7 +1,7 @@
 import { notify } from "./attempt.ts";
 import type { AppInfo, Output, Screen, Toplevel, ToplevelAction, Workspaces } from "./host.ts";
 import type { AdlerNode } from "./jsx-runtime.ts";
-import { batch, createSignal, createStore, type Accessor, type Setter } from "./signals.ts";
+import { onCleanup, batch, createSignal, createStore, type Accessor, type Setter } from "./signals.ts";
 
 const [list, setList] = createSignal<Toplevel[]>([]);
 const [starting, setStarting] = createSignal<string[]>([]);
@@ -123,6 +123,21 @@ export function hideLayer(): void {
 export function windowAction(action: "move" | "minimize" | "toggle-maximize"): void {
   adler.windowAction(action);
 }
+
+let closeHandler: (() => void) | undefined;
+
+export function onCloseRequest(handler: () => void): void {
+  closeHandler = handler;
+  onCleanup(() => {
+    if (closeHandler === handler) closeHandler = undefined;
+  });
+}
+
+export function requestClose(): void {
+  (closeHandler ?? quit)();
+}
+
+adler.requestClose = requestClose;
 
 export function quit(): void {
   adler.quit();

@@ -177,6 +177,10 @@ impl Script {
         })
     }
 
+    pub fn close_requested(&mut self) -> Result<(), Error> {
+        self.call("requestClose", |_| smallvec![])
+    }
+
     pub fn lock_keys(&mut self, caps_lock: bool, num_lock: bool) -> Result<(), Error> {
         self.call("lockKeys", |scope| {
             smallvec![

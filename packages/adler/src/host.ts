@@ -207,6 +207,7 @@ export interface Measured {
 
 declare global {
   var adler: Native & {
+    requestClose(): void;
     feeds: Record<string, unknown>;
     dispatch(node: number, event: string, ...args: number[]): void;
     inkDrawn(node: number, stroke: number, numbers: Float32Array): void;
