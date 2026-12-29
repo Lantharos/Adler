@@ -11,6 +11,7 @@ pub(crate) struct Devices {
     pub(crate) keyboard: Keyboard,
     pub(crate) focus: Option<SurfaceId>,
     pub(crate) pointer: Option<SurfaceId>,
+    scroll: super::scroll::ScrollAxes,
     pub(crate) serial: u32,
     pub(crate) drops: Option<super::drop::Drops>,
     pub(crate) given: Option<super::give::Given>,
@@ -95,17 +96,11 @@ impl Dispatch<wl_pointer::WlPointer, Agent> for State {
                     pressed: pressed == wl_pointer::ButtonState::Pressed,
                 }
             }
-            Axis {
-                axis: WEnum::Value(axis),
-                value,
-                ..
-            } if pointer.is_some() => {
-                let (dx, dy) = if axis == wl_pointer::Axis::HorizontalScroll {
-                    (value as f32, 0.)
-                } else {
-                    (0., value as f32)
+            event if pointer.is_some() => {
+                let Some(input) = state.agent.scroll.event(event) else {
+                    return;
                 };
-                InputEvent::Scroll { dx, dy }
+                input
             }
             _ => return,
         };

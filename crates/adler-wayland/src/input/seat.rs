@@ -120,18 +120,11 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
                     pressed: pressed == wl_pointer::ButtonState::Pressed,
                 });
             }
-            wl_pointer::Event::Axis {
-                axis: WEnum::Value(axis),
-                value,
-                ..
-            } => {
-                let (dx, dy) = match axis {
-                    wl_pointer::Axis::HorizontalScroll => (value as f32, 0.0),
-                    _ => (0.0, value as f32),
-                };
-                state.input.push(InputEvent::Scroll { dx, dy });
+            event => {
+                if let Some(input) = state.scroll.event(event) {
+                    state.input.push(input);
+                }
             }
-            _ => {}
         }
     }
 }
