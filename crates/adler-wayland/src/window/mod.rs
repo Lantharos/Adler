@@ -7,6 +7,7 @@ use crate::surface::glass::{GlassArea, GlassDrop, GlassLens, GlassMaterial};
 use crate::surface::pane::{Frame, Globals, Pane, SurfaceId};
 use crate::surface::present::{Buffers, Dmabuf};
 use crate::surface::previews::{PreviewArea, PreviewSources};
+use crate::surface::ready::announce_locked;
 use crate::surface::role::{Role, RoleObjects};
 use crate::toplevels::{Toplevel, Toplevels};
 use kestrel_protocols::lock::client::kestrel_lock_manager_v1::KestrelLockManagerV1;
@@ -388,6 +389,11 @@ impl Window {
     pub fn present(&mut self, id: SurfaceId, frame: Frame, damage: &[[i32; 4]]) {
         let size = self.state.panes[&id].size;
         self.panes[&id].present(id, size, frame, &self.buffers, damage, &self.queue.handle());
+        let pane = self.state.panes.get_mut(&id).expect("an open surface");
+        if !std::mem::replace(&mut pane.presented, true) && self.state.lock_drawn() {
+            self.connection.flush().ok();
+            announce_locked();
+        }
     }
 
     pub fn commit(&mut self, id: SurfaceId) {

@@ -48,6 +48,7 @@ pub(crate) struct PaneState {
     pub(crate) parent_margin: u32,
     pub(crate) pending_size: (u32, u32),
     pub(crate) scale: u32,
+    pub(crate) presented: bool,
 }
 
 impl PaneState {
@@ -60,6 +61,7 @@ impl PaneState {
             popup_margin: 0,
             parent_margin: 0,
             scale: SCALE_DENOMINATOR,
+            presented: false,
         }
     }
 
@@ -123,6 +125,10 @@ pub(crate) struct State {
 }
 
 impl State {
+    pub(crate) fn lock_drawn(&self) -> bool {
+        self.session_lock == SessionLock::Locked && self.panes.values().all(|pane| pane.presented)
+    }
+
     pub(crate) fn new(
         cursor_shapes: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
         outputs: Outputs,

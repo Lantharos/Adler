@@ -341,7 +341,13 @@ impl App {
         }
         events.extend(changes.shortcuts.into_iter().map(Event::Shortcut));
         if changes.displays {
-            events.push(Event::Displays(self.window.displays_on()));
+            let on = self.window.displays_on();
+            if !on {
+                for shown in self.surfaces.values_mut() {
+                    shown.frame_pending = false;
+                }
+            }
+            events.push(Event::Displays(on));
         }
         if changes.workspaces
             && let Some((count, active)) = self.window.workspaces()
