@@ -97,6 +97,9 @@ impl Window {
             if self.state.pointer_surface == id {
                 self.state.pointer_surface = SurfaceId::MAIN;
             }
+            if self.state.mouse_surface == id {
+                self.state.mouse_surface = SurfaceId::MAIN;
+            }
             if self.state.keyboard_surface == Some(id) {
                 self.state.keyboard_surface = None;
             }
@@ -125,6 +128,7 @@ impl Window {
                 let wake_at = [
                     self.state.keyboard.next_repeat(),
                     self.state.agent.keyboard.next_repeat(),
+                    self.state.touch.next_hold(),
                     wake.deadline,
                 ]
                 .into_iter()
@@ -195,6 +199,7 @@ impl Window {
                 .agent
                 .keyboard
                 .fire_repeats(now, &mut self.state.changes.agent_input);
+            self.state.touch.fire_hold(now, &mut self.state.input);
             due = wake.deadline.is_some_and(|deadline| deadline <= now);
         }
         let mut changes = std::mem::take(&mut self.state.changes);

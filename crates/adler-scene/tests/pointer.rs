@@ -57,3 +57,30 @@ fn a_view_hears_the_pointer_leave_after_the_content_under_it_was_replaced() {
         [PointerEvent::Hover(bar, false)]
     );
 }
+
+fn hold(child: Element) -> (Node, Node, Option<PointerEvent>, Vec<PointerEvent>) {
+    let mut scene = Scene::new(Style::default(), Visual::default());
+    let root = scene.root();
+    let panel = scene.add(root, sized(100.0).listening(Listen::Menu));
+    let child = scene.add(panel, child);
+    scene.compute(root, Some((100.0, 100.0)), &mut TextSystem::default());
+    scene.pointer_moved(root, 10.0, 10.0);
+    scene.pointer_button(true);
+    let menu = scene.hold_menu();
+    scene.release_press();
+    (panel, child, menu, scene.pointer_button(false))
+}
+
+#[test]
+fn holding_a_button_opens_the_menu_around_it_and_does_not_click() {
+    let (panel, _, menu, released) = hold(sized(50.0).listening(Listen::Click));
+    assert_eq!(menu, Some(PointerEvent::Menu(panel, [10.0, 10.0])));
+    assert_eq!(released, []);
+}
+
+#[test]
+fn holding_a_slider_leaves_the_menu_around_it_closed() {
+    let (_, slider, menu, released) = hold(sized(50.0).listening(Listen::Drag));
+    assert_eq!(menu, None);
+    assert_eq!(released, [PointerEvent::DragEnd(slider, [0.0; 2])]);
+}

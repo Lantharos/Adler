@@ -78,7 +78,10 @@ impl App {
     }
 
     pub(crate) fn input(&mut self, input: InputEvent, events: &mut Vec<Event>, agent: bool) {
-        if matches!(input, InputEvent::PointerButton { pressed: true, .. }) {
+        if matches!(
+            input,
+            InputEvent::PointerButton { pressed: true, .. } | InputEvent::TouchHeld
+        ) {
             events.extend(
                 self.scene
                     .refresh_pointer_target()
@@ -98,10 +101,17 @@ impl App {
                     return;
                 };
                 let root = shown.root;
-                if !agent {
-                    self.bar_pointer_moved(surface, x, y);
+                let bar_moved = !agent && self.bar_pointer_moved(surface, x, y);
+                let pointer = self.scene.pointer_moved(root, x, y);
+                let lifted = bar_moved
+                    || self.scene.dragged()
+                    || pointer
+                        .iter()
+                        .any(|event| matches!(event, PointerEvent::GiveFiles(_)));
+                if !agent && lifted && self.holding_menu {
+                    self.holding_menu = !self.close_held_menu(events);
                 }
-                self.scene.pointer_moved(root, x, y)
+                pointer
             }
             InputEvent::PopupDone(id) => {
                 if let Some(shown) = self.surfaces.get(&id)
@@ -114,6 +124,7 @@ impl App {
             InputEvent::PointerLeft => {
                 if !agent {
                     self.dismiss_press = false;
+                    self.holding_menu = false;
                 }
                 self.scene.pointer_left()
             }
@@ -134,12 +145,23 @@ impl App {
                         }
                         return;
                     }
+                    if !pressed && std::mem::take(&mut self.holding_menu) {
+                        self.cancel_bar_press();
+                    }
                     if !pressed && std::mem::take(&mut self.dismiss_press) {
                         return self.scene.cancel_pointer_press();
                     }
                     self.bar_button(pressed);
                 }
                 self.scene.pointer_button(pressed)
+            }
+            InputEvent::TouchHeld => {
+                let Some(menu) = self.bar_hold().or_else(|| self.scene.hold_menu()) else {
+                    return;
+                };
+                self.holding_menu = true;
+                self.scene.release_press();
+                vec![menu]
             }
             InputEvent::PointerButton {
                 button: PointerButton::Secondary,

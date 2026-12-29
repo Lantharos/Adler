@@ -40,6 +40,20 @@ impl App {
         true
     }
 
+    pub(crate) fn close_held_menu(&mut self, events: &mut Vec<Event>) -> bool {
+        let menu = self.scene.popups().find(|popup| {
+            popup.placement.grab
+                && !popup.placement.sheet
+                && popup.placement.fluid != Some(FluidTarget::Closed)
+                && !self.dismissed.contains(&popup.root)
+        });
+        let Some(menu) = menu else {
+            return false;
+        };
+        events.push(Event::Dismissed(menu.root));
+        true
+    }
+
     pub(crate) fn sync_popups(&mut self) -> Result<(), Error> {
         let popups: Vec<Popup> = self.scene.popups().collect();
         self.dismissed

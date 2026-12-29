@@ -10,7 +10,7 @@ use wayland_protocols::wp::fractional_scale::v1::client::{
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 use wayland_protocols::xdg::shell::client::xdg_wm_base;
 
-use wayland_client::protocol::{wl_keyboard, wl_pointer, wl_touch};
+use wayland_client::protocol::{wl_keyboard, wl_pointer};
 use wayland_protocols::wp::cursor_shape::v1::client::{
     wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1,
 };
@@ -24,6 +24,7 @@ use crate::input::give::Given;
 use crate::input::keyboard::Keyboard;
 use crate::input::swipes::Swipes;
 use crate::input::tablet::Tablets;
+use crate::input::touch::Touch;
 use crate::input::{CursorShape, InputEvent};
 use crate::input_mode::InputMode;
 use crate::motion::Motion;
@@ -82,14 +83,14 @@ pub(crate) struct State {
     pub(crate) surface_ids: HashMap<ObjectId, SurfaceId>,
     pub(crate) keyboard_surface: Option<SurfaceId>,
     pub(crate) pointer_surface: SurfaceId,
+    pub(crate) mouse_surface: SurfaceId,
     pub(crate) last_serial: u32,
     pub(crate) changes: Changes,
     pub(crate) input: Vec<InputEvent>,
     pub(crate) keyboard: Keyboard,
     pub(crate) keyboard_proxy: Option<wl_keyboard::WlKeyboard>,
     pub(crate) pointer: Option<wl_pointer::WlPointer>,
-    pub(crate) touch: Option<wl_touch::WlTouch>,
-    pub(crate) touch_point: Option<i32>,
+    pub(crate) touch: Touch,
     pub(crate) tablets: Option<Tablets>,
     pub(crate) cursor_shapes: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
     pub(crate) cursor_device: Option<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1>,
@@ -131,6 +132,7 @@ impl State {
             surface_ids: HashMap::new(),
             keyboard_surface: None,
             pointer_surface: SurfaceId::MAIN,
+            mouse_surface: SurfaceId::MAIN,
             agent: Default::default(),
             last_serial: 0,
             changes: Changes::default(),
@@ -138,8 +140,7 @@ impl State {
             keyboard: Keyboard::default(),
             keyboard_proxy: None,
             pointer: None,
-            touch: None,
-            touch_point: None,
+            touch: Touch::default(),
             tablets: None,
             cursor_shapes,
             cursor_device: None,
