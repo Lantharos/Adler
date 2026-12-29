@@ -80,6 +80,7 @@ export interface ImageProps extends AccessibleProps {
 export const fluidCloseMs = 255;
 
 export interface PopupProps {
+  onHover?: (hovered: boolean) => void;
   fluidShape?: "drop" | "sheet";
   fluid?: boolean | (() => boolean | number);
   class?: string;
@@ -244,7 +245,7 @@ function listenToDrag(id: number, drag: Drag) {
 
 function popup(props: PopupProps): AdlerNode {
   const id = host.create();
-  const { side = "bottom", align = "center", gap = 0, shift = 0, fromCenter = false, grab = true, onClose, children } = props;
+  const { side = "bottom", align = "center", gap = 0, shift = 0, fromCenter = false, grab = true, onClose, onHover, children } = props;
   const { fluid } = props;
   const margin = fluid === undefined ? 0 : 8;
   const overlap = margin && gap > 0 ? 2 : 0;
@@ -266,6 +267,7 @@ function popup(props: PopupProps): AdlerNode {
       applyStyle(id, { style: pad({ ...props.classes, ...own }) });
     }
   } else applyStyle(id, props);
+  if (onHover) host.on(id, "hover", (entered) => onHover(entered === 1));
   if (props.onParentPress) host.onParentPress(id, props.onParentPress);
   if (onClose) host.handle(id, "close", onClose);
   if (props.onKey) host.onSurfaceKey(id, props.onKey, true);

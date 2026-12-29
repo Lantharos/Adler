@@ -78,6 +78,12 @@ impl App {
     }
 
     pub(crate) fn input(&mut self, input: InputEvent, events: &mut Vec<Event>, agent: bool) {
+        if matches!(
+            input,
+            InputEvent::PointerButton { .. } | InputEvent::Scroll { .. }
+        ) {
+            self.settle_hover(agent, events);
+        }
         if matches!(input, InputEvent::PointerButton { pressed: true, .. }) {
             events.extend(
                 self.scene
@@ -98,6 +104,13 @@ impl App {
                     return;
                 };
                 let root = shown.root;
+                if shown.kind == crate::app::Kind::Popup {
+                    if self.aiming_at_submenu(surface, [x, y], agent) {
+                        return;
+                    }
+                } else {
+                    self.pending_hover[agent as usize] = None;
+                }
                 if !agent {
                     self.bar_pointer_moved(surface, x, y);
                 }
@@ -112,6 +125,7 @@ impl App {
                 return;
             }
             InputEvent::PointerLeft => {
+                self.pending_hover[agent as usize] = None;
                 if !agent {
                     self.dismiss_press = false;
                 }

@@ -114,6 +114,14 @@ impl Scene {
         }
     }
 
+    pub fn hover_position(&self, root: Node) -> Option<[f32; 2]> {
+        if self.pressed.is_some() || self.drag.is_some() || self.inking.is_some() {
+            return None;
+        }
+        let (surface, point) = self.pointer_at?;
+        (surface == root).then_some(point)
+    }
+
     pub fn pointer_root(&self) -> Option<Node> {
         self.pointer_at.map(|(root, _)| root)
     }

@@ -29,13 +29,21 @@ pub(crate) fn position(
     }
     .round() as i32;
     let shift = placement.shift.round() as i32;
+    let vertical = matches!(placement.side, Side::Top | Side::Bottom);
+    let gap = if !vertical && gap > 0 && width > 1.0 {
+        x -= gap as f32;
+        width += 2.0 * gap as f32;
+        0
+    } else {
+        gap
+    };
     PopupPosition {
         anchor_rect: [x, y, width, height].map(|value| value.round() as i32),
         size: (size.0.ceil() as u32, size.1.ceil() as u32),
         margin: placement.margin,
         anchor,
         gravity,
-        vertical: matches!(placement.side, Side::Top | Side::Bottom),
+        vertical,
         offset: match placement.side {
             Side::Top => (shift, -gap),
             Side::Bottom => (shift, gap),

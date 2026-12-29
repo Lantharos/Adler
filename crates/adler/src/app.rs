@@ -142,6 +142,7 @@ pub struct App {
     pub(crate) layer_hidden: bool,
     pub(crate) scrolled: bool,
     pub(crate) held: Option<Held>,
+    pub(crate) pending_hover: [Option<crate::submenu::PendingHover>; 2],
     hovers: Vec<PointerEvent>,
     pub(crate) placed: HashMap<u32, (SurfaceId, [i32; 4])>,
 }
@@ -200,6 +201,7 @@ impl App {
             layer_hidden: false,
             scrolled: false,
             held: None,
+            pending_hover: [None, None],
             hovers: Vec::new(),
             placed: HashMap::new(),
         };
@@ -241,7 +243,7 @@ impl App {
         let feeds = wake.fds.len();
         let access = self.access.as_ref().map(Bridge::requests);
         let mut changes = self.window.wait(Wake {
-            deadline: wake.deadline,
+            deadline: self.hover_deadline(wake.deadline),
             fds: wake
                 .fds
                 .iter()
@@ -378,7 +380,11 @@ impl App {
                 .map(|(id, windows)| Event::Overlap(id, windows)),
         );
         events.extend(changes.ready.into_iter().map(Event::Ready));
-        if changes.due {
+        if changes.due
+            && wake
+                .deadline
+                .is_some_and(|time| time <= std::time::Instant::now())
+        {
             events.push(Event::Due);
         }
         for input in changes.input {
@@ -395,6 +401,7 @@ impl App {
             }
             self.scene.swap_pointers();
         }
+        self.settle_idle_hovers(&mut events);
         Ok(Some(events))
     }
 

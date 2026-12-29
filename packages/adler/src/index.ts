@@ -17,6 +17,7 @@ export { activateWorkspace, app, appRunning, apps, controlToplevel, copyFile, cu
 export { copyText, pasteText, copyFiles, pasteFiles, canPasteFiles } from "./clipboard.ts";
 export { measureText, setTextScale, textScale, type Measured } from "./text.ts";
 export { holds, places, type PlacedView } from "./places.ts";
+export { createSubmenu } from "./submenu.ts";
 export { after, every, timeZoneChanged } from "./timers.ts";
 export { idle, type IdleHandlers } from "./idle.ts";
 export { peek, windowsOver, type Area } from "./overlap.ts";
