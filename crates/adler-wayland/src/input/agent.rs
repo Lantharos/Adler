@@ -135,7 +135,13 @@ impl Dispatch<wl_keyboard::WlKeyboard, Agent> for State {
                 mods_locked,
                 group,
                 ..
-            } => keys.set_modifiers(mods_depressed, mods_latched, mods_locked, group),
+            } => {
+                keys.set_modifiers(mods_depressed, mods_latched, mods_locked, group);
+                state
+                    .changes
+                    .agent_input
+                    .push(InputEvent::Modifiers(keys.modifiers()));
+            }
             Key {
                 key,
                 state: WEnum::Value(pressed),
