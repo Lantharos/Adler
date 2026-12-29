@@ -49,6 +49,8 @@ pub(crate) struct PaneState {
     pub(crate) pending_size: (u32, u32),
     pub(crate) scale: u32,
     pub(crate) presented: bool,
+    pub(crate) asked: Option<(u32, u32)>,
+    pub(crate) unacked: Option<u32>,
 }
 
 impl PaneState {
@@ -62,11 +64,20 @@ impl PaneState {
             parent_margin: 0,
             scale: SCALE_DENOMINATOR,
             presented: false,
+            asked: None,
+            unacked: None,
         }
+    }
+
+    pub(crate) fn answers(&self, size: (u32, u32)) -> bool {
+        self.asked.is_none_or(|(width, height)| {
+            (width == 0 || width == size.0) && (height == 0 || height == size.1)
+        })
     }
 
     pub(crate) fn settle(&mut self, size: (u32, u32), changes: &mut Changes, id: SurfaceId) {
         self.size = size;
+        self.asked = None;
         self.configured = true;
         changes.resize(id);
     }

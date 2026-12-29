@@ -189,7 +189,7 @@ impl App {
             InputEvent::Modifiers(modifiers) => return events.push(Event::Modifiers(modifiers)),
             InputEvent::Scroll { dx: 0.0, dy: 0.0 } => return,
             InputEvent::Scroll { dx, dy } => {
-                self.scrolled |= !agent;
+                self.hover_stale |= !agent;
                 return events.push(
                     self.scene
                         .pointer_scroll([dx, dy])

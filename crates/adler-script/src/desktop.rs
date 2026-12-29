@@ -90,6 +90,7 @@ pub enum Request {
     CopyFile(String, String),
     ForgetImage(String),
     Cursor(Cursor),
+    RefreshHover,
     RelistToplevels,
     MeasureToplevels,
 }

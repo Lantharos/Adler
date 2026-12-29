@@ -54,6 +54,7 @@ pub(crate) fn install<'s>(
         ("revealSession", v8::Function::new(scope, reveal_session)),
         ("focusLayer", v8::Function::new(scope, focus_layer)),
         ("cursor", v8::Function::new(scope, cursor)),
+        ("refreshHover", v8::Function::new(scope, refresh_hover)),
         (
             "measureToplevels",
             v8::Function::new(scope, measure_toplevels),
@@ -408,6 +409,10 @@ fn focus_layer(
     if let Some(id) = arguments.get(0).uint32_value(scope) {
         request(scope, Request::FocusLayer(id));
     }
+}
+
+fn refresh_hover(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
+    request(scope, Request::RefreshHover);
 }
 
 fn cursor(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {

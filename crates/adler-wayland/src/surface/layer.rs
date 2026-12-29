@@ -1,4 +1,4 @@
-use wayland_client::protocol::{wl_output, wl_surface};
+use wayland_client::protocol::{wl_callback, wl_output, wl_surface};
 use wayland_client::{Connection, Dispatch, QueueHandle};
 use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_surface_v1::ExtSessionLockSurfaceV1;
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
@@ -19,6 +19,23 @@ pub(crate) struct OwnLayer {
     pub(crate) input: Option<[i32; 4]>,
     pub(crate) keyboard: KeyboardMode,
 }
+
+impl OwnLayer {
+    fn asked_size(&self) -> (u32, u32) {
+        asked_size(self.anchor, self.placement)
+    }
+
+    pub(crate) fn place(&mut self, placement: Placement) -> Option<(u32, u32)> {
+        let before = self.asked_size();
+        self.placement = placement;
+        place_layer(&self.surface, self.anchor, placement);
+        Some(self.asked_size()).filter(|asked| *asked != before)
+    }
+}
+
+/// Follows a commit that asks for a size, so the surface draws again even when the compositor
+/// keeps the size it had.
+pub(crate) struct AskedSize(pub(crate) SurfaceId, pub(crate) (u32, u32));
 
 impl RoleSurface {
     pub(crate) fn destroy(self) {
@@ -75,16 +92,21 @@ pub(crate) fn take_keyboard(
     });
 }
 
+fn asked_size(anchor: Edges, placement: Placement) -> (u32, u32) {
+    let stretch = |length: u32, both: bool| if both { 0 } else { length };
+    (
+        stretch(placement.size.0, anchor.left && anchor.right),
+        stretch(placement.size.1, anchor.top && anchor.bottom),
+    )
+}
+
 pub(crate) fn place_layer(
     surface: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
     anchor: Edges,
     placement: Placement,
 ) {
-    let stretch = |length: u32, both: bool| if both { 0 } else { length };
-    surface.set_size(
-        stretch(placement.size.0, anchor.left && anchor.right),
-        stretch(placement.size.1, anchor.top && anchor.bottom),
-    );
+    let (width, height) = asked_size(anchor, placement);
+    surface.set_size(width, height);
     surface.set_exclusive_zone(placement.exclusive_zone);
     let [top, right, bottom, left] = placement.margin;
     surface.set_margin(top, right, bottom, left);
@@ -93,7 +115,7 @@ pub(crate) fn place_layer(
 impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, SurfaceId> for State {
     fn event(
         state: &mut Self,
-        surface: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
+        _: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
         event: zwlr_layer_surface_v1::Event,
         &id: &SurfaceId,
         _: &Connection,
@@ -105,17 +127,39 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, SurfaceId> for State {
                 width,
                 height,
             } => {
-                surface.ack_configure(serial);
                 if let Some(pane) = state.panes.get_mut(&id) {
                     let size = (
                         if width > 0 { width } else { pane.size.0 },
                         if height > 0 { height } else { pane.size.1 },
                     );
-                    pane.settle(size, &mut state.changes, id);
+                    pane.unacked = Some(serial);
+                    if pane.answers(size) {
+                        pane.settle(size, &mut state.changes, id);
+                    } else {
+                        pane.size = size;
+                    }
                 }
             }
             zwlr_layer_surface_v1::Event::Closed => state.lose(id),
             _ => {}
+        }
+    }
+}
+
+impl Dispatch<wl_callback::WlCallback, AskedSize> for State {
+    fn event(
+        state: &mut Self,
+        _: &wl_callback::WlCallback,
+        event: wl_callback::Event,
+        &AskedSize(id, asked): &AskedSize,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_callback::Event::Done { .. } = event
+            && let Some(pane) = state.panes.get_mut(&id)
+            && pane.asked == Some(asked)
+        {
+            pane.settle(pane.size, &mut state.changes, id);
         }
     }
 }

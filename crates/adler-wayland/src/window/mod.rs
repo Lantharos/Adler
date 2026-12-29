@@ -382,11 +382,25 @@ impl Window {
         self.buffers.remove(buffer);
     }
 
+    /// Whether the compositor still has to answer the size asked for the surface.
+    pub fn resizing(&self, id: SurfaceId) -> bool {
+        self.state.panes[&id].asked.is_some()
+    }
+
+    fn acknowledge(&mut self, id: SurfaceId) {
+        let pane = self.state.panes.get_mut(&id).expect("an open surface");
+        if let Some(serial) = pane.unacked.take() {
+            self.panes[&id].acknowledge(serial);
+        }
+    }
+
     pub fn request_frame(&mut self, id: SurfaceId) {
+        self.acknowledge(id);
         self.panes[&id].request_frame(id, &self.queue.handle());
     }
 
     pub fn present(&mut self, id: SurfaceId, frame: Frame, damage: &[[i32; 4]]) {
+        self.acknowledge(id);
         let size = self.state.panes[&id].size;
         self.panes[&id].present(id, size, frame, &self.buffers, damage, &self.queue.handle());
         let pane = self.state.panes.get_mut(&id).expect("an open surface");
@@ -397,6 +411,7 @@ impl Window {
     }
 
     pub fn commit(&mut self, id: SurfaceId) {
+        self.acknowledge(id);
         self.panes[&id].commit();
     }
 }

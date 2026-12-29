@@ -122,6 +122,13 @@ impl Pane {
         self.surface.commit();
     }
 
+    pub(crate) fn acknowledge(&self, serial: u32) {
+        let own = self.layer.as_ref().map(|layer| &layer.surface);
+        if let Some(surface) = own.or_else(|| self.role.as_ref()?.layer()) {
+            surface.ack_configure(serial);
+        }
+    }
+
     pub(crate) fn is_role_layer(&self) -> bool {
         matches!(self.role, Some(RoleSurface::Layer(_)))
     }

@@ -141,7 +141,7 @@ pub struct App {
     pub(crate) holding_menu: bool,
     pub(crate) bar: BarPointer,
     pub(crate) layer_hidden: bool,
-    pub(crate) scrolled: bool,
+    pub(crate) hover_stale: bool,
     pub(crate) held: Option<Held>,
     hovers: Vec<PointerEvent>,
     pub(crate) placed: HashMap<u32, (SurfaceId, [i32; 4])>,
@@ -200,7 +200,7 @@ impl App {
             bar: BarPointer::default(),
             agent_giving: false,
             layer_hidden: false,
-            scrolled: false,
+            hover_stale: false,
             held: None,
             hovers: Vec::new(),
             placed: HashMap::new(),
@@ -416,7 +416,11 @@ impl App {
         for id in ids {
             let shown = self.surfaces.get_mut(&id).expect("listed above");
             shown.needs_redraw |= self.scene.take_changed(shown.root);
-            if !shown.needs_redraw || shown.frame_pending || !shown.configured {
+            if !shown.needs_redraw
+                || shown.frame_pending
+                || !shown.configured
+                || self.window.resizing(id)
+            {
                 continue;
             }
             let Some(slot) = self.renderer.next_slot(id.0)? else {
@@ -425,8 +429,8 @@ impl App {
             let presented = self.draw(id, slot)?;
             let root = self.surfaces[&id].root;
             let animating = self.scene.animating(root);
-            if self.scrolled && self.scene.pointer_root() == Some(root) {
-                self.scrolled = animating;
+            if self.hover_stale && self.scene.pointer_root() == Some(root) {
+                self.hover_stale = animating;
                 self.hovers.extend(self.scene.refresh_pointer_target());
             }
             let shown = self.surfaces.get_mut(&id).expect("listed above");
@@ -499,12 +503,29 @@ impl App {
         width == 0 || height == 0
     }
 
-    pub(crate) fn layout_surface(&mut self, id: SurfaceId) {
+    pub(crate) fn lay_out(&mut self) -> bool {
+        let ready: Vec<SurfaceId> = self
+            .surfaces
+            .iter()
+            .filter(|&(&id, shown)| {
+                shown.configured
+                    && !shown.frame_pending
+                    && !self.window.resizing(id)
+                    && self.scene.is_root(shown.root)
+            })
+            .map(|(&id, _)| id)
+            .collect();
+        ready
+            .into_iter()
+            .fold(false, |moved, id| self.layout_surface(id) | moved)
+    }
+
+    pub(crate) fn layout_surface(&mut self, id: SurfaceId) -> bool {
         let root = self.surfaces[&id].root;
         let size = (self.surfaces[&id].kind != Kind::Popup).then(|| {
             let (width, height) = self.window.logical_size(id);
             (width as f32, height as f32)
         });
-        self.scene.compute(root, size, &mut self.fonts.borrow_mut());
+        self.scene.compute(root, size, &mut self.fonts.borrow_mut())
     }
 }

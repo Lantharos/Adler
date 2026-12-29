@@ -130,6 +130,10 @@ export function cursor(shape: Cursor): void {
   adler.cursor(shape);
 }
 
+export function refreshHover(): void {
+  adler.refreshHover();
+}
+
 export function copyFile(path: string, mime: string): void {
   adler.copyFile(path, mime);
 }
