@@ -102,6 +102,7 @@ pub(crate) fn decode<'s>(
                         "move" => Listen::Move,
                         "hover" => Listen::Hover,
                         "layout" => Listen::Layout,
+                        "visibility" => Listen::Visibility,
                         "files" => Listen::Files,
                         "givefiles" => Listen::GiveFiles,
                         "place" => Listen::Place,

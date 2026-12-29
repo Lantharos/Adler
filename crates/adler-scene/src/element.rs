@@ -111,6 +111,7 @@ pub enum Listen {
     Move,
     MiddleClick,
     Place,
+    Visibility,
 }
 
 impl Listen {
@@ -132,7 +133,7 @@ impl Listens {
     }
 
     fn pointer(self) -> bool {
-        self.0 & !(Listen::Layout.bit() | Listen::Place.bit()) != 0
+        self.0 & !(Listen::Layout.bit() | Listen::Place.bit() | Listen::Visibility.bit()) != 0
     }
 }
 

@@ -60,6 +60,7 @@ export interface ViewProps extends AccessibleProps {
   onHover?: (hovered: boolean) => void;
   onFiles?: Files;
   givesFiles?: () => GivenFiles;
+  onVisibility?: (visible: boolean) => void;
   onLayout?: (width: number, height: number) => void;
   placed?: boolean;
   represents?: number[];
@@ -209,7 +210,7 @@ function withClasses(classes: Style, style: Style | (() => Style)): Style | (() 
 
 function view(props: ViewProps): AdlerNode {
   const id = host.create();
-  const { onClick, onMiddleClick, onDrag, onScroll, onMenu, onMove, onHover, onFiles, givesFiles, onLayout, represents, children } = props;
+  const { onClick, onMiddleClick, onDrag, onScroll, onMenu, onMove, onHover, onFiles, givesFiles, onLayout, onVisibility, represents, children } = props;
   applyStyle(id, props);
   describe(id, props);
   if (onClick) host.on(id, "click", onClick);
@@ -222,6 +223,7 @@ function view(props: ViewProps): AdlerNode {
   if (onHover) host.on(id, "hover", (entered) => onHover(entered === 1));
   if (onFiles) host.takeFiles(id, (over) => onFiles.hover?.(over), onFiles.drop);
   if (givesFiles) host.giveFiles(id, givesFiles);
+  if (onVisibility) host.on(id, "visibility", (shown) => onVisibility(shown === 1));
   if (onLayout) host.on(id, "layout", onLayout);
   if (props.placed) host.listen(id, "place");
   represents?.forEach((toplevel) => host.represent(id, toplevel));

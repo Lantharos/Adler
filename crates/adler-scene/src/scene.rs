@@ -48,6 +48,7 @@ pub(crate) struct Root {
     pub(crate) covers: Option<u32>,
     pub(crate) layer: Option<(u32, crate::LayerPlacement)>,
     pub(crate) tap: Option<Tap>,
+    visible: foldhash::HashSet<NodeId>,
     damage: DamageTracker,
     pub(crate) motions: Motions,
     frame: Option<Resize>,
@@ -95,6 +96,7 @@ pub struct Scene {
     pub(crate) file_target: Option<NodeId>,
     pub(crate) file_position: [f32; 2],
     pub(crate) layout_listeners: Vec<NodeId>,
+    pub(crate) visibility: HashMap<NodeId, Option<bool>>,
     pub(crate) placed: Vec<NodeId>,
     pub(crate) reported: HashMap<NodeId, [f32; 2]>,
     pub(crate) ink_nodes: Vec<NodeId>,
@@ -139,6 +141,7 @@ impl Scene {
             file_target: None,
             file_position: [0.0; 2],
             layout_listeners: Vec::new(),
+            visibility: HashMap::new(),
             placed: Vec::new(),
             reported: HashMap::new(),
             ink_nodes: Vec::new(),
@@ -362,6 +365,17 @@ impl Scene {
         surface.changed = true;
     }
 
+    pub fn take_visibility(&mut self) -> Vec<(Node, bool)> {
+        let mut changes = Vec::new();
+        for (&id, reported) in &mut self.visibility {
+            let visible = self.roots.values().any(|root| root.visible.contains(&id));
+            if reported.replace(visible) != Some(visible) {
+                changes.push((Node(id), visible));
+            }
+        }
+        changes
+    }
+
     pub fn take_layouts(&mut self) -> Vec<(Node, [f32; 2])> {
         let mut changed = Vec::new();
         for &id in &self.layout_listeners {
@@ -469,6 +483,8 @@ impl Scene {
         let height = frame.map_or(laid_out, |(_, size)| size[1]);
         let glass_material = surface.glass_material;
         atlas.maintain();
+        let mut visible = std::mem::take(&mut surface.visible);
+        visible.clear();
         let mut damage = std::mem::take(&mut surface.damage);
         let mut motions = std::mem::take(&mut surface.motions);
         damage.begin(atlas.epoch());
@@ -482,6 +498,7 @@ impl Scene {
             motions: &mut motions,
             pictures,
             shown: &mut shown,
+            visible: &mut visible,
             pointer: self.pointer(tap),
             frame,
             height,
@@ -506,6 +523,7 @@ impl Scene {
         motions.finish();
         self.shown_pictures = shown;
         let surface = self.surface_mut(root);
+        surface.visible = visible;
         surface.damage = damage;
         surface.motions = motions;
         list

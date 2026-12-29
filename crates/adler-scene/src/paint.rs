@@ -27,6 +27,7 @@ pub(crate) struct Painter<'a> {
     pub(crate) motions: &'a mut Motions,
     pub(crate) pictures: &'a mut Pictures,
     pub(crate) shown: &'a mut foldhash::HashMap<NodeId, Shown>,
+    pub(crate) visible: &'a mut foldhash::HashSet<NodeId>,
     pub(crate) pointer: Pointer,
     pub(crate) frame: Option<(NodeId, [f32; 2])>,
     pub(crate) height: f32,
@@ -179,6 +180,15 @@ impl Painter<'_> {
             let spill = spill(&visual, data, &typography, layout) * affine.scale();
             self.shows(grown(bounds(shape, folded_turn), spill, (0.0, 0.0)))
         };
+        if visible
+            && data.states.listens.has(crate::Listen::Visibility)
+            && drawn.opacity > 0.0
+            && width > 0.0
+            && height > 0.0
+            && self.shows(bounds(folded_rect, folded_turn))
+        {
+            self.visible.insert(id);
+        }
         if visible && (visual.glass || visual.lens) {
             let (shape, radius) = morph.unwrap_or((folded_rect, visual.radius * affine.scale()));
             self.material(

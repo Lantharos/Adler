@@ -405,8 +405,12 @@ pub fn run_script(
 fn report_layouts(app: &mut App, script: &mut Script) -> Result<(), Error> {
     for _ in 0..LAYOUT_ROUNDS {
         let layouts = app.scene().take_layouts();
-        if layouts.is_empty() {
+        let visibility = app.scene().take_visibility();
+        if layouts.is_empty() && visibility.is_empty() {
             break;
+        }
+        for (node, visible) in visibility {
+            script.visibility(node, visible)?;
         }
         for (node, size) in layouts {
             script.layout(node, size)?;

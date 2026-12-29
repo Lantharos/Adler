@@ -54,6 +54,9 @@ impl Scene {
 
     pub fn listen(&mut self, node: Node, listen: Listen) {
         self.data_mut(node).states.listens.add(listen);
+        if listen == Listen::Visibility {
+            self.visibility.entry(node.0).or_default();
+        }
         if listen == Listen::Layout && !self.layout_listeners.contains(&node.0) {
             self.layout_listeners.push(node.0);
         }

@@ -99,6 +99,10 @@ impl Script {
         }
     }
 
+    pub fn visibility(&mut self, node: Node, visible: bool) -> Result<(), Error> {
+        self.dispatch(node, "visibility", &[f32::from(u8::from(visible))])
+    }
+
     pub fn layout(&mut self, node: Node, [width, height]: [f32; 2]) -> Result<(), Error> {
         self.dispatch(node, "layout", &[width, height])
     }
