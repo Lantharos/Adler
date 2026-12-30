@@ -1,4 +1,4 @@
-use adler_scene::{FontFamily, TextAlign, Typography, family};
+use adler_scene::{FontFamily, TextAlign, Truncate, Typography, family};
 
 use super::Props;
 use super::values::{as_color, as_number, as_shadow};
@@ -51,7 +51,15 @@ pub(super) fn apply_typography_field(
             });
         }
         "color" => typography.color = as_color(scope, val),
-        "truncate" if val.is_boolean() => typography.truncate = Some(val.is_true()),
+        "truncate" => {
+            typography.truncate = Some(if val.is_true() {
+                Truncate::End
+            } else if val.is_string() && val.to_rust_string_lossy(scope) == "middle" {
+                Truncate::Middle
+            } else {
+                Truncate::None
+            });
+        }
         "tracking" => typography.tracking = as_number(scope, val),
         "lineHeight" => typography.line_height = as_number(scope, val),
         "tabular" if val.is_boolean() => typography.tabular = Some(val.is_true()),

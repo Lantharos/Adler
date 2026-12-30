@@ -56,6 +56,7 @@ const fixed: Record<string, Style> = {
   "ease-follow": { settle: "follow" },
   "ease-smooth": { settle: "smooth" },
   truncate: { truncate: true },
+  "truncate-middle": { truncate: "middle" },
   "tabular-nums": { tabular: true },
   "font-sans": { family: "sans" },
   "font-mono": { family: "mono" },

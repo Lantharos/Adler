@@ -56,7 +56,7 @@ export interface Style extends Surface {
   fontSize?: number;
   fontWeight?: number;
   textAlign?: "start" | "center" | "end";
-  truncate?: boolean;
+  truncate?: boolean | "middle";
   tracking?: number;
   lineHeight?: number;
   tabular?: boolean;

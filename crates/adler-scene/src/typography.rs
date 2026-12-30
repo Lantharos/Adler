@@ -1,4 +1,4 @@
-use adler_text::{FontFamily, TextAlign, TextStyle};
+use adler_text::{FontFamily, TextAlign, TextStyle, Truncate};
 use taffy::style::{AlignContentKeyword, AlignItemsKeyword};
 use taffy::{FlexDirection, NodeId, Point, Style};
 
@@ -20,7 +20,7 @@ pub struct Typography {
     pub weight: Option<f32>,
     pub align: Option<TextAlign>,
     pub color: Option<Color>,
-    pub truncate: Option<bool>,
+    pub truncate: Option<Truncate>,
     pub tracking: Option<f32>,
     pub line_height: Option<f32>,
     pub tabular: Option<bool>,

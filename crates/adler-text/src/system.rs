@@ -19,6 +19,14 @@ pub enum TextAlign {
     End,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Truncate {
+    #[default]
+    None,
+    End,
+    Middle,
+}
+
 const TABULAR: &str = "\"tnum\" on";
 const PLAIN_CODE: &str = "\"calt\" off, \"liga\" off";
 const TABULAR_CODE: &str = "\"tnum\" on, \"calt\" off, \"liga\" off";
@@ -40,7 +48,7 @@ pub struct TextStyle {
     pub size: f32,
     pub weight: f32,
     pub align: TextAlign,
-    pub truncate: bool,
+    pub truncate: Truncate,
     pub tracking: f32,
     pub line_height: Option<f32>,
     pub tabular: bool,
@@ -71,7 +79,7 @@ impl Default for TextStyle {
             size: 14.0,
             weight: 400.0,
             align: TextAlign::Start,
-            truncate: false,
+            truncate: Truncate::None,
             tracking: 0.0,
             line_height: None,
             tabular: false,
@@ -109,7 +117,8 @@ impl TextSystem {
         let unconstrained_width = layout.width();
         TextLayout {
             layout,
-            ellipsis: style.truncate.then(|| self.ellipsis(style)),
+            ellipsis: (style.truncate != Truncate::None).then(|| self.ellipsis(style)),
+            middle: style.truncate == Truncate::Middle,
             max_width: None,
             aligned_in: unconstrained_width,
             unconstrained_width,
@@ -187,6 +196,7 @@ pub struct PlacedGlyph {
 pub struct TextLayout {
     layout: Layout<()>,
     ellipsis: Option<Arc<Layout<()>>>,
+    middle: bool,
     max_width: Option<f32>,
     aligned_in: f32,
     unconstrained_width: f32,
@@ -280,6 +290,54 @@ impl TextLayout {
                 continue;
             }
             let room = max_width - dots.advance;
+            if self.middle && room > 0.0 {
+                let mut prefix = start;
+                let mut suffix = start + width;
+                for item in line.items() {
+                    let PositionedLayoutItem::GlyphRun(run) = item else {
+                        continue;
+                    };
+                    for glyph in run.positioned_glyphs() {
+                        let end = glyph.x + glyph.advance;
+                        if end <= start + room * 0.5 {
+                            prefix = prefix.max(end);
+                        } else if glyph.x >= width - room + prefix {
+                            suffix = suffix.min(glyph.x);
+                        }
+                    }
+                }
+                let inset = (room - (prefix - start) - (start + width - suffix)).max(0.0)
+                    * self.share_before();
+                let x = origin.0 + inset - start;
+                place_line(
+                    &line,
+                    (x, origin.1),
+                    scale,
+                    Kept::Until(prefix),
+                    atlas,
+                    &mut place,
+                );
+                place_line(
+                    &ellipsis,
+                    (
+                        x + prefix - dots.offset,
+                        origin.1 + metrics.baseline - dots.baseline,
+                    ),
+                    scale,
+                    Kept::All,
+                    atlas,
+                    &mut place,
+                );
+                place_line(
+                    &line,
+                    (x + prefix + dots.advance - suffix, origin.1),
+                    scale,
+                    Kept::From(suffix),
+                    atlas,
+                    &mut place,
+                );
+                continue;
+            }
             let (left, kept) = if rtl {
                 let left = origin.0 + spare - start;
                 (left, Kept::From(start + width - room))
@@ -390,7 +448,7 @@ mod tests {
         let mut layout = TextSystem::default().layout(
             text,
             TextStyle {
-                truncate: true,
+                truncate: Truncate::End,
                 ..TextStyle::default()
             },
         );
