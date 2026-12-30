@@ -3,6 +3,10 @@ import type { Align, Length, Style, Surface } from "../src/style.ts";
 
 export interface Theme {
   colors?: Record<string, Color>;
+  /** Text sizes by name. Classes can then use no others. */
+  text?: Record<string, number>;
+  /** Corner radii by name. Classes can then use no others. */
+  radii?: Record<string, number>;
 }
 
 const radii: Record<string, number> = { none: 0, sm: 2, "": 4, md: 6, lg: 8, xl: 12, "2xl": 16, "3xl": 24, full: 9999 };
@@ -176,7 +180,8 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
       style.delay = value.startsWith("[") ? milliseconds(value, name) : finiteNumber(value, name);
       return;
     case "rounded":
-      style.radius = value.startsWith("[") ? arbitrary(value, name) : lookup(radii, value, name);
+      if (theme.radii) style.radius = named(theme.radii, value, name);
+      else style.radius = value.startsWith("[") ? arbitrary(value, name) : lookup(radii, value, name);
       return;
     case "bg":
       style.background = color(value, theme, name);
@@ -192,8 +197,8 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
       return;
     case "text":
       if (Object.hasOwn(textAligns, value)) style.textAlign = textAligns[value];
-      else if (Object.hasOwn(fontSizes, value)) style.fontSize = fontSizes[value];
-      else if (/^\[\d+(\.\d+)?px\]$/.test(value)) style.fontSize = arbitrary(value, name);
+      else if (theme.text && (Object.hasOwn(theme.text, value) || isTextSize(value))) style.fontSize = named(theme.text, value, name);
+      else if (isTextSize(value)) style.fontSize = fontSizes[value] ?? arbitrary(value, name);
       else style.color = color(value, theme, name);
       return;
     case "tracking":
@@ -209,6 +214,13 @@ function apply(style: Style, utility: string, theme: Theme, name: string) {
       return;
   }
   throw new Error(`Adler doesn't know the class "${name}"`);
+}
+
+const isTextSize = (value: string) => Object.hasOwn(fontSizes, value) || /^\[\d+(\.\d+)?px\]$/.test(value);
+
+function named(scale: Record<string, number>, value: string, name: string): number {
+  if (!Object.hasOwn(scale, value)) throw new Error(`"${name}" isn't in the theme, which has ${Object.keys(scale).join(", ")}`);
+  return scale[value]!;
 }
 
 function split(utility: string): [string, string] {
