@@ -21,12 +21,19 @@ struct QuadOut {
 fn vs_main(@builtin(vertex_index) index: u32, quad: QuadIn) -> QuadOut {
     let corner = vec2<f32>(f32(index & 1u), f32(index >> 1u));
     let point = turned(quad.rect, corner, quad.shape.zw);
-    let half_size = quad.rect.zw * 0.5;
+    var half_size = quad.rect.zw * 0.5;
+    var local = (corner - 0.5) * quad.rect.zw;
     let radius = quad.shape.x;
     let border = quad.shape.y;
     var outer = vec2<f32>(0.0, 2.0);
     var inner = vec2<f32>(0.0, 2.0);
-    if radius >= 0.0 {
+    if radius < 0.0 {
+        let extension = frame.bridge.xy * frame.base.w * 0.5;
+        half_size -= abs(extension);
+        local += extension;
+        outer = squircle_params(half_size, -1.0 - radius);
+        inner = squircle_params(vec2<f32>(frame.landing.z, frame.base.y), frame.base.x);
+    } else {
         if border < 0.0 {
             outer = squircle_params(half_size + border, radius);
         } else {
@@ -38,7 +45,7 @@ fn vs_main(@builtin(vertex_index) index: u32, quad: QuadIn) -> QuadOut {
     }
     var out: QuadOut;
     out.position = vec4<f32>(point / frame.viewport * 2.0 - 1.0, 0.0, 1.0);
-    out.local = (corner - 0.5) * quad.rect.zw;
+    out.local = local;
     out.half_size = half_size;
     out.color = quad.color;
     out.border_color = quad.border_color;
@@ -58,53 +65,55 @@ fn fuse(a: f32, b: f32, softness: f32) -> f32 {
     return min(a, b) - overlap * overlap * 0.25 / s;
 }
 
-fn glass_fill(quad: QuadOut, edge: f32, near: f32, border: f32) -> vec4<f32> {
-    let coverage = smoothstep(-0.5, 0.5, edge);
-    let fill = smoothstep(border - 0.5, border + 0.5, edge);
-    let rim = smoothstep(0.0, border * 2.5, near);
-    return quad.color * fill + quad.border_color * (coverage - fill) * rim;
-}
-
-fn returning(quad: QuadOut, progress: f32, border: f32) -> vec4<f32> {
-    let x = quad.local.x;
-    let y = quad.local.y + quad.half_size.y;
-    let depth = 2.0 * quad.half_size.y;
-    let tip = depth * 1.25 * (1.0 - smoothstep(0.4, 0.9, progress));
-    let radius = min(quad.half_size.x * 0.44, tip * 0.58);
-    let center = tip - radius;
-    let stem = length(vec2<f32>(x, y - clamp(y, 0.0, center))) - radius * 0.73;
-    let head = length(vec2<f32>(x, y - center)) - radius;
-    let joint = max(0.01, radius * 0.74);
-    let near = min(y, depth - y);
-    let edge = -fuse(near, fuse(stem, head, joint), joint);
-    return glass_fill(quad, edge, near, border);
-}
-
-fn droplet(quad: QuadOut, progress: f32, border: f32) -> vec4<f32> {
-    let width = quad.half_size.x;
-    let height = quad.half_size.y;
-    let size = width * 0.5 * (1.0 - smoothstep(0.39, 0.74, progress));
-    let fall = smoothstep(0.58, 0.9, progress);
-    let top = height + quad.local.y;
-    let base = height - quad.local.y;
-    let near = min(top, base);
-    let panel = length(vec2<f32>(quad.local.x, top - size * 0.32)) - size;
-    let anchor = length(vec2<f32>(quad.local.x, base - size * 0.14)) - size * 0.77;
-    let center = height * (fall * fall * 1.65 - 0.1);
-    let stretch = 1.0 + fall * (0.6 - 0.9 * fall);
-    let radius = min(width * 0.27, height * 0.54);
-    let local = vec2<f32>(quad.local.x * stretch, (quad.local.y - center) / stretch);
-    let bead = length(local) - radius;
-    let soft = max(border, size);
-    let lobes = fuse(panel, anchor, soft);
-    let drop = fuse(lobes, bead, max(width * 0.22, soft));
-    let edge = -fuse(near, drop, max(soft * 0.8, width * 0.16));
-    let color = glass_fill(quad, edge, near, border);
-    let fill = smoothstep(border - 0.5, border + 0.5, edge);
-    let glint = length(local + radius * vec2<f32>(0.35, 0.46));
-    let shine = 1.0 - smoothstep(0.04 * radius, 0.33 * radius, glint);
-    let light = smoothstep(0.50, 0.66, progress) * shine * fill;
-    return mix(color, quad.border_color, light) * (1.0 - smoothstep(0.84, 0.9, progress));
+fn joined_panel(quad: QuadOut, edge: f32, border: f32) -> vec4<f32> {
+    let axis = frame.bridge.xy;
+    let tangent = abs(axis.yx);
+    let width = frame.bridge.w;
+    let x = dot(quad.position.xy, tangent) - frame.bridge.z;
+    let y = dot(quad.local, axis) - dot(quad.half_size, abs(axis));
+    let depth = frame.landing.x;
+    let progress = frame.landing.w;
+    let scale = frame.base.z;
+    var distance = edge;
+    var own = 1.0;
+    if abs(x) <= width && y > -width {
+        if frame.landing.z < 0.0 {
+            let pull = smoothstep(0.40, 0.88, progress);
+            let size = min(width * 0.48, depth * 0.46);
+            let nose = min(size * 0.26, 3.0 * scale);
+            let start = vec2<f32>(0.0, -size * 0.46);
+            let end = vec2<f32>(clamp(frame.landing.y, nose - width, width - nose), depth - nose);
+            let line = end - start;
+            let delta = vec2<f32>(x, y) - start;
+            let t = clamp(dot(delta, line) / max(dot(line, line), 0.001), 0.0, 1.0 - pull);
+            let radius = mix(size, nose, t * (2.0 - t)) * (1.0 - pull);
+            distance = fuse(edge, length(delta - line * t) - radius, size * 0.86 * (1.0 - pull));
+        } else {
+            let pinch = smoothstep(0.16, 0.86, progress);
+            let joint = min(width * 0.28, depth * 0.48);
+            let bend = min(width * 0.12, depth * 0.28);
+            let t = clamp(y / depth, 0.0, 1.0);
+            let v = 2.0 * t - 1.0;
+            let full = width * 0.42;
+            let flat = max(0.0, frame.landing.z - frame.base.x * 0.6);
+            let foot = min(full, flat);
+            let slack = flat - foot;
+            let shift = frame.landing.y - clamp(frame.landing.y, -slack, slack);
+            let swing = t * t * (3.0 - 2.0 * t);
+            let turn = 6.0 * t * (1.0 - t) / depth;
+            let off = x - shift * swing;
+            let slope = (full - foot - sign(off) * shift) * turn - 4.0 * bend * v / depth;
+            let neck = mix(full, -joint, pinch) - bend * (1.0 - v * v) - (full - foot) * swing;
+            let stem = (abs(off) - neck) * inverseSqrt(1.0 + slope * slope);
+            let anchor = vec2<f32>(x - frame.landing.y, y - depth - frame.base.y);
+            let base = squircle_distance_fast(anchor, vec2<f32>(frame.landing.z, frame.base.y), quad.squircles.zw);
+            distance = fuse(edge, fuse(stem, base, joint), joint);
+            own = clamp((base - distance) / scale, 0.0, 1.0) * clamp(base / scale + 2.0, 0.0, 1.0);
+        }
+    }
+    let coverage = clamp(0.5 - distance, 0.0, 1.0);
+    let fill = clamp(0.5 - distance - border, 0.0, 1.0);
+    return (quad.color * fill + quad.border_color * (coverage - fill)) * own;
 }
 
 @fragment
@@ -112,11 +121,8 @@ fn fs_main(quad: QuadOut) -> @location(0) vec4<f32> {
     let radius = quad.shape.x;
     let border = quad.shape.y;
     if radius < 0.0 {
-        let progress = -radius - 2.0;
-        if progress < 0.0 {
-            return returning(quad, -progress, border);
-        }
-        return droplet(quad, progress, border);
+        let edge = squircle_distance_fast(quad.local, quad.half_size, quad.squircles.xy);
+        return joined_panel(quad, edge, border);
     }
     if border < 0.0 {
         let blur = -border;

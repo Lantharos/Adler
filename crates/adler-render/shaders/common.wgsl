@@ -5,6 +5,9 @@ struct Frame {
     cutout: vec4<f32>,
     clip_rect: vec4<f32>,
     clip_shape: vec4<f32>,
+    base: vec4<f32>,
+    bridge: vec4<f32>,
+    landing: vec4<f32>,
 }
 
 var<immediate> frame: Frame;

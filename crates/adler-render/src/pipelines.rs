@@ -1,7 +1,7 @@
 use std::io::Cursor;
 use std::mem::size_of;
 
-use adler_scene::{GlyphQuad, ImageQuad, Quad, Rounding};
+use adler_scene::{GlyphQuad, ImageQuad, PopupJoin, Quad, Rounding};
 use ash::vk;
 use ash::vk::TaggedStructure;
 
@@ -13,7 +13,7 @@ const GLYPH_SPIRV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/glyph.spv")
 const IMAGE_SPIRV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/image.spv"));
 
 pub(crate) const FRAME_CONSTANTS_SIZE: u32 = 16;
-const ROUNDING_SIZE: u32 = size_of::<Rounding>() as u32;
+pub(crate) const JOIN_OFFSET: u32 = FRAME_CONSTANTS_SIZE + size_of::<Rounding>() as u32;
 pub(crate) const CONSTANT_STAGES: vk::ShaderStageFlags = vk::ShaderStageFlags::from_raw(
     vk::ShaderStageFlags::VERTEX.as_raw() | vk::ShaderStageFlags::FRAGMENT.as_raw(),
 );
@@ -50,7 +50,7 @@ impl Pipelines {
         };
         let constants = [vk::PushConstantRange::default()
             .stage_flags(CONSTANT_STAGES)
-            .size(FRAME_CONSTANTS_SIZE + ROUNDING_SIZE)];
+            .size(JOIN_OFFSET + size_of::<PopupJoin>() as u32)];
         let set_layouts = [set_layout];
         let layout = unsafe {
             gpu.device.create_pipeline_layout(

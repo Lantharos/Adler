@@ -1,6 +1,6 @@
-use super::{Drawn, Painter, Placement, area, pixels};
+use super::{Painter, Placement, area, pixels};
 use crate::motion::{DropFrame, MorphEdge};
-use crate::{GlassArea, LensArea, Quad, Region, Visual};
+use crate::{GlassArea, LensArea, Region, Visual};
 use taffy::{NodeId, TraversePartialTree};
 
 impl Painter<'_> {
@@ -83,33 +83,18 @@ impl Painter<'_> {
         Some(([x, y + base, width, height], radius))
     }
 
-    pub(super) fn popup_surface(
-        &mut self,
-        frame: DropFrame,
-        visual: &mut Visual,
-        drawn: &Drawn,
-    ) -> bool {
-        let scale = self.scale;
+    pub(super) fn popup_surface(&mut self, frame: DropFrame, visual: &mut Visual) -> bool {
         self.list.popup_input = Some(area(Region::covering(frame.rect)));
         if frame.rect[2] <= 0.0 || frame.rect[3] <= 0.0 {
             return false;
         }
-        if let Some(join) = frame.bridge {
-            if visual.glass {
-                self.list.drop = Some(join.drop_area(frame.rect));
-                let tint = join.tint();
-                visual.background.a *= tint;
-                visual.border.color.a *= tint;
-                return true;
-            }
-            let (rect, turn) = join.quad(frame.rect);
-            let fill = visual.background;
-            self.list.push_quad(Quad {
-                rect: pixels(rect, scale),
-                color: drawn.fade(fill.with_alpha(fill.a.max(0.24))),
-                border_color: drawn.fade(visual.border.color.with_alpha(0.4)),
-                shape: [-2.0 - join.progress, scale, turn[0], turn[1]],
-            });
+        if visual.glass
+            && let Some(join) = frame.bridge
+        {
+            self.list.drop = Some(join.drop_area(frame.rect));
+            let tint = join.tint();
+            visual.background.a *= tint;
+            visual.border.color.a *= tint;
         }
         true
     }

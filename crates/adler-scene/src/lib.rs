@@ -21,7 +21,7 @@ pub use adler_text::{FontFamily, Fonts, Ink, TextAlign, TextSystem, family};
 pub use color::Color;
 pub use display::{
     Batch, BatchKind, DisplayList, GlassArea, GlassDrop, GlassMaterial, GlassScheme, GlyphQuad,
-    ImageQuad, LensArea, PreviewArea, Quad, Rounding,
+    ImageQuad, LensArea, PopupJoin, PreviewArea, Quad, Rounding,
 };
 pub use ink::{Canvas, InkStyle, InkTool, Inked, Pen, Sample, Stroke, WeakCanvas};
 pub use layer::{LayerKeyboard, LayerPlacement, Level};

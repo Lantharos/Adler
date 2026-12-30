@@ -4,7 +4,7 @@ use ash::vk;
 use crate::atlas::AtlasTexture;
 use crate::frame::Frame;
 use crate::gpu::{Gpu, color_range};
-use crate::pipelines::{CONSTANT_STAGES, FRAME_CONSTANTS_SIZE, Pipelines};
+use crate::pipelines::{CONSTANT_STAGES, FRAME_CONSTANTS_SIZE, JOIN_OFFSET, Pipelines};
 use crate::present::Target;
 use crate::textures::Textures;
 
@@ -91,6 +91,15 @@ impl Draw<'_> {
                 0,
                 bytemuck::cast_slice(&[width, height, atlas, atlas]),
             );
+            if let Some(join) = &list.join {
+                device.cmd_push_constants(
+                    cmd,
+                    self.pipelines.layout,
+                    CONSTANT_STAGES,
+                    JOIN_OFFSET,
+                    bytemuck::bytes_of(join),
+                );
+            }
             let mut rounding = None;
             let mut last_scissor = None;
             let mut last_pipeline = None;

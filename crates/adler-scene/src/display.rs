@@ -64,6 +64,14 @@ pub struct PreviewArea {
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct PopupJoin {
+    pub base: [f32; 4],
+    pub bridge: [f32; 4],
+    pub landing: [f32; 4],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct Quad {
     pub rect: [f32; 4],
     pub color: [f32; 4],
@@ -134,6 +142,7 @@ pub struct DisplayList {
     pub damage: Vec<Region>,
     pub glass: Vec<GlassArea>,
     pub drop: Option<GlassDrop>,
+    pub join: Option<PopupJoin>,
     pub lenses: Vec<LensArea>,
     pub previews: Vec<PreviewArea>,
     pub popup_input: Option<[i32; 4]>,
@@ -201,6 +210,7 @@ impl Default for DisplayList {
             damage: Vec::new(),
             glass: Vec::new(),
             drop: None,
+            join: None,
             lenses: Vec::new(),
             previews: Vec::new(),
             popup_input: None,

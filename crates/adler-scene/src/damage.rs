@@ -52,6 +52,11 @@ impl DamageTracker {
         let images = &list.images[mark.images..];
         let mut hasher = FixedState::default().build_hasher();
         bytemuck::cast_slice::<_, u8>(quads).hash(&mut hasher);
+        if let Some(join) = &list.join
+            && quads.iter().any(|quad| quad.shape[0] < 0.0)
+        {
+            bytemuck::bytes_of(join).hash(&mut hasher);
+        }
         bytemuck::cast_slice::<_, u8>(glyphs).hash(&mut hasher);
         if !glyphs.is_empty() {
             self.atlas_epoch.hash(&mut hasher);

@@ -48,10 +48,10 @@ pub(crate) struct DropFrame {
 
 #[derive(Clone, Copy)]
 pub(crate) struct Bridge {
-    side: Side,
-    center: f32,
-    tip: Option<f32>,
-    width: f32,
+    pub(crate) side: Side,
+    pub(crate) center: f32,
+    pub(crate) tip: Option<f32>,
+    pub(crate) width: f32,
     end: f32,
     pub(crate) progress: f32,
 }
@@ -74,25 +74,6 @@ impl Bridge {
             depth,
             progress: (self.progress * 1000.0).round() as i32,
         }
-    }
-
-    pub(crate) fn quad(self, [x, y, w, h]: [f32; 4]) -> ([f32; 4], [f32; 2]) {
-        let (depth, turn) = match self.side {
-            Side::Top => (y - self.end, [-1.0, 0.0]),
-            Side::Right => (self.end - (x + w), [0.0, -1.0]),
-            Side::Bottom => (self.end - (y + h), [1.0, 0.0]),
-            Side::Left => (x - self.end, [0.0, 1.0]),
-        };
-        let length = depth + 2.0;
-        let (cx, cy) = if turn[0] != 0.0 {
-            (self.center, self.end - turn[0] * length * 0.5)
-        } else {
-            (self.end + turn[1] * length * 0.5, self.center)
-        };
-        (
-            [cx - self.width * 0.5, cy - length * 0.5, self.width, length],
-            turn,
-        )
     }
 
     pub(crate) fn tint(self) -> f32 {

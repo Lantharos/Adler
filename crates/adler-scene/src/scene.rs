@@ -392,12 +392,16 @@ impl Scene {
 
     fn popup_frame(&mut self, root: Node, scale: f32) -> Option<DropFrame> {
         let surface = self.roots.get(&root.0)?;
-        let placement = surface.popup?;
+        let mut placement = surface.popup?;
         let open = placement.fluid?;
         let owner = surface.owner?;
         let anchor = self.rect(Node(owner))?;
         let holder = self.popup_holder(root)?;
-        let radius = self.tree.get_node_context(holder)?.visual.radius;
+        let visual = &self.tree.get_node_context(holder)?.visual;
+        let radius = visual.radius;
+        if !visual.glass && placement.gap > 0.0 {
+            placement.from_center = true;
+        }
         let mut rect = self.rect(Node(holder))?;
         let replaced = surface
             .fluid

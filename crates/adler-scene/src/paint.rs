@@ -1,3 +1,4 @@
+mod join;
 mod picture;
 mod surface;
 
@@ -168,7 +169,7 @@ impl Painter<'_> {
         let (folded_rect, folded_turn) = affine.fold(rect);
         let popup = self.popup.filter(|frame| frame.holder == id);
         if let Some(frame) = popup
-            && !self.popup_surface(frame, &mut visual, &drawn)
+            && !self.popup_surface(frame, &mut visual)
         {
             return;
         }
@@ -248,12 +249,18 @@ impl Painter<'_> {
                 }
                 None => (0.0, [0.0; 4]),
             };
-            self.list.push_quad(Quad {
+            let mut quad = Quad {
                 rect,
                 color: drawn.fade(visual.background),
                 border_color,
                 shape: [visual.radius * magnify, border * magnify, cos, sin],
-            });
+            };
+            if !visual.glass
+                && let Some(frame) = popup
+            {
+                self.list.join = self.popup_join(frame, &mut quad);
+            }
+            self.list.push_quad(quad);
         }
 
         if let Some(picture) = &data.image {
