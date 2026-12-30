@@ -338,7 +338,7 @@ impl Scene {
                             return Size::ZERO;
                         };
                         layout.fit(known.width.or(match available.width {
-                            AvailableSpace::Definite(width) => Some(width),
+                            AvailableSpace::Definite(width) => Some(width.max(0.0)),
                             AvailableSpace::MinContent => Some(0.0),
                             AvailableSpace::MaxContent => None,
                         }));
