@@ -57,3 +57,21 @@ fn a_view_hears_the_pointer_leave_after_the_content_under_it_was_replaced() {
         [PointerEvent::Hover(bar, false)]
     );
 }
+
+#[test]
+fn files_held_still_land_on_what_appears_under_them() {
+    let mut scene = Scene::new(Style::default(), Visual::default());
+    let root = scene.root();
+    let folder = scene.add(root, sized(100.0).listening(Listen::Files));
+    let mut text = TextSystem::default();
+    scene.compute(root, Some((200.0, 200.0)), &mut text);
+    scene.files_moved(root, 10.0, 10.0);
+    scene.remove(folder);
+    let opened = scene.add(root, sized(100.0).listening(Listen::Files));
+    scene.compute(root, Some((200.0, 200.0)), &mut text);
+    assert_eq!(
+        scene.refresh_file_target(),
+        [PointerEvent::FileHover(opened, true)]
+    );
+    assert_eq!(scene.files_dropped(), Some((opened, [10.0, 10.0])));
+}

@@ -144,6 +144,7 @@ pub struct App {
     pub(crate) layer_hidden: bool,
     pub(crate) scrolled: bool,
     pub(crate) glides: [Option<crate::scroll::Glide>; 2],
+    pub(crate) zooming: bool,
     pub(crate) held: Option<Held>,
     pub(crate) pending_hover: [Option<crate::submenu::PendingHover>; 2],
     hovers: Vec<PointerEvent>,
@@ -204,6 +205,7 @@ impl App {
             layer_hidden: false,
             scrolled: false,
             glides: [None, None],
+            zooming: false,
             held: None,
             pending_hover: [None, None],
             hovers: Vec::new(),
@@ -434,6 +436,10 @@ impl App {
             if self.scrolled && self.scene.pointer_root() == Some(root) {
                 self.scrolled = animating;
                 self.hovers.extend(self.scene.refresh_pointer_target());
+            }
+            if self.scene.files_root() == Some(root) {
+                self.hovers.extend(self.scene.refresh_file_target());
+                self.window.accept_drop(self.scene.takes_files(), false);
             }
             let shown = self.surfaces.get_mut(&id).expect("listed above");
             shown.presented |= presented;

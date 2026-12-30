@@ -39,6 +39,7 @@ impl App {
         let previous = self.glides[agent as usize].take();
         let event = self.scene.pointer_scroll(delta);
         if wheel
+            && !self.zooming
             && self.window.motion() == Motion::Full
             && let Some(PointerEvent::Scroll(target, _)) = event
             && self.scene.smooth_scroll(target)

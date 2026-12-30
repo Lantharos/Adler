@@ -259,14 +259,22 @@ impl Scene {
     }
 
     pub fn files_moved(&mut self, root: Node, x: f32, y: f32) -> Vec<PointerEvent> {
-        let under = self.hit_at(root, [x, y]);
-        let target = self.listener_above(under, Listen::Files);
-        self.file_position = self.content_point(root, [x, y]);
-        self.set_file_target(target)
+        self.files_at = Some((root, [x, y]));
+        self.refresh_file_target()
+    }
+
+    pub fn refresh_file_target(&mut self) -> Vec<PointerEvent> {
+        let under = self.files_at.and_then(|(root, at)| self.hit_at(root, at));
+        self.set_file_target(self.listener_above(under, Listen::Files))
     }
 
     pub fn files_left(&mut self) -> Vec<PointerEvent> {
+        self.files_at = None;
         self.set_file_target(None)
+    }
+
+    pub fn files_root(&self) -> Option<Node> {
+        self.files_at.map(|(root, _)| root)
     }
 
     pub fn takes_files(&self) -> bool {
@@ -274,9 +282,10 @@ impl Scene {
     }
 
     pub fn files_dropped(&mut self) -> Option<(Node, [f32; 2])> {
+        let (root, at) = self.files_at.take()?;
         let node = Node(self.file_target.take()?);
         let [left, top, _, _] = self.rect(node)?;
-        let [x, y] = self.file_position;
+        let [x, y] = self.content_point(root, at);
         Some((node, [x - left, y - top]))
     }
 

@@ -73,7 +73,7 @@ impl Root {
 #[derive(Default)]
 pub(crate) struct OtherPointer {
     pub(crate) file_target: Option<NodeId>,
-    pub(crate) file_position: [f32; 2],
+    pub(crate) files_at: Option<(Node, [f32; 2])>,
     pub(crate) hovered: Option<NodeId>,
     pub(crate) pressed: Option<NodeId>,
     pub(crate) pointer_at: Option<(Node, [f32; 2])>,
@@ -94,7 +94,7 @@ pub struct Scene {
     pub(crate) pointer_at: Option<(Node, [f32; 2])>,
     pub(crate) drag: Option<Drag>,
     pub(crate) file_target: Option<NodeId>,
-    pub(crate) file_position: [f32; 2],
+    pub(crate) files_at: Option<(Node, [f32; 2])>,
     pub(crate) layout_listeners: Vec<NodeId>,
     pub(crate) visibility: HashMap<NodeId, Option<bool>>,
     pub(crate) placed: Vec<NodeId>,
@@ -142,7 +142,7 @@ impl Scene {
             pointer_at: None,
             drag: None,
             file_target: None,
-            file_position: [0.0; 2],
+            files_at: None,
             layout_listeners: Vec::new(),
             visibility: HashMap::new(),
             placed: Vec::new(),
@@ -165,7 +165,7 @@ impl Scene {
         swap(&mut self.pressed, &mut self.other.pressed);
         swap(&mut self.pointer_at, &mut self.other.pointer_at);
         swap(&mut self.file_target, &mut self.other.file_target);
-        swap(&mut self.file_position, &mut self.other.file_position);
+        swap(&mut self.files_at, &mut self.other.files_at);
         swap(&mut self.drag, &mut self.other.drag);
         swap(&mut self.inking, &mut self.other.inking);
         swap(&mut self.pen, &mut self.other.pen);

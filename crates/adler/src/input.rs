@@ -208,7 +208,10 @@ impl App {
             }
             InputEvent::KeyPressed(key) => return events.push(Event::Key(key)),
             InputEvent::KeyReleased(key) => return events.push(Event::KeyReleased(key)),
-            InputEvent::Modifiers(modifiers) => return events.push(Event::Modifiers(modifiers)),
+            InputEvent::Modifiers(modifiers) => {
+                self.zooming = modifiers.ctrl || modifiers.logo;
+                return events.push(Event::Modifiers(modifiers));
+            }
             InputEvent::Scroll {
                 dx: 0.0, dy: 0.0, ..
             } => return,
