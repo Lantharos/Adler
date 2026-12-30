@@ -121,7 +121,12 @@ export function dropStop(id: number) {
   const [{ before }] = layers.splice(at, 1) as [Layer];
   const inside = layers.at(-1);
   void Promise.resolve().then(() => {
-    if (current === null && before !== null && stops.has(before) && inside === layers.at(-1)) set(before, shown);
+    const above = layers[at];
+    if (above) {
+      if (above.before === null || !stops.has(above.before)) above.before = before;
+    } else if (current === null && before !== null && stops.has(before) && inside === layers.at(-1)) {
+      set(before, shown);
+    }
   });
 }
 
