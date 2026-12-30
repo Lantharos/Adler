@@ -2,29 +2,34 @@ import { createSignal, onCleanup } from "./signals.ts";
 import { after } from "./timers.ts";
 
 export function createSubmenu() {
-  const [visible, setVisible] = createSignal(false);
+  const [active, setActive] = createSignal<number | null>(null);
   let keyboard = false;
+  let pending: number | null = null;
   let cancel: (() => void) | undefined;
 
-  function show(next: boolean, focusFirst = false) {
+  function clear() {
+    cancel?.();
+    cancel = undefined;
+    pending = null;
+  }
+
+  function open(index: number | null, focusFirst = false) {
+    clear();
     keyboard = focusFirst;
-    cancel?.();
-    cancel = undefined;
-    setVisible(next);
+    setActive(index);
   }
 
-  function hover(inside: boolean) {
-    cancel?.();
-    cancel = undefined;
-    if (inside !== visible()) cancel = after(inside ? 120 : 150, () => show(inside));
+  function hover(index: number, inside: boolean) {
+    if (!inside) {
+      if (pending === index) clear();
+      return;
+    }
+    clear();
+    if (active() === index) return;
+    pending = index;
+    cancel = after(120, () => open(index));
   }
 
-  onCleanup(() => cancel?.());
-  return {
-    visible,
-    hover,
-    open: (focusFirst = false) => show(true, focusFirst),
-    close: () => show(false),
-    focusFirst: () => keyboard,
-  };
+  onCleanup(clear);
+  return { active, hover, open, close: () => open(null), focusFirst: () => keyboard };
 }

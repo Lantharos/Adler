@@ -34,6 +34,7 @@ pub struct Motion {
     pub origin: [f32; 2],
     pub delay: Duration,
     pub settle: Spring,
+    pub transition_key: u32,
     pub layout_id: Option<String>,
     pub morph: Option<MorphEdge>,
     pub jump: Option<Jump>,
@@ -45,6 +46,7 @@ impl Default for Motion {
             origin: [0.5, 0.5],
             delay: Duration::ZERO,
             settle: Spring::SNAPPY,
+            transition_key: 0,
             layout_id: None,
             morph: None,
             jump: None,
@@ -97,6 +99,10 @@ impl Motions {
         self.generation += 1;
         self.now = Instant::now();
         self.still = still;
+    }
+
+    pub(crate) fn restart(&mut self, id: NodeId, from: Pose) {
+        self.nodes.insert(id, Animated::at(from, Phase::Rest));
     }
 
     pub(crate) fn node(

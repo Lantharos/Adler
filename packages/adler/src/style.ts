@@ -70,6 +70,7 @@ export interface Style extends Surface {
   delay?: number;
   settle?: "snappy" | "release" | "thrown" | "arrive" | "follow" | "smooth";
   settleDuration?: number;
+  transitionKey?: number;
   layoutId?: string;
   morph?: "top" | "bottom";
   jump?: { id: string; x?: number; y?: number; going: boolean };

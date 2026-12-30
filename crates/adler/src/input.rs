@@ -1,5 +1,5 @@
 use adler_scene::{Pen, PointerEvent};
-use adler_wayland::{InputEvent, PointerButton, SurfaceId};
+use adler_wayland::{InputEvent, Key, PointerButton, SurfaceId, syms};
 
 use crate::Event;
 use crate::app::App;
@@ -173,6 +173,27 @@ impl App {
                 button: PointerButton::Middle,
                 pressed: true,
             } => self.scene.pointer_middle().into_iter().collect(),
+            InputEvent::PointerButton {
+                button: button @ (PointerButton::Back | PointerButton::Forward),
+                pressed,
+            } => {
+                let key = Key {
+                    agent,
+                    keysym: if button == PointerButton::Back {
+                        syms::XF86Back
+                    } else {
+                        syms::XF86Forward
+                    },
+                    modifiers: Default::default(),
+                    text: None,
+                    repeat: false,
+                };
+                return events.push(if pressed {
+                    Event::Key(key)
+                } else {
+                    Event::KeyReleased(key)
+                });
+            }
             InputEvent::WindowMenu { surface, x, y } => {
                 self.window_menu(surface, x, y).into_iter().collect()
             }

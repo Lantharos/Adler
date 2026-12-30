@@ -19,6 +19,8 @@ pub enum PointerButton {
     Primary,
     Secondary,
     Middle,
+    Back,
+    Forward,
     Other(u32),
 }
 
@@ -28,6 +30,8 @@ impl PointerButton {
             0x110 => Self::Primary,
             0x111 => Self::Secondary,
             0x112 => Self::Middle,
+            0x113 | 0x116 => Self::Back,
+            0x114 | 0x115 => Self::Forward,
             other => Self::Other(other),
         }
     }

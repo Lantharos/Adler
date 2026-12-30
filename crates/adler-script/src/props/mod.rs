@@ -288,6 +288,9 @@ impl Props {
                         .filter(|duration| duration.is_finite())
                         .map(|duration| duration.clamp(0.0, MAX_DELAY_MS) / 1000.0);
                 }
+                "transitionKey" => {
+                    props.motion.transition_key = val.uint32_value(scope).unwrap_or_default();
+                }
                 "layoutId" => {
                     if val.is_string() {
                         props.motion.layout_id = Some(val.to_rust_string_lossy(scope));

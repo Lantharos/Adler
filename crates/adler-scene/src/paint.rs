@@ -154,7 +154,7 @@ impl Painter<'_> {
             placement.group
         };
 
-        let (mut visual, phase) = scene.effective_visual(id, placement.group);
+        let (mut visual, phase) = scene.effective_visual(id, placement.group, self.pointer.tap);
         let pose = self.pose(id, &visual, phase, rect);
         let [origin_x, origin_y] = data.motion.origin;
         let local = Affine::around((x + rect[2] * origin_x, y + rect[3] * origin_y), pose);
@@ -502,7 +502,7 @@ pub(crate) fn clips(scene: &Scene, id: NodeId) -> bool {
         .is_ok_and(|style| style.overflow.y != taffy::Overflow::Visible)
 }
 
-fn pose_of(visual: &Visual, squeeze: f32) -> Pose {
+pub(crate) fn pose_of(visual: &Visual, squeeze: f32) -> Pose {
     let transform = visual.transform;
     Pose::new(
         transform.x,

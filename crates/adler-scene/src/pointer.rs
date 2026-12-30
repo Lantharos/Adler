@@ -187,10 +187,9 @@ impl Scene {
     pub fn press_hovered(&mut self) -> Option<Node> {
         self.pressed = self.hovered;
         if let Some(id) = self.pressed
-            && self
-                .tree
-                .get_node_context(id)
-                .is_some_and(|node| node.states.variants.group)
+            && self.tree.get_node_context(id).is_some_and(|node| {
+                node.states.variants.group || node.states.variants.pressed.is_some()
+            })
             && let Some((root, _)) = self.pointer_at
             && let Some(surface) = self.roots.get_mut(&root.0)
         {
