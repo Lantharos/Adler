@@ -156,7 +156,7 @@ impl Painter<'_> {
         };
 
         let (mut visual, phase) = scene.effective_visual(id, placement.group, self.pointer.tap);
-        visual.radius = scene.rounded(visual.radius);
+        visual.radius = scene.rounded(&visual, visual.radius);
         let pose = self.pose(id, &visual, phase, rect);
         let [origin_x, origin_y] = data.motion.origin;
         let local = Affine::around((x + rect[2] * origin_x, y + rect[3] * origin_y), pose);
@@ -268,7 +268,7 @@ impl Painter<'_> {
             && let Some((ringed, color)) = scene.ring
             && ringed == id
         {
-            self.ring(rect, visual.radius, color, &drawn);
+            self.ring(rect, &visual, color, &drawn);
         }
 
         if let Some(picture) = &data.image {

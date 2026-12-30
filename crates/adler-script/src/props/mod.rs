@@ -202,6 +202,7 @@ impl Props {
                         props.visual.scroll_fade = fade;
                     }
                 }
+                "round" => props.visual.round = val.is_true(),
                 "glass" => props.visual.glass = val.is_true(),
                 "glassShade" => props.visual.glass_shade = as_number(scope, val),
                 "backgroundFade" => {

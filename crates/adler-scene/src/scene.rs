@@ -192,8 +192,12 @@ impl Scene {
         }
     }
 
-    pub(crate) fn rounded(&self, radius: f32) -> f32 {
-        if self.square { 0.0 } else { radius }
+    pub(crate) fn rounded(&self, visual: &Visual, radius: f32) -> f32 {
+        if self.square && !visual.round {
+            0.0
+        } else {
+            radius
+        }
     }
 
     pub fn set_glass_material(&mut self, root: Node, material: GlassMaterial) {
@@ -417,7 +421,7 @@ impl Scene {
         let anchor = self.rect(Node(owner))?;
         let holder = self.popup_holder(root)?;
         let visual = &self.tree.get_node_context(holder)?.visual;
-        let radius = self.rounded(visual.radius);
+        let radius = self.rounded(visual, visual.radius);
         if !visual.glass && placement.gap > 0.0 {
             placement.from_center = true;
         }

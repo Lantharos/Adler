@@ -1,7 +1,7 @@
 use taffy::{Display, NodeId, TraversePartialTree};
 
 use crate::paint::{Drawn, Painter, grown, pixels};
-use crate::{Color, Listen, Node, Quad, Scene};
+use crate::{Color, Listen, Node, Quad, Scene, Visual};
 
 const RING_WIDTH: f32 = 2.0;
 const RING_GAP: f32 = 2.0;
@@ -57,7 +57,7 @@ impl Scene {
 }
 
 impl Painter<'_> {
-    pub(crate) fn ring(&mut self, rect: [f32; 4], radius: f32, color: Color, drawn: &Drawn) {
+    pub(crate) fn ring(&mut self, rect: [f32; 4], visual: &Visual, color: Color, drawn: &Drawn) {
         let reach = RING_GAP + RING_WIDTH;
         let scale = self.scale;
         let (rect, [cos, sin]) = drawn
@@ -69,7 +69,7 @@ impl Painter<'_> {
             color: [0.0; 4],
             border_color: drawn.fade(color),
             shape: [
-                self.scene.rounded(radius + reach) * magnify,
+                self.scene.rounded(visual, visual.radius + reach) * magnify,
                 RING_WIDTH * magnify,
                 cos,
                 sin,

@@ -34,6 +34,8 @@ pub struct Visual {
     pub background_fade: Option<crate::Side>,
     pub border: Border,
     pub radius: f32,
+    /// Keeps the radius when corners are square.
+    pub round: bool,
     pub scroll_fade: [f32; 2],
     pub glass: bool,
     pub glass_shade: Option<f32>,
@@ -53,6 +55,7 @@ impl Default for Visual {
             background_fade: None,
             border: Border::default(),
             radius: 0.0,
+            round: false,
             scroll_fade: [0.0; 2],
             glass: false,
             glass_shade: None,

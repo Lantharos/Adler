@@ -47,6 +47,8 @@ export interface Style extends Surface {
   backgroundFade?: "top" | "right" | "bottom" | "left";
   borderWidth?: number;
   radius?: number;
+  /** Keeps the radius when corners are square, for drawings of things that are round. */
+  round?: boolean;
   glass?: boolean;
   glassShade?: number;
   glassScheme?: "light" | "dark";
