@@ -281,6 +281,7 @@ function color(value: string, theme: Theme, name: string, clearest = 0): Color {
   }
   if (found === undefined) throw new Error(`"${name}" names no color`);
   if (typeof found === "string") return withOpacity(found, opacity, name);
+  if (opacity === undefined && found.role) return found;
   const clear = opacity === undefined ? undefined : String(Math.max(finiteNumber(opacity, name), clearest));
   return {
     light: withOpacity(found.light, opacity, name),

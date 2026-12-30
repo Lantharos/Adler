@@ -22,12 +22,13 @@ impl Held {
                 },
             ) if surface == next_surface => (*x, *y) = (*next_x, *next_y),
             (
-                InputEvent::Scroll { dx, dy },
+                InputEvent::Scroll { dx, dy, wheel },
                 InputEvent::Scroll {
                     dx: next_dx,
                     dy: next_dy,
+                    wheel: next_wheel,
                 },
-            ) => {
+            ) if wheel == next_wheel => {
                 *dx += next_dx;
                 *dy += next_dy;
             }
@@ -91,6 +92,14 @@ impl App {
                     .into_iter()
                     .map(Event::Pointer),
             );
+        }
+        if matches!(
+            input,
+            InputEvent::PointerButton { pressed: true, .. }
+                | InputEvent::KeyPressed(_)
+                | InputEvent::PointerLeft
+        ) {
+            self.glides[agent as usize] = None;
         }
         let pointer = match input {
             InputEvent::Pen(pen) => {
@@ -200,14 +209,11 @@ impl App {
             InputEvent::KeyPressed(key) => return events.push(Event::Key(key)),
             InputEvent::KeyReleased(key) => return events.push(Event::KeyReleased(key)),
             InputEvent::Modifiers(modifiers) => return events.push(Event::Modifiers(modifiers)),
-            InputEvent::Scroll { dx: 0.0, dy: 0.0 } => return,
-            InputEvent::Scroll { dx, dy } => {
-                self.scrolled |= !agent;
-                return events.push(
-                    self.scene
-                        .pointer_scroll([dx, dy])
-                        .map_or(Event::Scroll([dx, dy]), Event::Pointer),
-                );
+            InputEvent::Scroll {
+                dx: 0.0, dy: 0.0, ..
+            } => return,
+            InputEvent::Scroll { dx, dy, wheel } => {
+                return self.scroll_input([dx, dy], wheel, agent, events);
             }
             InputEvent::DropMoved { surface, x, y } => {
                 let Some(shown) = self.surfaces.get(&surface) else {

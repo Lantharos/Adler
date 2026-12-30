@@ -4,6 +4,7 @@ import type { Style, Surface } from "./style.ts";
 export type Scheme = "light" | "dark";
 
 export interface Toned {
+  role?: string;
   light: string;
   dark: string;
   lightContrast?: string;
@@ -14,6 +15,10 @@ export type Color = string | Toned;
 
 export const [scheme, setScheme] = createSignal<Scheme>("dark");
 export const [highContrast, setHighContrast] = createSignal(false);
+
+type Palette = Record<Scheme, Record<string, string>>;
+const [palette, setPalette] = createSignal<Palette | undefined>(undefined);
+export { setPalette };
 
 const scoped = createContext<Accessor<Scheme>>(scheme);
 
@@ -30,7 +35,7 @@ export function withScheme<T>(chosen: Accessor<Scheme> | null, render: () => T):
 export function tone(color: Color): string {
   if (typeof color === "string") return color;
   const shown = scoped.use()();
-  return (highContrast() ? color[`${shown}Contrast`] : undefined) ?? color[shown];
+  return (highContrast() ? color[`${shown}Contrast`] : undefined) ?? (color.role && palette()?.[shown][color.role]) ?? color[shown];
 }
 
 const SURFACE_COLORS = ["background", "borderColor", "tint"] as const;

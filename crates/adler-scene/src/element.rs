@@ -103,6 +103,7 @@ pub enum Listen {
     Click,
     Drag,
     Scroll,
+    SmoothScroll,
     Menu,
     Hover,
     Files,

@@ -75,6 +75,7 @@ pub enum InputEvent {
         pressed: bool,
     },
     Scroll {
+        wheel: bool,
         dx: f32,
         dy: f32,
     },

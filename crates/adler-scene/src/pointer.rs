@@ -231,6 +231,10 @@ impl Scene {
             .collect()
     }
 
+    pub fn smooth_scroll(&self, target: Node) -> bool {
+        self.listens(target.0, Listen::SmoothScroll)
+    }
+
     pub fn pointer_scroll(&self, delta: [f32; 2]) -> Option<PointerEvent> {
         let id = self.listener(Listen::Scroll)?;
         Some(PointerEvent::Scroll(Node(id), delta))

@@ -97,6 +97,7 @@ pub(crate) fn decode<'s>(
                     match kind.to_rust_string_lossy(scope).as_str() {
                         "drag" => Listen::Drag,
                         "scroll" => Listen::Scroll,
+                        "smoothScroll" => Listen::SmoothScroll,
                         "menu" => Listen::Menu,
                         "middleclick" => Listen::MiddleClick,
                         "move" => Listen::Move,

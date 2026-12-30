@@ -54,6 +54,7 @@ export interface ViewProps extends AccessibleProps {
   onClick?: () => void;
   onMiddleClick?: () => void;
   onDrag?: Drag;
+  smoothScroll?: boolean;
   onScroll?: (delta: number, sideways: number) => void;
   onMenu?: (x: number, y: number) => void;
   onMove?: (x: number, y: number) => void;
@@ -218,7 +219,10 @@ function view(props: ViewProps): AdlerNode {
   if (props.popupTarget) host.popupTarget(id, props.popupTarget);
   if (onMiddleClick) host.on(id, "middleclick", onMiddleClick);
   if (onDrag) listenToDrag(id, onDrag);
-  if (onScroll) host.on(id, "scroll", onScroll);
+  if (onScroll) {
+    host.on(id, "scroll", onScroll);
+    if (props.smoothScroll) host.listen(id, "smoothScroll");
+  }
   if (onMenu) host.on(id, "menu", onMenu);
   if (onMove) host.on(id, "move", onMove);
   if (onHover) host.on(id, "hover", (entered) => onHover(entered === 1));

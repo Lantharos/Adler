@@ -32,7 +32,7 @@ export {
   type Modifiers,
 } from "./inputs.ts";
 export { lockKeys, shortcut, type LockKeys, type ShortcutHandlers, type ShortcutOptions } from "./shortcuts.ts";
-export { highContrast, scheme, setHighContrast, setScheme, tone, withScheme } from "./scheme.ts";
+export { highContrast, scheme, setHighContrast, setPalette, setScheme, tone, withScheme } from "./scheme.ts";
 export type { Color, Scheme, Toned } from "./scheme.ts";
 
 export function tw(classes: string): Style {

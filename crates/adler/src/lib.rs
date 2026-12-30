@@ -4,6 +4,7 @@ mod draw;
 mod feed;
 mod input;
 mod script;
+mod scroll;
 mod submenu;
 mod surfaces;
 mod tandem;

@@ -141,6 +141,7 @@ pub struct App {
     pub(crate) bar: BarPointer,
     pub(crate) layer_hidden: bool,
     pub(crate) scrolled: bool,
+    pub(crate) glides: [Option<crate::scroll::Glide>; 2],
     pub(crate) held: Option<Held>,
     pub(crate) pending_hover: [Option<crate::submenu::PendingHover>; 2],
     hovers: Vec<PointerEvent>,
@@ -200,6 +201,7 @@ impl App {
             agent_giving: false,
             layer_hidden: false,
             scrolled: false,
+            glides: [None, None],
             held: None,
             pending_hover: [None, None],
             hovers: Vec::new(),
@@ -273,7 +275,7 @@ impl App {
             return Ok(None);
         }
         self.replace_lost(&changes.lost)?;
-        for id in changes.frames {
+        for &id in &changes.frames {
             if let Some(shown) = self.surfaces.get_mut(&id) {
                 shown.frame_pending = false;
                 shown.mapped = shown.presented;
@@ -387,6 +389,9 @@ impl App {
         {
             events.push(Event::Due);
         }
+        for id in changes.frames {
+            self.advance_scroll(id, &mut events);
+        }
         for input in changes.input {
             self.hold_or_input(input, &mut events);
         }
@@ -442,6 +447,7 @@ impl App {
             shown.frame_pending = presented || continuing;
             shown.needs_redraw = animating;
         }
+        self.stop_idle_scrolls();
         Ok(())
     }
 
