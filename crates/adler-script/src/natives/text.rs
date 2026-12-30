@@ -1,5 +1,7 @@
 use adler_scene::Fonts;
 
+use super::request;
+use crate::desktop::{EditedText, Request};
 use crate::ops::{Op, Pending};
 use crate::props::Props;
 
@@ -45,4 +47,20 @@ pub(super) fn measure(
         object.set(scope, key.into(), value.into());
     }
     result.set(object.into());
+}
+
+pub(super) fn edit(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    let node = arguments.get(0).uint32_value(scope).filter(|&id| id != 0);
+    let edited = node.map(|node| EditedText {
+        node,
+        text: arguments.get(1).to_rust_string_lossy(scope),
+        caret: arguments.get(2).uint32_value(scope).unwrap_or(0) as usize,
+        anchor: arguments.get(3).uint32_value(scope).unwrap_or(0) as usize,
+        secret: arguments.get(4).boolean_value(scope),
+    });
+    request(scope, Request::EditText(edited));
 }

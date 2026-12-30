@@ -1,5 +1,5 @@
 import { host, type InkTool, type Key, type LayerPlace } from "./host.ts";
-import { addGroup, addMark, addReveal, addStop, focusEnabled, openLayer, type Stop } from "./focus.ts";
+import { addGroup, addReveal, addStop, focusEnabled, openLayer, setMark, type Stop } from "./focus.ts";
 import { resolve, tone, toned, type Color } from "./scheme.ts";
 import { createEffect, createSignal, untrack, type Accessor } from "./signals.ts";
 import type { Style } from "./style.ts";
@@ -48,7 +48,7 @@ function describe(id: number, props: AccessibleProps, stop?: Stop) {
   if (!info) return;
   const apply = (a: Accessibility) => {
     if (stop) {
-      stop.interactive = INTERACTIVE.has(a.role);
+      stop.interactive = INTERACTIVE.has(a.role) || !!stop.onKey;
       stop.disabled = !!a.disabled;
       stop.checked = !!a.checked;
     }
@@ -83,8 +83,8 @@ export interface ViewProps extends AccessibleProps {
   focusGroup?: boolean;
   /** Keeps the focus inside while this view is on screen, and gives it back afterwards. */
   focusScope?: boolean;
-  /** Draws the focus ring of the control this is in around this view, or no ring at all with `false` on the control. */
-  focusRing?: boolean;
+  /** Draws the focus ring of the control this is in around this view. `false` on the control itself leaves it without one. */
+  focusRing?: boolean | (() => boolean);
   /** A field that needs Enter, Space and the arrow keys for itself. */
   typing?: boolean;
   onFocus?: (focused: boolean) => void;
@@ -267,7 +267,9 @@ function view(props: ViewProps): AdlerNode {
 
 function listenToFocus(id: number, props: ViewProps): Stop | undefined {
   if (props.focusGroup) addGroup(id);
-  if (props.focusRing) addMark(id);
+  const { focusRing } = props;
+  if (typeof focusRing === "function") createEffect(() => setMark(id, focusRing()));
+  else if (focusRing) setMark(id, true);
   if (props.onReveal) addReveal(id, props.onReveal);
   if (props.focusable === false || !props.accessibility || !(props.onClick || props.onFocus || props.onFocusKey)) return;
   const stop: Stop = {

@@ -1,6 +1,6 @@
 use adler_scene::{Inked, Node, PointerEvent};
 
-use smallvec::smallvec;
+use smallvec::{SmallVec, smallvec};
 
 use crate::{Error, Script};
 
@@ -374,6 +374,32 @@ impl Script {
                     .expect("clipboard data is bounded")
                     .into(),
             ]
+        })
+    }
+
+    pub fn composed(
+        &mut self,
+        [before, after]: [usize; 2],
+        commit: &str,
+        preedit: &str,
+        marked: Option<std::ops::Range<usize>>,
+    ) -> Result<(), Error> {
+        self.call("composed", |scope| {
+            let mut arguments: SmallVec<[v8::Local<v8::Value>; 8]> = smallvec![
+                v8::Integer::new_from_unsigned(scope, before as u32).into(),
+                v8::Integer::new_from_unsigned(scope, after as u32).into(),
+                v8::String::new(scope, commit)
+                    .expect("typed text fits")
+                    .into(),
+                v8::String::new(scope, preedit)
+                    .expect("typed text fits")
+                    .into(),
+            ];
+            if let Some(marked) = marked {
+                arguments.push(v8::Integer::new_from_unsigned(scope, marked.start as u32).into());
+                arguments.push(v8::Integer::new_from_unsigned(scope, marked.end as u32).into());
+            }
+            arguments
         })
     }
 

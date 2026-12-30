@@ -230,6 +230,7 @@ impl App {
             InputEvent::Pasted(id, mime, text) => {
                 return events.push(Event::Pasted(id, mime, text));
             }
+            InputEvent::Composed(composed) => return events.push(Event::Composed(composed)),
             InputEvent::FilesDropped(uris, internal) => {
                 if let Some((node, position)) = self.scene.files_dropped() {
                     events.push(Event::Pointer(PointerEvent::FileHover(node, false)));

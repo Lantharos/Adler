@@ -169,6 +169,7 @@ interface Native {
   copyText(text: string): void;
   copyFiles(uris: string[], cut: boolean): void;
   paste(id: number, files: boolean): void;
+  editText(caretNode: number, text?: string, caret?: number, anchor?: number, secret?: boolean): void;
   copyFile(path: string, mime: string): void;
   forgetImage(source: string): void;
   revealSession(): void;
@@ -224,6 +225,7 @@ declare global {
     screen(width: number, height: number): void;
     outputs(outputs: Output[]): void;
     pasted(id: number, mime: string, data: string): void;
+    composed(before: number, after: number, commit: string, preedit: string, start?: number, end?: number): void;
     emit(topic: string, value: unknown): void;
     fire(timers: number[]): void;
     shortcutEvent(id: number, phase: "pressed" | "released" | "cancelled", output: string | undefined, serial: number): void;

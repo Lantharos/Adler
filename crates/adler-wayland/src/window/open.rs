@@ -5,6 +5,7 @@ use crate::input::copy::Clipboard;
 use crate::input::drop::Drops;
 use crate::input::swipes::Swipes;
 use crate::input::tablet::Tablets;
+use crate::input::text::TextInput;
 use crate::output::{NEWEST_OUTPUT, OLDEST_OUTPUT, Outputs};
 use crate::overlap::OverlapWatches;
 use crate::shortcuts::Shortcuts;
@@ -156,6 +157,10 @@ impl Window {
             .bind::<ZwpTabletManagerV2, _, _>(&qh, 1..=1, ())
             .ok()
             .map(|manager| Tablets::new(&manager, &shared.seat, &qh));
+        state.text = globals
+            .bind(&qh, 1..=1, ())
+            .ok()
+            .map(|manager| TextInput::new(&manager, &shared.seat, &qh));
         state.drops = globals
             .bind::<wl_data_device_manager::WlDataDeviceManager, _, _>(&qh, 3..=3, ())
             .ok()

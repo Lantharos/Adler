@@ -1,6 +1,7 @@
 use crate::Error;
 use crate::input::CursorShape;
 use crate::input::drop::Drops;
+use crate::input::text::TextField;
 use crate::shortcuts::ShortcutOptions;
 use crate::state::{SCALE_DENOMINATOR, State};
 use crate::surface::glass::{GlassArea, GlassDrop, GlassLens, GlassMaterial};
@@ -219,6 +220,13 @@ impl Window {
         if self.state.cursor != cursor {
             self.state.cursor = cursor;
             self.state.apply_cursor();
+        }
+    }
+
+    /// Tells input methods about the field that has the keyboard, if any.
+    pub fn set_text_field(&mut self, field: Option<TextField>) {
+        if let Some(text) = &mut self.state.text {
+            text.set(field);
         }
     }
 

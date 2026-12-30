@@ -167,6 +167,11 @@ impl Scene {
             .collect()
     }
 
+    /// Where a node comes to rest on its surface, moved and scrolled as its style says.
+    pub fn settled(&self, node: Node) -> Option<[f32; 4]> {
+        self.settled_rect(node.0, self.root_of(node).0)
+    }
+
     pub(crate) fn settled_rect(&self, node: NodeId, root: NodeId) -> Option<[f32; 4]> {
         let size = self.tree.layout(node).ok()?.size;
         let [mut x, mut y] = [0.0; 2];

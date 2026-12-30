@@ -209,6 +209,7 @@ fn main() -> Result<(), adler::Error> {
         | Event::Files(..)
         | Event::FileSelection(_)
         | Event::Pasted(..)
+        | Event::Composed(..)
         | Event::KeyReleased(_)
         | Event::Scroll(_)
         | Event::Ready(_)

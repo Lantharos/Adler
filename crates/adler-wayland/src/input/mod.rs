@@ -9,6 +9,7 @@ pub(crate) mod seat;
 pub(crate) mod selection;
 pub(crate) mod swipes;
 pub(crate) mod tablet;
+pub(crate) mod text;
 
 use kbvm::Keysym;
 
@@ -95,6 +96,7 @@ pub enum InputEvent {
     DropLeft,
     FileSelection(bool),
     Pasted(u32, String, String),
+    Composed(text::Composed),
     FilesDropped(Vec<String>, bool),
 }
 

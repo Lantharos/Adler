@@ -94,10 +94,22 @@ pub enum Request {
     CopyText(String),
     CopyFiles(Vec<String>, bool),
     Paste(u32, bool),
+    EditText(Option<EditedText>),
     ForgetImage(String),
     Cursor(Cursor),
     RelistToplevels,
     MeasureToplevels,
+}
+
+/// The text field that has the keyboard. Positions count UTF-16 units.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EditedText {
+    /// The view drawn as the caret.
+    pub node: u32,
+    pub text: String,
+    pub caret: usize,
+    pub anchor: usize,
+    pub secret: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

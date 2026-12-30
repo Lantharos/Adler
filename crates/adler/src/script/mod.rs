@@ -4,18 +4,23 @@ use std::os::fd::AsFd;
 use std::time::{Duration, Instant};
 
 use adler_scene::taffy::prelude::*;
-use adler_scene::{Fonts, Node, Scene, Visual};
+use adler_scene::{Fonts, Scene, Visual};
 use adler_script::{
-    AppChanges, AppWatch, Cursor, Interface, ListedProperty, ListedSource, Request, ScreenOutput,
-    Script, ScriptKey, Toplevel,
+    AppChanges, AppWatch, Cursor, Interface, ListedProperty, ListedSource, Request, Script,
+    ScriptKey,
 };
 use adler_wayland::{
     CursorShape, DragIcon, Keysym, Motion, Peek, Placement, ShortcutOptions, ShortcutPhase,
-    SurfaceId, SwipePhase, Wake, Window, syms,
+    SwipePhase, Wake, syms,
 };
 
 use crate::feed::{Activation, Feed, Update};
 use crate::{App, AppOptions, Error, Event};
+use listed::{outputs, relist};
+use placed::{place, place_text};
+
+mod listed;
+mod placed;
 
 const LAYOUT_ROUNDS: usize = 3;
 const MAX_COPY_FILE_BYTES: u64 = 64 * 1024 * 1024;
@@ -70,6 +75,7 @@ pub fn run_script(
     }
     let mut last_launching: Option<Vec<String>> = None;
     let mut watched = Vec::with_capacity(feeds.len());
+    let mut edited = None;
     loop {
         let mut wake = Wake {
             deadline: script.next_deadline(),
@@ -121,6 +127,12 @@ pub fn run_script(
                     if available { "true" } else { "false" },
                 )?,
                 Event::Pasted(id, mime, data) => script.pasted(id, &mime, &data)?,
+                Event::Composed(composed) => script.composed(
+                    [composed.before, composed.after],
+                    &composed.commit,
+                    &composed.preedit,
+                    composed.marked,
+                )?,
                 Event::Files(node, uris, position, internal) => {
                     script.files(node, &uris, position, internal)?
                 }
@@ -369,6 +381,7 @@ pub fn run_script(
                     vertical,
                 } => app.window_mut().hold_swipe(id, fingers, vertical),
                 Request::ReleaseSwipe(id) => app.window_mut().release_swipe(id),
+                Request::EditText(next) => edited = next,
                 Request::Layer(size) => app.set_layer(size.map(|size| Placement {
                     size: (size.width, size.height),
                     exclusive_zone: size.exclusive_zone,
@@ -399,6 +412,7 @@ pub fn run_script(
             app.focus_root(node);
         }
         place(&mut app, &script);
+        place_text(&mut app, &script, edited.as_ref());
         script.run_tasks();
     }
 }
@@ -469,20 +483,6 @@ fn read_copy_file(path: &str) -> Option<Vec<u8>> {
     (bytes.len() as u64 <= MAX_COPY_FILE_BYTES).then_some(bytes)
 }
 
-fn relist(
-    app: &App,
-    script: &mut Script,
-    last_launching: &mut Option<Vec<String>>,
-) -> Result<(), Error> {
-    script.toplevels(&toplevels(app.window().toplevels()))?;
-    let launching = app.window().launching();
-    if last_launching.as_deref() != Some(launching.as_slice()) {
-        script.launching(&launching)?;
-        *last_launching = Some(launching);
-    }
-    Ok(())
-}
-
 fn activate(app: &mut App, feed: &mut dyn Feed) {
     match feed.take_activation() {
         Some(Activation::Request) => app.window_mut().activate(None),
@@ -502,83 +502,4 @@ fn emit(script: &mut Script, app: &mut App, feed: &mut dyn Feed) -> Result<(), E
         script.emit(update.topic, &update.json)?;
     }
     Ok(())
-}
-
-fn toplevels<'a>(listed: impl Iterator<Item = &'a adler_wayland::Toplevel>) -> Vec<Toplevel<'a>> {
-    listed
-        .map(|toplevel| Toplevel {
-            id: toplevel.id,
-            identifier: &toplevel.identifier,
-            title: &toplevel.title,
-            app_id: &toplevel.app_id,
-            activated: toplevel.state.activated,
-            minimized: toplevel.state.minimized,
-            decorated: toplevel.state.decorated,
-            maximized: toplevel.state.maximized,
-            always_on_top: toplevel.state.always_on_top,
-            urgent: toplevel.state.urgent,
-            x11: toplevel.state.x11,
-            enlarged: toplevel.state.enlarged,
-            output: toplevel.output,
-            fullscreen: toplevel.state.fullscreen,
-            game: toplevel.state.game,
-            not_responding: toplevel.state.not_responding,
-            sticky: toplevel.state.sticky,
-            workspace: toplevel.workspace,
-            displays: toplevel.displays,
-            work_area: toplevel.work_area,
-            tileable: toplevel.tileable,
-            interaction: toplevel.interaction,
-            icon_name: toplevel.icon.name.as_deref(),
-            icon_pixels: toplevel
-                .icon
-                .images
-                .iter()
-                .max_by_key(|image| image.size)
-                .map(|image| (image.size, &image.pixels)),
-            place: toplevel.place.map(|place| (place.output, place.rect)),
-            pid: toplevel.pid,
-        })
-        .collect()
-}
-
-fn place(app: &mut App, script: &Script) {
-    let represented: Vec<(SurfaceId, Node, u32)> = script
-        .represented()
-        .filter_map(|(node, id)| {
-            let root = app.scene().root_of(node);
-            Some((app.surface_of(root)?, node, id))
-        })
-        .collect();
-    app.placed
-        .retain(|id, _| represented.iter().any(|&(_, _, shown)| shown == *id));
-    for (surface, node, id) in represented {
-        let Some([x, y, width, height]) = app.scene().rect(node) else {
-            continue;
-        };
-        let rect = [
-            x.round() as i32,
-            y.round() as i32,
-            width.round() as i32,
-            height.round() as i32,
-        ];
-        if app.placed.insert(id, (surface, rect)) != Some((surface, rect)) {
-            app.window().place_toplevel(id, surface, rect);
-        }
-    }
-}
-
-fn outputs(window: &Window) -> Vec<ScreenOutput> {
-    window
-        .outputs()
-        .into_iter()
-        .map(|output| ScreenOutput {
-            id: output.id,
-            name: output.name,
-            description: output.description,
-            size: output.size,
-            origin: output.origin,
-            main: output.main,
-        })
-        .collect()
 }

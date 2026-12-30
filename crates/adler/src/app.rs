@@ -5,8 +5,8 @@ use adler_render::Renderer;
 use adler_scene::{Inked, LayerPlacement, Node, Pictures, PointerEvent, Scene};
 use adler_text::{Fonts, GlyphAtlas};
 use adler_wayland::{
-    GlassMaterial, InputEvent, Key, LockKeys, Modifiers, Motion, Placement, PopupPosition, Role,
-    ShortcutEvent, SurfaceId, SwipeEvent, Wake, Window, WindowOptions,
+    Composed, GlassMaterial, InputEvent, Key, LockKeys, Modifiers, Motion, Placement,
+    PopupPosition, Role, ShortcutEvent, SurfaceId, SwipeEvent, Wake, Window, WindowOptions,
 };
 
 use crate::Error;
@@ -21,6 +21,7 @@ pub enum Event {
     Inked(Node, Inked),
     FileSelection(bool),
     Pasted(u32, String, String),
+    Composed(Composed),
     Files(Node, Vec<String>, [f32; 2], bool),
     Dismissed(Node),
     ParentPress(Node, Option<Node>),

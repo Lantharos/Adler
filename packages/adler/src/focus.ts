@@ -33,6 +33,7 @@ const recent: number[] = [];
 let ringColor: string | null = null;
 let current: number | null = null;
 let shown = false;
+let moving = false;
 
 /** Turns on Tab, arrow key and Enter navigation, with a ring of this color around the focused control. */
 export function keyboardFocus(color: Color): void {
@@ -58,8 +59,15 @@ export function addReveal(id: number, reveal: Reveal) {
   host.listen(id, "place");
 }
 
-export function addMark(id: number) {
-  marks.add(id);
+export function setMark(id: number, on: boolean) {
+  if (on) marks.add(id);
+  else marks.delete(id);
+  if (!shown || moving) return;
+  moving = true;
+  void Promise.resolve().then(() => {
+    moving = false;
+    send();
+  });
 }
 
 export function openLayer(node: number, modal: boolean) {
@@ -78,7 +86,8 @@ export function leaveFocus(id: number) {
 function send() {
   if (ringColor === null) return;
   const stop = current === null ? undefined : stops.get(current);
-  const ringed = shown && stop?.ring ? ([...marks].find((mark) => host.holds(current!, mark)) ?? current!) : 0;
+  const mark = shown && current !== null ? [...marks].find((mark) => host.holds(current!, mark)) : undefined;
+  const ringed = mark ?? (shown && stop?.ring ? current! : 0);
   host.focus(current ?? 0, ringed, ringColor);
 }
 
@@ -111,7 +120,7 @@ export function dropStop(id: number) {
   if (at === -1) return;
   const [{ before }] = layers.splice(at, 1) as [Layer];
   const inside = layers.at(-1);
-  queueMicrotask(() => {
+  void Promise.resolve().then(() => {
     if (current === null && before !== null && stops.has(before) && inside === layers.at(-1)) set(before, shown);
   });
 }

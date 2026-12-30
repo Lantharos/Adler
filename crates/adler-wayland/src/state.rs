@@ -24,6 +24,7 @@ use crate::input::give::Given;
 use crate::input::keyboard::Keyboard;
 use crate::input::swipes::Swipes;
 use crate::input::tablet::Tablets;
+use crate::input::text::TextInput;
 use crate::input::{CursorShape, InputEvent};
 use crate::input_mode::InputMode;
 use crate::motion::Motion;
@@ -93,6 +94,7 @@ pub(crate) struct State {
     pub(crate) touch: Option<wl_touch::WlTouch>,
     pub(crate) touch_point: Option<i32>,
     pub(crate) tablets: Option<Tablets>,
+    pub(crate) text: Option<TextInput>,
     pub(crate) cursor_shapes: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
     pub(crate) cursor_device: Option<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1>,
     pub(crate) cursor: CursorShape,
@@ -146,6 +148,7 @@ impl State {
             touch: None,
             touch_point: None,
             tablets: None,
+            text: None,
             cursor_shapes,
             cursor_device: None,
             cursor: CursorShape::Default,

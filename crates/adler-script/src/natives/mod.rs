@@ -53,6 +53,7 @@ pub(crate) fn install<'s>(
         ("copyText", v8::Function::new(scope, copy_text)),
         ("copyFiles", v8::Function::new(scope, copy_files)),
         ("paste", v8::Function::new(scope, paste)),
+        ("editText", v8::Function::new(scope, text::edit)),
         ("copyFile", v8::Function::new(scope, copy_file)),
         ("forgetImage", v8::Function::new(scope, forget_image)),
         ("revealSession", v8::Function::new(scope, reveal_session)),
