@@ -45,6 +45,17 @@ impl Animated {
         }
     }
 
+    pub(crate) fn follow_position(&mut self, target: Pose) {
+        self.target.0[..2].copy_from_slice(&target.0[..2]);
+        if let Some(queued) = &mut self.queued {
+            queued.target.0[..2].copy_from_slice(&target.0[..2]);
+        }
+        if let Some(flight) = &mut self.flight {
+            flight.offset[..2].fill(0.);
+            flight.velocity[..2].fill(0.);
+        }
+    }
+
     pub(crate) fn aim(&mut self, target: Pose, spring: Spring, delay: Duration, now: Instant) {
         let aimed = self
             .queued

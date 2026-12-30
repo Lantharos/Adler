@@ -283,6 +283,18 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for State {
         _: &QueueHandle<Self>,
     ) {
         match event {
+            xdg_toplevel::Event::ConfigureBounds { width, height, .. } => {
+                if let Some(pane) = state.panes.get_mut(&SurfaceId::MAIN)
+                    && !pane.configured
+                {
+                    if width > 0 {
+                        pane.pending_size.0 = pane.pending_size.0.min(width as u32);
+                    }
+                    if height > 0 {
+                        pane.pending_size.1 = pane.pending_size.1.min(height as u32);
+                    }
+                }
+            }
             xdg_toplevel::Event::Configure {
                 width,
                 height,

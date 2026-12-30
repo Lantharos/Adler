@@ -113,10 +113,6 @@ impl Motions {
         start: Option<Pose>,
         motion: &Motion,
     ) -> Pose {
-        if self.still {
-            self.nodes.remove(&id);
-            return target;
-        }
         let animated = match self.nodes.entry(id) {
             Entry::Occupied(entry) => entry.into_mut(),
             Entry::Vacant(entry) => {
@@ -128,7 +124,15 @@ impl Motions {
                 entry.insert(Animated::at(from, settled))
             }
         };
+        if self.still {
+            *animated = Animated::at(target, phase);
+            animated.seen = self.generation;
+            return target;
+        }
         animated.seen = self.generation;
+        if motion.settle == Spring::FOLLOW {
+            animated.follow_position(target);
+        }
         let (spring, delay) = match (animated.phase, phase) {
             (_, Phase::Pressed) => (Spring::PRESS, Duration::ZERO),
             (Phase::Pressed, _) => (Spring::RELEASE, motion.delay),
