@@ -1,4 +1,5 @@
-import { notify } from "./attempt.ts";
+import { attempt, notify } from "./attempt.ts";
+import { dropStop, focusedKey, moveFocus, pointed, tabKey } from "./focus.ts";
 import type { Style } from "./style.ts";
 import type { InputSource, ListedProperty } from "./inputs.ts";
 
@@ -22,6 +23,8 @@ const enum Op {
   Ink = 16,
   ShowInk = 17,
   Accessibility = 18,
+  Focus = 19,
+  Square = 20,
 }
 
 export interface InkPen {
@@ -252,20 +255,27 @@ const fileHandlers = new Map<number, (uris: string[], x: number, y: number, inte
 const listening = new Map<number, Set<Listener>>();
 const children = new Map<number, Set<number>>();
 const parents = new Map<number, number>();
-const keyListeners = new Set<(key: Key) => void>();
+const keyListeners = new Set<(key: Key) => boolean | void>();
 const releaseListeners = new Set<(key: Key) => void>();
 const surfaceKeyListeners = new Map<number, { listener: (key: Key) => void; exclusive: boolean }>();
 const scrollListeners = new Set<(delta: number, sideways: number) => void>();
 
 const logLine = (...parts: unknown[]) => adler.log(parts.map(String).join(" "));
 globalThis.console = { log: logLine, warn: logLine, error: logLine } as Console;
-adler.dispatch = (node, event, ...args) => handlers.get(node)?.get(event)?.(...args);
+adler.dispatch = (node, event, ...args) => {
+  if (event === "click") pointed(node);
+  else if (event === "focus") return moveFocus(node, true);
+  handlers.get(node)?.get(event)?.(...args);
+};
 adler.inkDrawn = (node, stroke, numbers) => inkDrawnHandlers.get(node)?.(stroke, numbers);
 adler.inkErased = (node, strokes) => inkErasedHandlers.get(node)?.(strokes);
 adler.files = (node, uris, x, y, internal) => fileHandlers.get(node)?.(uris, x, y, internal);
 adler.key = ({ root, ...key }) => {
   const surface = surfaceKeyListeners.get(root);
-  if (!surface?.exclusive) notify(key.pressed ? keyListeners : releaseListeners, key);
+  if (!surface?.exclusive) {
+    if (attempt(focusedKey, key, root)) return;
+    if (!notify(key.pressed ? keyListeners : releaseListeners, key) && key.pressed) tabKey(key, root);
+  }
   const focused = key.pressed && surfaceKeyListeners.get(root);
   if (focused) focused.listener(key);
 };
@@ -298,6 +308,7 @@ function forget(id: number) {
   surfaceKeyListeners.delete(id);
   fileHandlers.delete(id);
   listening.delete(id);
+  dropStop(id);
 }
 
 function flush() {
@@ -343,6 +354,22 @@ export const host = {
     let current: number | undefined = id;
     while (current !== undefined && current !== ancestor) current = parents.get(current);
     return current === ancestor;
+  },
+  ancestor(id: number, wanted: (id: number) => boolean): number | undefined {
+    let current = parents.get(id);
+    while (current !== undefined && !wanted(current)) current = parents.get(current);
+    return current;
+  },
+  press(id: number) {
+    handlers.get(id)?.get("click")?.();
+  },
+  focus(id: number, ring: number, color: string) {
+    ops.push(Op.Focus, id, ring, color);
+    scheduleFlush();
+  },
+  square(on: boolean) {
+    ops.push(Op.Square, Number(on));
+    scheduleFlush();
   },
   represent(id: number, toplevel: number) {
     ops.push(Op.Represent, id, toplevel);
@@ -408,8 +435,8 @@ export const host = {
     host.listen(id, event);
     host.handle(id, event, handler);
   },
-  accessibility(id: number, role: string, label: string, disabled: boolean, checked: number, hidden: boolean) {
-    ops.push(Op.Accessibility, id, role, label, disabled, checked, hidden);
+  accessibility(id: number, role: string, label: string, disabled: boolean, checked: number, hidden: boolean, focusable: boolean, value: string) {
+    ops.push(Op.Accessibility, id, role, label, disabled, checked, hidden, focusable, value);
     scheduleFlush();
   },
   listen(id: number, kind: Listener) {
@@ -440,7 +467,7 @@ export const host = {
     if (!events) handlers.set(id, (events = new Map()));
     events.set(event, handler);
   },
-  onKey(listener: (key: Key) => void): () => void {
+  onKey(listener: (key: Key) => boolean | void): () => void {
     keyListeners.add(listener);
     return () => keyListeners.delete(listener);
   },

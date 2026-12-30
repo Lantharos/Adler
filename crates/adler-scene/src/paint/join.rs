@@ -18,7 +18,9 @@ impl Painter<'_> {
         };
         let near = |rect: [f32; 4]| rect[axis] + if sign < 0.0 { rect[axis + 2] } else { 0.0 };
         let mut base = anchor;
-        let mut radius = self.scene.tree.get_node_context(owner)?.visual.radius;
+        let mut radius = self
+            .scene
+            .rounded(self.scene.tree.get_node_context(owner)?.visual.radius);
         let parent = &self.scene.roots[&self.scene.top(owner)];
         if join.tip.is_none()
             && let Some(menu) = parent.fluid.as_ref().and_then(|fluid| fluid.shown)

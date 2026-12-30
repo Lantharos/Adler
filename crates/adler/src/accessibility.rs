@@ -10,6 +10,9 @@ use std::{
     },
 };
 
+const CLICK: u8 = 0;
+const FOCUS: u8 = 1;
+
 struct Handler(UnixDatagram);
 impl accesskit::ActivationHandler for Handler {
     fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
@@ -19,9 +22,17 @@ impl accesskit::ActivationHandler for Handler {
 }
 impl accesskit::ActionHandler for Handler {
     fn do_action(&mut self, request: ActionRequest) {
-        if request.action == Action::Click && request.target_tree == accesskit::TreeId::ROOT {
-            let _ = self.0.send(&request.target_node.0.to_ne_bytes());
+        if request.target_tree != accesskit::TreeId::ROOT {
+            return;
         }
+        let kind = match request.action {
+            Action::Click => CLICK,
+            Action::Focus => FOCUS,
+            _ => return,
+        };
+        let mut message = [kind; 9];
+        message[..8].copy_from_slice(&request.target_node.0.to_ne_bytes());
+        let _ = self.0.send(&message);
     }
 }
 impl accesskit::DeactivationHandler for Handler {
@@ -67,7 +78,7 @@ impl Bridge {
         window: &Window,
         events: &mut Vec<Event>,
     ) -> io::Result<()> {
-        let mut bytes = [0; 8];
+        let mut bytes = [0; 9];
         loop {
             match self.incoming.recv(&mut bytes) {
                 Ok(0) => {
@@ -75,14 +86,17 @@ impl Bridge {
                     self.update(scene, window);
                 }
                 Ok(1) => self.previous.clear(),
-                Ok(8) => {
-                    let id = NodeId(u64::from_ne_bytes(bytes));
+                Ok(9) => {
+                    let [id @ .., kind] = bytes;
+                    let id = NodeId(u64::from_ne_bytes(id));
                     let tree =
                         scene.accessible_tree(&self.title, window.logical_size(SurfaceId::MAIN));
-                    if let Some(&node) = tree.actions.get(&id)
-                        && scene.clickable_at_center(node)
-                    {
-                        events.push(Event::Pointer(PointerEvent::Click(node)));
+                    match tree.actions.get(&id) {
+                        Some(&node) if kind == FOCUS => events.push(Event::Focus(node)),
+                        Some(&node) if scene.clickable_at_center(node) => {
+                            events.push(Event::Pointer(PointerEvent::Click(node)));
+                        }
+                        _ => {}
                     }
                 }
                 Ok(_) => unreachable!(),

@@ -48,13 +48,13 @@ pub(crate) struct Placement {
     pub(crate) typography: ResolvedTypography,
 }
 
-struct Drawn {
-    affine: Affine,
+pub(crate) struct Drawn {
+    pub(crate) affine: Affine,
     opacity: f32,
 }
 
 impl Drawn {
-    fn fade(&self, color: Color) -> [f32; 4] {
+    pub(crate) fn fade(&self, color: Color) -> [f32; 4] {
         color.premultiplied().map(|channel| channel * self.opacity)
     }
 }
@@ -66,7 +66,7 @@ fn reach(shadow: &Shadow) -> f32 {
     shadow.blur + shadow.spread
 }
 
-fn grown([x, y, width, height]: [f32; 4], by: f32, shift: (f32, f32)) -> [f32; 4] {
+pub(crate) fn grown([x, y, width, height]: [f32; 4], by: f32, shift: (f32, f32)) -> [f32; 4] {
     [
         x + shift.0 - by,
         y + shift.1 - by,
@@ -156,6 +156,7 @@ impl Painter<'_> {
         };
 
         let (mut visual, phase) = scene.effective_visual(id, placement.group, self.pointer.tap);
+        visual.radius = scene.rounded(visual.radius);
         let pose = self.pose(id, &visual, phase, rect);
         let [origin_x, origin_y] = data.motion.origin;
         let local = Affine::around((x + rect[2] * origin_x, y + rect[3] * origin_y), pose);
@@ -261,6 +262,13 @@ impl Painter<'_> {
                 self.list.join = self.popup_join(frame, &mut quad);
             }
             self.list.push_quad(quad);
+        }
+
+        if visible
+            && let Some((ringed, color)) = scene.ring
+            && ringed == id
+        {
+            self.ring(rect, visual.radius, color, &drawn);
         }
 
         if let Some(picture) = &data.image {
@@ -529,7 +537,7 @@ fn outward(side: Side) -> [f32; 4] {
     }
 }
 
-fn pixels([x, y, width, height]: [f32; 4], scale: f32) -> [f32; 4] {
+pub(crate) fn pixels([x, y, width, height]: [f32; 4], scale: f32) -> [f32; 4] {
     let left = (x * scale).round();
     let top = (y * scale).round();
     let right = ((x + width) * scale).round();

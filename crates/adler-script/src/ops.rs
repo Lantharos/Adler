@@ -25,6 +25,8 @@ pub(crate) enum Op {
     Layer(u32, LayerPlacement),
     Ink(u32, Option<InkTool>),
     ShowInk(u32, Vec<u32>, bool),
+    Focus(u32, u32, Option<Color>),
+    Square(bool),
     Reshape,
 }
 
@@ -396,6 +398,12 @@ pub(crate) fn decode<'s>(
                 let Some(hidden) = next(scope, &mut index) else {
                     break;
                 };
+                let Some(focusable) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(value) = next(scope, &mut index) else {
+                    break;
+                };
                 Op::Accessibility(
                     first,
                     adler_scene::Accessibility {
@@ -408,9 +416,21 @@ pub(crate) fn decode<'s>(
                             _ => None,
                         },
                         hidden: hidden.boolean_value(scope),
+                        focusable: focusable.boolean_value(scope),
+                        value: value.to_rust_string_lossy(scope),
                     },
                 )
             }
+            19 => {
+                let Some(ring) = next(scope, &mut index).and_then(|v| v.uint32_value(scope)) else {
+                    break;
+                };
+                let Some(color) = next(scope, &mut index) else {
+                    break;
+                };
+                Op::Focus(first, ring, parse_color(&color.to_rust_string_lossy(scope)))
+            }
+            20 => Op::Square(first != 0),
             _ => break,
         };
         ops.push(op);

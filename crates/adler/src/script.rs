@@ -10,8 +10,8 @@ use adler_script::{
     Script, ScriptKey, Toplevel,
 };
 use adler_wayland::{
-    CursorShape, DragIcon, Motion, Peek, Placement, ShortcutOptions, ShortcutPhase, SurfaceId,
-    SwipePhase, Wake, Window,
+    CursorShape, DragIcon, Keysym, Motion, Peek, Placement, ShortcutOptions, ShortcutPhase,
+    SurfaceId, SwipePhase, Wake, Window, syms,
 };
 
 use crate::feed::{Activation, Feed, Update};
@@ -126,13 +126,14 @@ pub fn run_script(
                 }
                 Event::ParentPress(node, target) => script.parent_press(node, target)?,
                 Event::Dismissed(node) => script.dispatch(node, "close", &[])?,
+                Event::Focus(node) => script.dispatch(node, "focus", &[])?,
                 Event::Blur(node) => script.dispatch(node, "blur", &[])?,
                 Event::SheetColor(node, color) => {
                     script.dispatch(node, "color", &color.map(|channel| channel as f32))?
                 }
                 Event::Key(key) => {
                     let root = app.keyboard_root(key.agent);
-                    script.places(app.scene(), root);
+                    script.places(app.scene(), root, moves_focus(key.keysym));
                     script.key(script_key(&key, true), root)?
                 }
                 Event::KeyReleased(key) => {
@@ -432,6 +433,20 @@ fn script_key(key: &adler_wayland::Key, pressed: bool) -> ScriptKey<'_> {
         pressed,
         repeat: key.repeat,
     }
+}
+
+fn moves_focus(key: Keysym) -> bool {
+    matches!(
+        key,
+        syms::Tab
+            | syms::ISO_Left_Tab
+            | syms::Up
+            | syms::Down
+            | syms::Left
+            | syms::Right
+            | syms::Home
+            | syms::End
+    )
 }
 
 fn phase_name(phase: ShortcutPhase) -> &'static str {

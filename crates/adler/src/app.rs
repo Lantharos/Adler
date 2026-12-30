@@ -26,6 +26,7 @@ pub enum Event {
     ParentPress(Node, Option<Node>),
     SheetColor(Node, [u32; 3]),
     Blur(Node),
+    Focus(Node),
     Key(Key),
     KeyReleased(Key),
     Toplevels,

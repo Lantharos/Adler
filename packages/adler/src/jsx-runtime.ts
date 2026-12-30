@@ -1,4 +1,5 @@
 import { host, type InkTool, type Key, type LayerPlace } from "./host.ts";
+import { addGroup, addMark, addReveal, addStop, focusEnabled, openLayer, type Stop } from "./focus.ts";
 import { resolve, tone, toned, type Color } from "./scheme.ts";
 import { createEffect, createSignal, untrack, type Accessor } from "./signals.ts";
 import type { Style } from "./style.ts";
@@ -27,8 +28,10 @@ export interface GivenFiles {
 }
 
 export interface Accessibility {
-  role?: "button" | "checkbox" | "switch" | "heading" | "image" | "link" | "list" | "listitem" | "menuitem" | "slider" | "group" | "label";
+  role?: "button" | "checkbox" | "switch" | "heading" | "image" | "link" | "list" | "listitem" | "menuitem" | "slider" | "group" | "label" | "textbox" | "radio" | "dialog" | "menu" | "progress";
   label?: string;
+  /** What a slider, field or progress bar shows. */
+  value?: string;
   checked?: boolean;
   disabled?: boolean;
   hidden?: boolean;
@@ -38,10 +41,19 @@ interface AccessibleProps {
   accessibility?: Accessibility | (() => Accessibility);
 }
 
-function describe(id: number, props: AccessibleProps) {
+const INTERACTIVE = new Set<Accessibility["role"]>(["button", "checkbox", "switch", "link", "menuitem", "slider", "textbox", "radio"]);
+
+function describe(id: number, props: AccessibleProps, stop?: Stop) {
   const info = props.accessibility;
   if (!info) return;
-  const apply = (a: Accessibility) => host.accessibility(id, a.role ?? "", a.label ?? "", !!a.disabled, a.checked === undefined ? -1 : Number(a.checked), !!a.hidden);
+  const apply = (a: Accessibility) => {
+    if (stop) {
+      stop.interactive = INTERACTIVE.has(a.role);
+      stop.disabled = !!a.disabled;
+      stop.checked = !!a.checked;
+    }
+    host.accessibility(id, a.role ?? "", a.label ?? "", !!a.disabled, a.checked === undefined ? -1 : Number(a.checked), !!a.hidden, !!stop?.interactive, a.value ?? "");
+  };
   if (typeof info === "function") createEffect(() => apply(info()));
   else apply(info);
 }
@@ -65,6 +77,21 @@ export interface ViewProps extends AccessibleProps {
   onLayout?: (width: number, height: number) => void;
   placed?: boolean;
   represents?: number[];
+  /** Whether Tab and the arrow keys reach this control. Clickable controls with a role are reachable on their own. */
+  focusable?: boolean;
+  /** One Tab stop for everything inside, with the arrow keys moving between its controls. */
+  focusGroup?: boolean;
+  /** Keeps the focus inside while this view is on screen, and gives it back afterwards. */
+  focusScope?: boolean;
+  /** Draws the focus ring of the control this is in around this view, or no ring at all with `false` on the control. */
+  focusRing?: boolean;
+  /** A field that needs Enter, Space and the arrow keys for itself. */
+  typing?: boolean;
+  onFocus?: (focused: boolean) => void;
+  /** Keys pressed while this control has the focus. Return `true` for the ones it used. */
+  onFocusKey?: (key: Key) => boolean | void;
+  /** Scrolls what lies between these distances from this view's top into sight. */
+  onReveal?: (top: number, bottom: number) => void;
   children?: Child;
 }
 
@@ -214,7 +241,7 @@ function view(props: ViewProps): AdlerNode {
   const id = host.create();
   const { onClick, onMiddleClick, onDrag, onScroll, onMenu, onMove, onHover, onFiles, givesFiles, onLayout, onVisibility, represents, children } = props;
   applyStyle(id, props);
-  describe(id, props);
+  describe(id, props, focusEnabled() ? listenToFocus(id, props) : undefined);
   if (onClick) host.on(id, "click", onClick);
   if (props.popupTarget) host.popupTarget(id, props.popupTarget);
   if (onMiddleClick) host.on(id, "middleclick", onMiddleClick);
@@ -234,7 +261,26 @@ function view(props: ViewProps): AdlerNode {
   represents?.forEach((toplevel) => host.represent(id, toplevel));
   if (isText(children)) host.text(id, String(children));
   else adopt(id, children);
+  if (props.focusScope && focusEnabled()) openLayer(id, true);
   return { id };
+}
+
+function listenToFocus(id: number, props: ViewProps): Stop | undefined {
+  if (props.focusGroup) addGroup(id);
+  if (props.focusRing) addMark(id);
+  if (props.onReveal) addReveal(id, props.onReveal);
+  if (props.focusable === false || !props.accessibility || !(props.onClick || props.onFocus || props.onFocusKey)) return;
+  const stop: Stop = {
+    interactive: false,
+    disabled: false,
+    checked: false,
+    typing: !!props.typing,
+    ring: props.focusRing !== false && !props.typing,
+    onKey: props.onFocusKey,
+    onFocus: props.onFocus,
+  };
+  addStop(id, stop);
+  return stop;
 }
 
 function listenToDrag(id: number, drag: Drag) {
@@ -276,6 +322,7 @@ function popup(props: PopupProps): AdlerNode {
   if (onClose) host.handle(id, "close", onClose);
   if (props.onKey) host.onSurfaceKey(id, props.onKey, true);
   adopt(id, children);
+  if (grab && focusEnabled()) openLayer(id, false);
   return { id };
 }
 

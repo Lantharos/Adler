@@ -143,8 +143,14 @@ impl Script {
         })
     }
 
-    pub fn places(&mut self, scene: &Scene, root: Option<Node>) {
-        let places = root.map_or_else(Vec::new, |root| scene.places(root));
+    pub fn places(&mut self, scene: &Scene, root: Option<Node>, in_order: bool) {
+        let places = root.map_or_else(Vec::new, |root| {
+            if in_order {
+                scene.places_in_order(root)
+            } else {
+                scene.places(root)
+            }
+        });
         let known = places
             .into_iter()
             .filter_map(|(node, rect)| Some((*self.ids.get(&node)?, rect)))
@@ -412,6 +418,11 @@ impl Script {
                         scene.set_accessibility(node, info);
                     }
                 }
+                Op::Focus(id, ring, color) => {
+                    let ring = self.nodes.get(&ring).copied().zip(color);
+                    scene.set_focus(self.nodes.get(&id).copied(), ring);
+                }
+                Op::Square(square) => scene.set_square(square),
                 Op::Listen(id, listen) => {
                     if let Some(&node) = self.nodes.get(&id) {
                         scene.listen(node, listen);

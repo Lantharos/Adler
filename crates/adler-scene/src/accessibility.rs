@@ -7,9 +7,11 @@ use taffy::TraversePartialTree;
 pub struct Accessibility {
     pub role: String,
     pub label: String,
+    pub value: String,
     pub checked: Option<bool>,
     pub disabled: bool,
     pub hidden: bool,
+    pub focusable: bool,
 }
 
 pub struct AccessibleTree {
@@ -32,6 +34,11 @@ impl Accessibility {
             "slider" => Role::Slider,
             "group" => Role::Group,
             "label" => Role::Label,
+            "textbox" => Role::TextInput,
+            "radio" => Role::RadioButton,
+            "dialog" => Role::Dialog,
+            "menu" => Role::Menu,
+            "progress" => Role::ProgressIndicator,
             _ if click => Role::Button,
             _ => Role::Label,
         }
@@ -54,6 +61,7 @@ impl Scene {
         window.set_bounds(Rect::new(0., 0., size.0.into(), size.1.into()));
         let mut nodes = vec![(root, window)];
         let mut actions = HashMap::new();
+        let mut focus = root;
         let defaults = Accessibility::default();
         let mut names = HashMap::<usize, String>::new();
         let mut pending = vec![(self.root, 0usize, None)];
@@ -105,11 +113,21 @@ impl Scene {
                         node.set_label(label);
                     }
                 }
+                if !info.value.is_empty() {
+                    node.set_value(info.value.as_str());
+                }
+                if self.focus == Some(id) {
+                    focus = key;
+                }
                 if let Some(checked) = info.checked {
                     node.set_toggled(checked.into());
                 }
                 if info.disabled {
                     node.set_disabled();
+                }
+                if info.focusable && !info.disabled {
+                    node.add_action(Action::Focus);
+                    actions.insert(key, Node(id));
                 }
                 if click && !info.disabled {
                     node.add_action(Action::Click);
@@ -133,7 +151,7 @@ impl Scene {
                 nodes,
                 tree: Some(tree),
                 tree_id: TreeId::ROOT,
-                focus: root,
+                focus,
             },
             actions,
         }

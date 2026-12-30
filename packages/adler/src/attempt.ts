@@ -1,11 +1,13 @@
-export function attempt<T extends unknown[]>(work: (...values: T) => void, ...values: T): void {
+export function attempt<T extends unknown[], R>(work: (...values: T) => R, ...values: T): R | undefined {
   try {
-    work(...values);
+    return work(...values);
   } catch (error) {
     adler.failed(error);
   }
 }
 
-export function notify<T extends unknown[]>(listeners: Set<(...values: T) => void>, ...values: T): void {
-  for (const listener of [...listeners]) if (listeners.has(listener)) attempt(listener, ...values);
+export function notify<T extends unknown[]>(listeners: Set<(...values: T) => unknown>, ...values: T): boolean {
+  let taken = false;
+  for (const listener of [...listeners]) if (listeners.has(listener)) taken = attempt(listener, ...values) === true || taken;
+  return taken;
 }

@@ -15,7 +15,7 @@ use crate::pictures::Shown;
 use crate::pointer::{Drag, Tap};
 use crate::popup::PopupPlacement;
 use crate::typography::{ResolvedTypography, share_of_room};
-use crate::{DisplayList, GlassMaterial, Motion, Picture, Pictures, Typography, Visual};
+use crate::{Color, DisplayList, GlassMaterial, Motion, Picture, Pictures, Typography, Visual};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Node(pub(crate) NodeId);
@@ -103,8 +103,11 @@ pub struct Scene {
     pub(crate) inking: Option<NodeId>,
     pub(crate) inked: Vec<(Node, Inked)>,
     pub(crate) pen: Option<Pen>,
+    pub(crate) focus: Option<NodeId>,
+    pub(crate) ring: Option<(NodeId, Color)>,
     still: bool,
     reduced: bool,
+    square: bool,
 }
 
 impl Scene {
@@ -148,8 +151,11 @@ impl Scene {
             inking: None,
             inked: Vec::new(),
             pen: None,
+            focus: None,
+            ring: None,
             still: false,
             reduced: false,
+            square: false,
         }
     }
 
@@ -175,6 +181,19 @@ impl Scene {
 
     pub fn set_reduced(&mut self, reduced: bool) {
         self.reduced = reduced;
+    }
+
+    pub fn set_square(&mut self, square: bool) {
+        if self.square != square {
+            self.square = square;
+            for surface in self.roots.values_mut() {
+                surface.changed = true;
+            }
+        }
+    }
+
+    pub(crate) fn rounded(&self, radius: f32) -> f32 {
+        if self.square { 0.0 } else { radius }
     }
 
     pub fn set_glass_material(&mut self, root: Node, material: GlassMaterial) {
@@ -398,7 +417,7 @@ impl Scene {
         let anchor = self.rect(Node(owner))?;
         let holder = self.popup_holder(root)?;
         let visual = &self.tree.get_node_context(holder)?.visual;
-        let radius = visual.radius;
+        let radius = self.rounded(visual.radius);
         if !visual.glass && placement.gap > 0.0 {
             placement.from_center = true;
         }

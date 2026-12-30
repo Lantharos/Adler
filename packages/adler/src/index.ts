@@ -5,6 +5,9 @@ export { showInk } from "./jsx-runtime.ts";
 import { listenModifiers, type Modifiers } from "./inputs.ts";
 import { onCleanup, untrack } from "./signals.ts";
 import type { Style } from "./style.ts";
+import { leaveFocus, moveFocus } from "./focus.ts";
+import type { AdlerNode } from "./jsx-runtime.ts";
+export { keyboardFocus } from "./focus.ts";
 
 export { batch, createEffect, createMemo, createRoot, createSignal, onCleanup, untrack } from "./signals.ts";
 export { For, type ForProps } from "./keyed.ts";
@@ -43,9 +46,24 @@ export function render(app: () => Child): void {
   untrack(() => nodes(app())).forEach(host.mount);
 }
 
+export function setSquareCorners(square: boolean): void {
+  host.square(square);
+}
+
+/** Gives a control the keyboard. */
+export function focusNode(node: AdlerNode, ring = false): void {
+  moveFocus(node.id, ring);
+}
+
+/** Takes the keyboard from a control if it still has it. */
+export function blurNode(node: AdlerNode): void {
+  leaveFocus(node.id);
+}
+
 export const startFileDrag = host.startFileDrag;
 
-export function onKey(listener: (key: Key) => void): void {
+/** Return `true` from the listener to keep Tab from moving the focus. */
+export function onKey(listener: (key: Key) => boolean | void): void {
   onCleanup(host.onKey(listener));
 }
 

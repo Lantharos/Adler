@@ -150,6 +150,8 @@ impl Scene {
         {
             self.drag = None;
         }
+        self.focus = gone(self.focus, &gone_set);
+        self.ring = self.ring.filter(|(id, _)| !gone_set.contains(id));
         self.hovered = hovered;
         self.pressed = gone(self.pressed, &gone_set);
         doomed.into_iter().map(Node).collect()

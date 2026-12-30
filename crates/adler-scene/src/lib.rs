@@ -4,6 +4,7 @@ mod color;
 mod damage;
 mod display;
 mod element;
+mod focus;
 mod ink;
 mod interaction;
 mod layer;

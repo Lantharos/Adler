@@ -167,7 +167,7 @@ impl Scene {
             .collect()
     }
 
-    fn settled_rect(&self, node: NodeId, root: NodeId) -> Option<[f32; 4]> {
+    pub(crate) fn settled_rect(&self, node: NodeId, root: NodeId) -> Option<[f32; 4]> {
         let size = self.tree.layout(node).ok()?.size;
         let [mut x, mut y] = [0.0; 2];
         let mut id = node;
