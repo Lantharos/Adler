@@ -1,5 +1,8 @@
 use adler_scene::taffy::prelude::*;
-use adler_scene::{Element, Listen, Node, PointerEvent, Scene, TextSystem, Visual};
+use adler_scene::{
+    Element, Listen, Node, Pictures, PointerEvent, Scene, TextSystem, Transform, Visual,
+};
+use adler_text::GlyphAtlas;
 
 fn sized(size: f32) -> Element {
     Element::new(Style {
@@ -74,4 +77,33 @@ fn files_held_still_land_on_what_appears_under_them() {
         [PointerEvent::FileHover(opened, true)]
     );
     assert_eq!(scene.files_dropped(), Some((opened, [10.0, 10.0])));
+}
+
+#[test]
+fn a_scrolled_view_is_where_it_is_shown() {
+    let mut scene = Scene::new(Style::default(), Visual::default());
+    let root = scene.root();
+    let scrolled = Visual {
+        transform: Transform {
+            y: -60.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let content = scene.add(root, sized(200.0).visual(scrolled));
+    let row = scene.add(content, sized(100.0).listening(Listen::Menu));
+    let mut text = TextSystem::default();
+    scene.compute(root, Some((200.0, 200.0)), &mut text);
+    scene.paint(
+        root,
+        1.0,
+        &mut GlyphAtlas::new(64),
+        &mut Pictures::new().unwrap(),
+    );
+    assert_eq!(scene.rect(row), Some([0.0, -60.0, 100.0, 100.0]));
+    scene.pointer_moved(root, 10.0, 25.0);
+    assert_eq!(
+        scene.pointer_menu(),
+        Some(PointerEvent::Menu(row, [10.0, 85.0]))
+    );
 }

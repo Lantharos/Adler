@@ -32,7 +32,7 @@ pub(super) fn place_text(app: &mut App, script: &Script, edited: Option<&EditedT
         let root = app.scene().root_of(node);
         Some(TextField {
             surface: app.surface_of(root)?,
-            place: rounded(app.scene().settled(node)?),
+            place: rounded(app.scene().visible_rect(node)?),
             text: edited.text.clone(),
             caret: edited.caret,
             anchor: edited.anchor,

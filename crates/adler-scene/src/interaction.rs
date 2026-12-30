@@ -146,16 +146,15 @@ impl Scene {
         }
     }
 
+    /// Where a node comes to rest on its surface, moved and scrolled as its style says.
     pub fn rect(&self, node: Node) -> Option<[f32; 4]> {
         let size = self.tree.layout(node.0).ok()?.size;
-        let mut x = 0.0;
-        let mut y = 0.0;
-        let mut current = Some(node.0);
-        while let Some(id) = current {
+        let [mut x, mut y] = [0.0; 2];
+        for id in std::iter::successors(Some(node.0), |&id| self.tree.parent(id)) {
             let location = self.tree.layout(id).ok()?.location;
-            x += location.x;
-            y += location.y;
-            current = self.tree.parent(id);
+            let moved = self.tree.get_node_context(id)?.visual.transform;
+            x += location.x + moved.x;
+            y += location.y + moved.y;
         }
         Some([x, y, size.width, size.height])
     }
@@ -163,42 +162,30 @@ impl Scene {
     pub fn places(&self, root: Node) -> Vec<(Node, [f32; 4])> {
         self.placed
             .iter()
-            .filter_map(|&id| Some((Node(id), self.settled_rect(id, root.0)?)))
+            .filter(|&&id| self.top(id) == root.0)
+            .filter_map(|&id| Some((Node(id), self.visible_rect(Node(id))?)))
             .collect()
     }
 
-    /// Where a node comes to rest on its surface, moved and scrolled as its style says.
-    pub fn settled(&self, node: Node) -> Option<[f32; 4]> {
-        self.settled_rect(node.0, self.root_of(node).0)
+    /// Where a node comes to rest, unless it or something it is in is transparent.
+    pub fn visible_rect(&self, node: Node) -> Option<[f32; 4]> {
+        std::iter::successors(Some(node.0), |&id| self.tree.parent(id))
+            .all(|id| {
+                self.tree
+                    .get_node_context(id)
+                    .is_some_and(|data| data.visual.opacity > 0.0)
+            })
+            .then(|| self.rect(node))?
     }
 
-    pub(crate) fn settled_rect(&self, node: NodeId, root: NodeId) -> Option<[f32; 4]> {
-        let size = self.tree.layout(node).ok()?.size;
-        let [mut x, mut y] = [0.0; 2];
-        let mut id = node;
-        loop {
-            let visual = &self.tree.get_node_context(id)?.visual;
-            if visual.opacity <= 0.0 {
-                return None;
-            }
-            let location = self.tree.layout(id).ok()?.location;
-            x += location.x + visual.transform.x;
-            y += location.y + visual.transform.y;
-            if id == root {
-                return Some([x, y, size.width, size.height]);
-            }
-            id = self.tree.parent(id)?;
-        }
-    }
-
-    pub(crate) fn hit(
+    /// How a node is moved on screen right now, and where it is before that.
+    fn shown_in(
         &self,
         motions: &Motions,
         id: NodeId,
         parent: Affine,
         origin: (f32, f32),
-        point: (f32, f32),
-    ) -> Option<NodeId> {
+    ) -> Option<(Affine, (f32, f32))> {
         let layout = self.tree.layout(id).ok()?;
         let x = origin.0 + layout.location.x;
         let y = origin.1 + layout.location.y;
@@ -209,12 +196,38 @@ impl Scene {
             x + layout.size.width * origin_x,
             y + layout.size.height * origin_y,
         );
-        let affine = parent.then(Affine::around(pivot, pose));
+        Some((parent.then(Affine::around(pivot, pose)), (x, y)))
+    }
+
+    /// A point on a surface, measured from the top left of a node as it is on screen right now.
+    pub(crate) fn point_in(&self, id: NodeId, root: Node, point: [f32; 2]) -> Option<[f32; 2]> {
+        let motions = &self.roots.get(&root.0)?.motions;
+        let start = (Affine::IDENTITY, (0.0, 0.0));
+        let (affine, (left, top)) = self
+            .lineage(Some(id))
+            .into_iter()
+            .rev()
+            .try_fold(start, |(affine, origin), id| {
+                self.shown_in(motions, id, affine, origin)
+            })?;
+        let (x, y) = affine.unapply(self.content_point(root, point).into());
+        Some([x - left, y - top])
+    }
+
+    pub(crate) fn hit(
+        &self,
+        motions: &Motions,
+        id: NodeId,
+        parent: Affine,
+        origin: (f32, f32),
+        point: (f32, f32),
+    ) -> Option<NodeId> {
+        let (affine, (x, y)) = self.shown_in(motions, id, parent, origin)?;
+        let size = self.tree.layout(id).ok()?.size;
+        let data = self.tree.get_node_context(id)?;
         let (local_x, local_y) = affine.unapply(point);
-        let inside = local_x >= x
-            && local_y >= y
-            && local_x < x + layout.size.width
-            && local_y < y + layout.size.height;
+        let inside =
+            local_x >= x && local_y >= y && local_x < x + size.width && local_y < y + size.height;
         if !inside && !data.spills {
             return None;
         }

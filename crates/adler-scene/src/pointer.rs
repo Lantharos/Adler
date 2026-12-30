@@ -76,7 +76,7 @@ impl Drag {
 }
 
 impl Scene {
-    fn content_point(&self, root: Node, [x, y]: [f32; 2]) -> [f32; 2] {
+    pub(crate) fn content_point(&self, root: Node, [x, y]: [f32; 2]) -> [f32; 2] {
         let Some(frame) = self
             .roots
             .get(&root.0)
@@ -284,9 +284,7 @@ impl Scene {
     pub fn files_dropped(&mut self) -> Option<(Node, [f32; 2])> {
         let (root, at) = self.files_at.take()?;
         let node = Node(self.file_target.take()?);
-        let [left, top, _, _] = self.rect(node)?;
-        let [x, y] = self.content_point(root, at);
-        Some((node, [x - left, y - top]))
+        Some((node, self.point_in(node.0, root, at)?))
     }
 
     fn set_file_target(&mut self, target: Option<NodeId>) -> Vec<PointerEvent> {
@@ -322,11 +320,9 @@ impl Scene {
             .find(|&id| self.listens(id, listen))
     }
 
-    fn local(&self, id: NodeId) -> Option<[f32; 2]> {
+    pub(crate) fn local(&self, id: NodeId) -> Option<[f32; 2]> {
         let (root, point) = self.pointer_at?;
-        let [x, y] = self.content_point(root, point);
-        let [left, top, _, _] = self.rect(Node(id))?;
-        Some([x - left, y - top])
+        self.point_in(id, root, point)
     }
 
     fn start_drag(&mut self) -> Option<PointerEvent> {
@@ -337,7 +333,8 @@ impl Scene {
         let gives_files = !self.listens(id, Listen::Drag);
         let (root, point) = self.pointer_at?;
         let start = self.content_point(root, point);
-        let [left, top, width, height] = self.rect(Node(id))?;
+        let [x, y] = self.local(id)?;
+        let [_, _, width, height] = self.rect(Node(id))?;
         self.drag = Some(Drag {
             node: id,
             start,
@@ -348,10 +345,7 @@ impl Scene {
         if gives_files {
             return None;
         }
-        Some(PointerEvent::DragStart(
-            Node(id),
-            [start[0] - left, start[1] - top, width, height],
-        ))
+        Some(PointerEvent::DragStart(Node(id), [x, y, width, height]))
     }
 
     fn set_hovered(&mut self, target: Option<NodeId>) -> Vec<PointerEvent> {

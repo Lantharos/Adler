@@ -223,18 +223,12 @@ impl Scene {
             .is_some_and(|ink| ink.tool.is_some())
     }
 
-    fn ink_point(&self, id: NodeId) -> Option<(f32, f32)> {
-        let (_, [x, y]) = self.pointer_at?;
-        let [left, top, _, _] = self.rect(Node(id))?;
-        Some((x - left, y - top))
-    }
-
     pub(crate) fn ink(&mut self, id: NodeId, step: impl FnOnce(&mut Ink, (f32, f32), Option<Pen>)) {
-        let (Some(at), pen) = (self.ink_point(id), self.pen) else {
+        let (Some(at), pen) = (self.local(id), self.pen) else {
             return;
         };
         if let Some(ink) = &mut self.data_mut(Node(id)).ink {
-            step(ink, at, pen);
+            step(ink, at.into(), pen);
             self.touch(id);
         }
     }

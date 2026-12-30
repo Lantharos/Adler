@@ -27,11 +27,11 @@ impl Scene {
 
     pub fn places_in_order(&self, root: Node) -> Vec<(Node, [f32; 4])> {
         let mut places = Vec::new();
-        self.collect_places(root.0, root.0, &mut places);
+        self.collect_places(root.0, &mut places);
         places
     }
 
-    fn collect_places(&self, id: NodeId, root: NodeId, places: &mut Vec<(Node, [f32; 4])>) {
+    fn collect_places(&self, id: NodeId, places: &mut Vec<(Node, [f32; 4])>) {
         if self
             .tree
             .style(id)
@@ -44,14 +44,14 @@ impl Scene {
             .get_node_context(id)
             .is_some_and(|data| data.states.listens.has(Listen::Place));
         if placed
-            && let Some(rect) = self.settled_rect(id, root)
+            && let Some(rect) = self.visible_rect(Node(id))
             && rect[2] > 0.0
             && rect[3] > 0.0
         {
             places.push((Node(id), rect));
         }
         for child in self.tree.child_ids(id) {
-            self.collect_places(child, root, places);
+            self.collect_places(child, places);
         }
     }
 }
