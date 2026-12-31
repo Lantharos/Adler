@@ -69,7 +69,9 @@ impl App {
             depth: drop.depth,
             progress: drop.progress,
         });
-        let glass_changed = self.window.set_glass(id, &glass, &lenses, drop);
+        let glass_changed = self
+            .window
+            .set_glass(id, &glass, &lenses, drop, list.glass_opacity);
         let previews: Vec<PreviewArea> = list
             .previews
             .iter()

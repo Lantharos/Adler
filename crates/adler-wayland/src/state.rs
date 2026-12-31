@@ -10,7 +10,7 @@ use wayland_protocols::wp::fractional_scale::v1::client::{
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 use wayland_protocols::xdg::shell::client::xdg_wm_base;
 
-use wayland_client::protocol::{wl_keyboard, wl_pointer, wl_touch};
+use wayland_client::protocol::{wl_keyboard, wl_pointer};
 use wayland_protocols::wp::cursor_shape::v1::client::{
     wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1,
 };
@@ -25,6 +25,7 @@ use crate::input::keyboard::Keyboard;
 use crate::input::swipes::Swipes;
 use crate::input::tablet::Tablets;
 use crate::input::text::TextInput;
+use crate::input::touch::Touch;
 use crate::input::{CursorShape, InputEvent};
 use crate::input_mode::InputMode;
 use crate::motion::Motion;
@@ -48,6 +49,9 @@ pub(crate) struct PaneState {
     pub(crate) parent_margin: u32,
     pub(crate) pending_size: (u32, u32),
     pub(crate) scale: u32,
+    pub(crate) presented: bool,
+    pub(crate) asked: Option<(u32, u32)>,
+    pub(crate) unacked: Option<u32>,
 }
 
 impl PaneState {
@@ -60,11 +64,21 @@ impl PaneState {
             popup_margin: 0,
             parent_margin: 0,
             scale: SCALE_DENOMINATOR,
+            presented: false,
+            asked: None,
+            unacked: None,
         }
+    }
+
+    pub(crate) fn answers(&self, size: (u32, u32)) -> bool {
+        self.asked.is_none_or(|(width, height)| {
+            (width == 0 || width == size.0) && (height == 0 || height == size.1)
+        })
     }
 
     pub(crate) fn settle(&mut self, size: (u32, u32), changes: &mut Changes, id: SurfaceId) {
         self.size = size;
+        self.asked = None;
         self.configured = true;
         changes.resize(id);
     }
@@ -84,6 +98,7 @@ pub(crate) struct State {
     pub(crate) keyboard_surface: Option<SurfaceId>,
     pub(crate) pointer_surface: SurfaceId,
     pub(crate) maximized: bool,
+    pub(crate) mouse_surface: SurfaceId,
     pub(crate) last_serial: u32,
     pub(crate) changes: Changes,
     pub(crate) input: Vec<InputEvent>,
@@ -91,8 +106,7 @@ pub(crate) struct State {
     pub(crate) keyboard_proxy: Option<wl_keyboard::WlKeyboard>,
     pub(crate) pointer: Option<wl_pointer::WlPointer>,
     pub(crate) scroll: crate::input::scroll::ScrollAxes,
-    pub(crate) touch: Option<wl_touch::WlTouch>,
-    pub(crate) touch_point: Option<i32>,
+    pub(crate) touch: Touch,
     pub(crate) tablets: Option<Tablets>,
     pub(crate) text: Option<TextInput>,
     pub(crate) cursor_shapes: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
@@ -127,6 +141,10 @@ pub(crate) struct State {
 }
 
 impl State {
+    pub(crate) fn lock_drawn(&self) -> bool {
+        self.session_lock == SessionLock::Locked && self.panes.values().all(|pane| pane.presented)
+    }
+
     pub(crate) fn new(
         cursor_shapes: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
         outputs: Outputs,
@@ -136,6 +154,7 @@ impl State {
             surface_ids: HashMap::new(),
             keyboard_surface: None,
             pointer_surface: SurfaceId::MAIN,
+            mouse_surface: SurfaceId::MAIN,
             agent: Default::default(),
             maximized: false,
             last_serial: 0,
@@ -145,8 +164,7 @@ impl State {
             keyboard_proxy: None,
             pointer: None,
             scroll: Default::default(),
-            touch: None,
-            touch_point: None,
+            touch: Touch::default(),
             tablets: None,
             text: None,
             cursor_shapes,

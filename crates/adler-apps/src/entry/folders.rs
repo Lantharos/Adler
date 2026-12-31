@@ -29,6 +29,10 @@ pub(crate) fn data_home() -> Option<PathBuf> {
     home("XDG_DATA_HOME", ".local/share")
 }
 
+pub(crate) fn cache_home() -> Option<PathBuf> {
+    home("XDG_CACHE_HOME", ".cache")
+}
+
 pub(crate) fn data_dirs() -> Vec<PathBuf> {
     with_system(data_home(), "XDG_DATA_DIRS", "/usr/local/share:/usr/share")
 }
@@ -110,23 +114,24 @@ pub(crate) fn read(dirs: &[PathBuf], app_id: &str) -> Option<Entry> {
     })
 }
 
-pub(crate) fn find_and_read(dirs: &[PathBuf], app_id: &str) -> Option<Entry> {
+pub(crate) fn find_and_read(dirs: &[PathBuf], app_id: &str) -> Option<(String, Entry)> {
     if let Some(entry) = read_direct(dirs, app_id) {
-        return Some(entry);
+        return Some((app_id.to_owned(), entry));
     }
     let files = desktop_files(dirs);
-    if let Some((_, path)) = files.iter().find(|(id, _)| id.eq_ignore_ascii_case(app_id)) {
-        return Entry::read(path);
+    if let Some((id, path)) = files.iter().find(|(id, _)| id.eq_ignore_ascii_case(app_id)) {
+        return Some((id.clone(), Entry::read(path)?));
     }
-    for (_, path) in &files {
-        let Ok(text) = fs::read_to_string(path) else {
+    for (id, path) in files {
+        let Ok(text) = fs::read_to_string(&path) else {
             continue;
         };
         if window_class(&text) == Some(app_id) {
-            return Some(Entry {
-                file: Some(path.clone()),
+            let entry = Entry {
+                file: Some(path),
                 ..Entry::parse(&text)
-            });
+            };
+            return Some((id, entry));
         }
     }
     None

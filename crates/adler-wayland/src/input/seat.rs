@@ -1,4 +1,4 @@
-use wayland_client::protocol::{wl_keyboard, wl_pointer, wl_seat, wl_touch};
+use wayland_client::protocol::{wl_keyboard, wl_pointer, wl_seat};
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum, delegate_noop};
 use wayland_protocols::wp::cursor_shape::v1::client::{
     wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1,
@@ -41,14 +41,12 @@ impl Dispatch<wl_seat::WlSeat, ()> for State {
             state.enter_serial = None;
         }
         if capabilities.contains(wl_seat::Capability::Touch) {
-            if state.touch.is_none() {
-                state.touch = Some(seat.get_touch(qh, ()));
-            }
-        } else if let Some(touch) = state.touch.take() {
-            if touch.version() >= 3 {
-                touch.release();
-            }
-            state.touch_point = None;
+            state
+                .touch
+                .proxy
+                .get_or_insert_with(|| seat.get_touch(qh, ()));
+        } else {
+            state.touch.remove();
         }
         if capabilities.contains(wl_seat::Capability::Keyboard) {
             if state.keyboard_proxy.is_none() {
@@ -80,40 +78,32 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
                 surface_x,
                 surface_y,
             } => {
-                state.pointer_surface = state
+                state.mouse_surface = state
                     .surface_ids
                     .get(&surface.id())
                     .copied()
                     .unwrap_or(SurfaceId::MAIN);
                 state.enter_serial = Some(serial);
                 state.apply_cursor();
-                state.input.push(InputEvent::PointerMoved {
-                    surface: state.pointer_surface,
-                    x: surface_x as f32,
-                    y: surface_y as f32,
-                });
+                state.mouse_moved(surface_x as f32, surface_y as f32);
             }
             wl_pointer::Event::Motion {
                 surface_x,
                 surface_y,
                 ..
-            } => {
-                state.input.push(InputEvent::PointerMoved {
-                    surface: state.pointer_surface,
-                    x: surface_x as f32,
-                    y: surface_y as f32,
-                });
-            }
+            } => state.mouse_moved(surface_x as f32, surface_y as f32),
             wl_pointer::Event::Leave { .. } => {
                 state.enter_serial = None;
-                state.input.push(InputEvent::PointerLeft);
+                if !state.touch.down() {
+                    state.input.push(InputEvent::PointerLeft);
+                }
             }
             wl_pointer::Event::Button {
                 serial,
                 button,
                 state: WEnum::Value(pressed),
                 ..
-            } => {
+            } if !state.touch.down() => {
                 state.last_serial = serial;
                 state.input.push(InputEvent::PointerButton {
                     button: PointerButton::from_evdev(button),
@@ -125,73 +115,6 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
                     state.input.push(input);
                 }
             }
-        }
-    }
-}
-
-impl Dispatch<wl_touch::WlTouch, ()> for State {
-    fn event(
-        state: &mut Self,
-        _: &wl_touch::WlTouch,
-        event: wl_touch::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            wl_touch::Event::Down {
-                serial,
-                surface,
-                id,
-                x,
-                y,
-                ..
-            } => {
-                if state.touch_point.replace(id).is_some() {
-                    state.input.push(InputEvent::PointerButton {
-                        button: PointerButton::Primary,
-                        pressed: false,
-                    });
-                }
-                state.last_serial = serial;
-                state.pointer_surface = state
-                    .surface_ids
-                    .get(&surface.id())
-                    .copied()
-                    .unwrap_or(SurfaceId::MAIN);
-                state.input.push(InputEvent::PointerMoved {
-                    surface: state.pointer_surface,
-                    x: x as f32,
-                    y: y as f32,
-                });
-                state.input.push(InputEvent::PointerButton {
-                    button: PointerButton::Primary,
-                    pressed: true,
-                });
-            }
-            wl_touch::Event::Motion { id, x, y, .. } if state.touch_point == Some(id) => {
-                state.input.push(InputEvent::PointerMoved {
-                    surface: state.pointer_surface,
-                    x: x as f32,
-                    y: y as f32,
-                });
-            }
-            wl_touch::Event::Up { id, .. } if state.touch_point == Some(id) => {
-                state.touch_point = None;
-                state.input.push(InputEvent::PointerButton {
-                    button: PointerButton::Primary,
-                    pressed: false,
-                });
-                state.input.push(InputEvent::PointerLeft);
-            }
-            wl_touch::Event::Cancel if state.touch_point.take().is_some() => {
-                state.input.push(InputEvent::PointerLeft);
-                state.input.push(InputEvent::PointerButton {
-                    button: PointerButton::Primary,
-                    pressed: false,
-                });
-            }
-            _ => {}
         }
     }
 }
@@ -247,6 +170,18 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
 }
 
 impl State {
+    fn mouse_moved(&mut self, x: f32, y: f32) {
+        if self.touch.down() {
+            return;
+        }
+        self.pointer_surface = self.mouse_surface;
+        self.input.push(InputEvent::PointerMoved {
+            surface: self.pointer_surface,
+            x,
+            y,
+        });
+    }
+
     pub(crate) fn apply_cursor(&self) {
         if let Some((device, serial)) = self
             .tablets

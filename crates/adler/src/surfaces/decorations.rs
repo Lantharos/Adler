@@ -52,19 +52,30 @@ impl App {
             .is_some_and(|shown| shown.kind == Kind::Decoration)
     }
 
-    pub(crate) fn bar_pointer_moved(&mut self, surface: SurfaceId, x: f32, y: f32) {
+    pub(crate) fn bar_pointer_moved(&mut self, surface: SurfaceId, x: f32, y: f32) -> bool {
         self.bar.position = Some((surface, x, y));
-        let Some(press) = &self.bar.press else {
-            return;
-        };
-        if press.surface == surface && (x - press.at.0).hypot(y - press.at.1) >= DRAG_THRESHOLD {
+        let moved = self.bar.press.as_ref().is_some_and(|press| {
+            press.surface == surface && (x - press.at.0).hypot(y - press.at.1) >= DRAG_THRESHOLD
+        });
+        if moved {
             self.bar.press = None;
             self.bar.last_tap = None;
             self.window.move_by_decoration(surface);
         }
+        moved
     }
 
-    pub(crate) fn bar_menu(&mut self) -> Option<PointerEvent> {
+    pub(crate) fn bar_hold(&mut self) -> Option<PointerEvent> {
+        let (_, x, y) = self.bar.position?;
+        self.bar.press.as_mut()?.at = (x, y);
+        self.bar_menu()
+    }
+
+    pub(crate) fn cancel_bar_press(&mut self) {
+        self.bar.press = None;
+    }
+
+    pub(crate) fn bar_menu(&self) -> Option<PointerEvent> {
         let (surface, x, y) = self.bar.position?;
         self.window_menu(surface, x, y)
     }

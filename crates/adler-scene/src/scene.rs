@@ -238,6 +238,10 @@ impl Scene {
             .expect("the node is a root of this scene")
     }
 
+    pub fn is_root(&self, node: Node) -> bool {
+        self.roots.contains_key(&node.0)
+    }
+
     fn surface_mut(&mut self, root: Node) -> &mut Root {
         self.roots
             .get_mut(&root.0)
@@ -296,10 +300,15 @@ impl Scene {
         (size.width, size.height)
     }
 
-    pub fn compute(&mut self, root: Node, size: Option<(f32, f32)>, text_system: &mut TextSystem) {
+    pub fn compute(
+        &mut self,
+        root: Node,
+        size: Option<(f32, f32)>,
+        text_system: &mut TextSystem,
+    ) -> bool {
         let surface = self.surface_mut(root);
         if !surface.needs_layout && surface.size == size {
-            return;
+            return false;
         }
         surface.size = size;
         for index in 0..self.text_nodes.len() {
@@ -386,6 +395,7 @@ impl Scene {
         let surface = self.surface_mut(root);
         surface.needs_layout = false;
         surface.changed = true;
+        true
     }
 
     pub fn take_visibility(&mut self) -> Vec<(Node, bool)> {
@@ -402,6 +412,13 @@ impl Scene {
     pub fn take_layouts(&mut self) -> Vec<(Node, [f32; 2])> {
         let mut changed = Vec::new();
         for &id in &self.layout_listeners {
+            if self
+                .roots
+                .get(&self.top(id))
+                .is_none_or(|root| root.needs_layout)
+            {
+                continue;
+            }
             let Ok(layout) = self.tree.layout(id) else {
                 continue;
             };
@@ -540,6 +557,7 @@ impl Scene {
             Placement {
                 origin: (0.0, 0.0),
                 affine: Affine::IDENTITY,
+                nudged: (0.0, 0.0),
                 opacity: 1.0,
                 group: Group::default(),
                 typography: ResolvedTypography::default(),

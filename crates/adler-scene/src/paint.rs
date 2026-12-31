@@ -1,5 +1,6 @@
 mod join;
 mod picture;
+pub(crate) mod pose;
 mod surface;
 
 use adler_text::{GlyphAtlas, PlacedGlyph, Rasterized};
@@ -7,7 +8,7 @@ use taffy::{Layout, NodeId};
 
 use crate::damage::DamageTracker;
 use crate::interaction::{Group, Pointer};
-use crate::motion::{Affine, DropFrame, Motions, Pose, Tint, bounds};
+use crate::motion::{Affine, DropFrame, Motions, Tint, bounds};
 use crate::pictures::Shown;
 use crate::scene::NodeData;
 use crate::typography::ResolvedTypography;
@@ -17,8 +18,7 @@ use crate::{
 };
 use picture::fitted;
 
-const DEEPEST_PRESS: f32 = 0.96;
-const PRESS_DEPTH: f32 = 4.0;
+const GLASS_ICON_CORNER: f32 = 0.225;
 
 pub(crate) struct Painter<'a> {
     pub(crate) scene: &'a Scene,
@@ -43,6 +43,7 @@ pub(crate) struct Painter<'a> {
 pub(crate) struct Placement {
     pub(crate) origin: (f32, f32),
     pub(crate) affine: Affine,
+    pub(crate) nudged: (f32, f32),
     pub(crate) opacity: f32,
     pub(crate) group: Group,
     pub(crate) typography: ResolvedTypography,
@@ -76,60 +77,6 @@ pub(crate) fn grown([x, y, width, height]: [f32; 4], by: f32, shift: (f32, f32))
 }
 
 impl Painter<'_> {
-    fn pose(
-        &mut self,
-        id: NodeId,
-        visual: &Visual,
-        phase: crate::motion::Phase,
-        rect: [f32; 4],
-    ) -> Pose {
-        let data = self
-            .scene
-            .tree
-            .get_node_context(id)
-            .expect("every node carries its data");
-        let squeeze = if visual.squeeze {
-            pressed_scale(rect[2] * self.scale, self.scale)
-        } else {
-            1.0
-        };
-        let target = pose_of(visual, squeeze);
-        let start = if self.damage.knows(id) {
-            Some(Pose::REST)
-        } else {
-            data.states
-                .variants
-                .starting
-                .map(|visual| pose_of(&visual, 1.0))
-        };
-        let mut pose = self.motions.node(id, target, phase, start, &data.motion);
-        if pose == target {
-            pose = pose.on_pixels(self.scale);
-        }
-        if let Some(jump) = &data.motion.jump {
-            let [x, y] = self.motions.jump(jump);
-            pose = pose.offset(x, y);
-        }
-        match &data.motion.layout_id {
-            Some(key) if data.motion.morph.is_none() => {
-                let slide = self.motions.place(
-                    key,
-                    (rect[0], rect[1]),
-                    data.motion.settle == crate::Spring::FOLLOW,
-                    self.popup.is_none_or(|frame| frame.opacity >= 1.0),
-                );
-                Pose::new(
-                    pose.x() + slide.x(),
-                    pose.y() + slide.y(),
-                    pose.scale(),
-                    pose.rotate(),
-                    pose.opacity() * slide.opacity(),
-                )
-            }
-            _ => pose,
-        }
-    }
-
     pub(crate) fn node(&mut self, id: NodeId, placement: Placement) {
         let scene = self.scene;
         let scale = self.scale;
@@ -157,18 +104,18 @@ impl Painter<'_> {
 
         let (mut visual, phase) = scene.effective_visual(id, placement.group, self.pointer.tap);
         visual.radius = scene.rounded(&visual, visual.radius);
-        let pose = self.pose(id, &visual, phase, rect);
+        let (pose, nudged) = self.pose(id, &visual, phase, rect, placement.nudged);
         let [origin_x, origin_y] = data.motion.origin;
         let local = Affine::around((x + rect[2] * origin_x, y + rect[3] * origin_y), pose);
         let affine = placement.affine.then(local);
+        let popup = self.popup.filter(|frame| frame.holder == id);
         let drawn = Drawn {
             affine: affine.magnified(scale),
-            opacity: placement.opacity * pose.opacity(),
+            opacity: placement.opacity * pose.opacity() * popup.map_or(1.0, |frame| frame.fade),
         };
 
         let mark = DamageTracker::mark(&self.list);
         let (folded_rect, folded_turn) = affine.fold(rect);
-        let popup = self.popup.filter(|frame| frame.holder == id);
         if let Some(frame) = popup
             && !self.popup_surface(frame, &mut visual)
         {
@@ -280,9 +227,15 @@ impl Painter<'_> {
                 }
             });
             if visible && let Some(image) = self.picture(id, picture, rect, &drawn) {
+                let (shown, uv) = fitted(&image, picture.fit, rect);
+                if self.glass_material == GlassMaterial::Rina && picture.is_glass() {
+                    let (shape, turn) = affine.fold(shown);
+                    let radius = shape[2] * GLASS_ICON_CORNER;
+                    self.lens(bounds(shape, turn), radius, drawn.opacity);
+                }
                 self.image(
                     &image,
-                    fitted(&image, picture.fit, rect),
+                    (shown, uv),
                     (tint, picture.pixelated),
                     visual.radius,
                     typography.icon_shadow,
@@ -420,6 +373,7 @@ impl Painter<'_> {
         let inner = Placement {
             origin: (x, y),
             affine: popup.map_or(affine, |frame| affine.then(frame.content)),
+            nudged,
             opacity: drawn.opacity * popup.map_or(1.0, |frame| frame.opacity),
             group,
             typography,
@@ -517,17 +471,6 @@ pub(crate) fn clips(scene: &Scene, id: NodeId) -> bool {
         .is_ok_and(|style| style.overflow.y != taffy::Overflow::Visible)
 }
 
-pub(crate) fn pose_of(visual: &Visual, squeeze: f32) -> Pose {
-    let transform = visual.transform;
-    Pose::new(
-        transform.x,
-        transform.y,
-        transform.scale * squeeze,
-        transform.rotate,
-        visual.opacity,
-    )
-}
-
 fn outward(side: Side) -> [f32; 4] {
     match side {
         Side::Top => [0.0, -1.0, 0.0, 0.0],
@@ -543,14 +486,4 @@ pub(crate) fn pixels([x, y, width, height]: [f32; 4], scale: f32) -> [f32; 4] {
     let right = ((x + width) * scale).round();
     let bottom = ((y + height) * scale).round();
     [left, top, right - left, bottom - top]
-}
-
-fn pressed_scale(width: f32, scale: f32) -> f32 {
-    let pixels = width.round();
-    let deepest = (pixels * (1.0 - DEEPEST_PRESS)).min(2.0 * PRESS_DEPTH * scale);
-    let depth = 2.0 * (deepest / 2.0).round().max(1.0);
-    if pixels <= depth {
-        return 1.0;
-    }
-    (pixels - depth) / pixels
 }

@@ -176,7 +176,9 @@ pub(crate) fn decode<'s>(
                 let Some(fluid) = next(scope, &mut index) else {
                     break;
                 };
-                let side = match side.to_rust_string_lossy(scope).as_str() {
+                let side = side.to_rust_string_lossy(scope);
+                let centered = side == "center";
+                let side = match side.as_str() {
                     "top" => Side::Top,
                     "left" => Side::Left,
                     "right" => Side::Right,
@@ -200,6 +202,7 @@ pub(crate) fn decode<'s>(
                         grab: grab.boolean_value(scope),
                         parent_press: parent_press.boolean_value(scope),
                         sheet: sheet.boolean_value(scope),
+                        centered,
                         fluid: if fluid.is_number() {
                             Some(FluidTarget::Track(
                                 fluid.number_value(scope).unwrap_or_default() as f32,

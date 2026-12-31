@@ -175,6 +175,7 @@ interface Native {
   revealSession(): void;
   focusLayer(id: number): void;
   cursor(shape: string): void;
+  refreshHover(): void;
   measureToplevels(): void;
   activateInputSource(index: number): void;
   activateInputProperty(key: string, checked: boolean): void;

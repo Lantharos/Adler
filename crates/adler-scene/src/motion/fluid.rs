@@ -6,6 +6,7 @@ use super::{Affine, Pose, Spring};
 use crate::{Align, FluidTarget, GlassDrop, PopupPlacement, Side};
 
 const CONTENT_STRETCH: f32 = 0.45;
+const CENTERED_FROM: f32 = 0.88;
 const SPREAD: Spring = Spring {
     duration: 0.43,
     bounce: 0.235,
@@ -29,6 +30,9 @@ struct Flight {
 pub(crate) struct Fluid {
     pub(crate) origin: [f32; 2],
     pub(crate) pointer: Option<[f32; 2]>,
+    /// Where the pointer last was over the popup, which a menu opened at a
+    /// point closes into.
+    pub(crate) hovered: Option<[f32; 2]>,
     target: bool,
     returning: bool,
     flight: Option<Flight>,
@@ -42,7 +46,10 @@ pub(crate) struct DropFrame {
     pub(crate) rect: [f32; 4],
     pub(crate) radius: f32,
     pub(crate) content: Affine,
+    /// How much of its contents show.
     pub(crate) opacity: f32,
+    /// How much of all of it shows.
+    pub(crate) fade: f32,
     pub(crate) bridge: Option<Bridge>,
 }
 
@@ -77,11 +84,15 @@ impl Bridge {
     }
 
     pub(crate) fn tint(self) -> f32 {
-        smooth((self.progress.abs() - 0.44) / 0.44)
+        smooth((self.progress - 0.44) / 0.44)
     }
 }
 
 impl Fluid {
+    pub(crate) fn open(&self) -> bool {
+        self.target
+    }
+
     pub(crate) fn moving(&self) -> bool {
         self.flight.is_some()
     }
@@ -102,13 +113,14 @@ impl Fluid {
     }
 
     pub(crate) fn progress(&mut self, target: FluidTarget, instant: bool) -> [f32; 2] {
+        let was_open = self.target;
         let [spread, rise] = self.advance(target, instant);
-        if rise * rise >= 0.9 {
-            self.returning = true;
+        if was_open && !self.target {
+            self.returning = rise >= 0.9;
         } else if rise <= 0.0 {
             self.returning = false;
         }
-        [spread, if self.returning { -rise } else { rise }]
+        [spread, rise]
     }
 
     fn advance(&mut self, target: FluidTarget, instant: bool) -> [f32; 2] {
@@ -180,6 +192,46 @@ fn smooth(progress: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
+impl DropFrame {
+    /// The popup shrunk by `size` around `point` and stretched by `wider` and
+    /// `longer`, its corners rounding into a bead as it gets small.
+    fn around(
+        holder: NodeId,
+        [x, y, w, h]: [f32; 4],
+        radius: f32,
+        [px, py]: [f32; 2],
+        size: f32,
+        [wider, longer]: [f32; 2],
+    ) -> Self {
+        let bead = 1.0 - smooth(size / 0.5);
+        let side = w.min(h);
+        let width = (w + (side - w) * bead) * size + wider;
+        let height = (h + (side - h) * bead) * size + longer;
+        let left = px - width * ((px - x) / w.max(1.0));
+        let top = py - height * ((py - y) / h.max(1.0));
+        let scale = (width / w.max(1.0)).min(height / h.max(1.0)).max(0.001);
+        let shown = 1.0 + (scale - 1.0) * CONTENT_STRETCH.max(smooth((1.0 - scale) / 0.1));
+        Self {
+            holder,
+            rect: [left, top, width, height],
+            radius: (radius + side * 0.5 * bead).min(width.min(height) * 0.5),
+            content: Affine::around(
+                (x, y),
+                Pose::new(
+                    left - x + (width - w * shown) * 0.5,
+                    top - y + (height - h * shown) * 0.5,
+                    shown,
+                    0.0,
+                    1.0,
+                ),
+            ),
+            opacity: smooth((scale - 0.44) / 0.41),
+            fade: 1.0,
+            bridge: None,
+        }
+    }
+}
+
 impl Fluid {
     pub(crate) fn frame(
         &self,
@@ -188,9 +240,8 @@ impl Fluid {
         anchor: [f32; 4],
         rect: [f32; 4],
         radius: f32,
-        [spread, progress]: [f32; 2],
+        [spread, rise]: [f32; 2],
     ) -> DropFrame {
-        let rise = progress.abs();
         let vertical = matches!(placement.side, Side::Top | Side::Bottom);
         let [x, y, ..] = rect;
         let cross = usize::from(!vertical);
@@ -214,6 +265,22 @@ impl Fluid {
             rect[axis]
         };
         let point = placement.point_anchor(anchor);
+        let grown = [
+            stretch(spread, rect[2], placement.margin as f32),
+            stretch(rise, rect[3], placement.margin as f32),
+        ];
+        if placement.centered {
+            let middle = [rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5];
+            let size = CENTERED_FROM + (1.0 - CENTERED_FROM) * rise.min(1.0);
+            return DropFrame {
+                opacity: 1.0,
+                fade: smooth(rise / 0.8),
+                ..DropFrame::around(holder, rect, radius, middle, size, grown)
+            };
+        }
+        if let Some(at) = self.hovered.filter(|_| point && self.returning) {
+            return DropFrame::around(holder, rect, radius, at, expand(rise), grown);
+        }
         let seed = source.clamp(88.0, 136.0).min(span * 0.8);
         let pivot = match self.pointer {
             Some(point) => point[cross] - self.origin[cross] - across,
@@ -268,13 +335,13 @@ impl Fluid {
         };
         let radius = (radius + seed * 0.45 * (1.0 - smooth((rise - 0.38) / 0.56)))
             .min(breadth.min(depth) * 0.5);
-        let phase = progress * rise;
+        let phase = rise * rise;
         let distance = (pivot - offset).min(offset + breadth - pivot);
         let wide = blend(seed, span * 0.30)
             .min(breadth)
             .min((2.0 * distance).max(blend(bud, 48.0)))
             * smooth(rise / 0.16);
-        let bridge = if phase.abs() < 0.9 && gap > 0.0 && wide > 0.5 {
+        let bridge = if phase < 0.9 && gap > 0.0 && wide > 0.5 {
             let inset = wide * 0.5;
             let center =
                 (across + pivot).clamp(left + inset, (left + breadth - inset).max(left + inset));
@@ -320,6 +387,7 @@ impl Fluid {
             bridge,
             content: Affine::around((x, y), Pose::new(dx, dy, scale, 0.0, 1.0)),
             opacity: smooth((scale - 0.44) / 0.41),
+            fade: 1.0,
         }
     }
 }

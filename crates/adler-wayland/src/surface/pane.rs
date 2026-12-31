@@ -108,17 +108,25 @@ impl Pane {
         areas: &[GlassArea],
         lenses: &[GlassLens],
         drop: Option<GlassDrop>,
+        opacity: f32,
         globals: &Globals,
         qh: &QueueHandle<State>,
     ) -> bool {
-        self.glass
-            .as_mut()
-            .is_some_and(|glass| glass.set_region(areas, lenses, drop, &globals.compositor, qh))
+        self.glass.as_mut().is_some_and(|glass| {
+            glass.set_region(areas, lenses, drop, opacity, &globals.compositor, qh)
+        })
     }
 
     pub(crate) fn request_frame(&self, id: SurfaceId, qh: &QueueHandle<State>) {
         self.surface.frame(qh, id);
         self.surface.commit();
+    }
+
+    pub(crate) fn acknowledge(&self, serial: u32) {
+        let own = self.layer.as_ref().map(|layer| &layer.surface);
+        if let Some(surface) = own.or_else(|| self.role.as_ref()?.layer()) {
+            surface.ack_configure(serial);
+        }
     }
 
     pub(crate) fn is_role_layer(&self) -> bool {

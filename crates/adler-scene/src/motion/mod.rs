@@ -54,8 +54,22 @@ impl Default for Motion {
     }
 }
 
+/// Where a shared element stands: in the window, and within the node that holds it.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Spot {
+    pub(crate) holder: NodeId,
+    pub(crate) within: (f32, f32),
+    pub(crate) position: (f32, f32),
+}
+
+impl Spot {
+    fn carried_from(self, before: Self) -> bool {
+        self.holder == before.holder && self.within == before.within
+    }
+}
+
 struct Place {
-    position: (f32, f32),
+    spot: Spot,
     slide: Animated,
 }
 
@@ -161,10 +175,11 @@ impl Motions {
     pub(crate) fn place(
         &mut self,
         key: &str,
-        position: (f32, f32),
+        spot: Spot,
+        nudged: (f32, f32),
         follow: bool,
         fade_in: bool,
-    ) -> Pose {
+    ) -> (Pose, (f32, f32)) {
         let generation = self.generation;
         let now = self.now;
         let place = if let Some(place) = self.places.get_mut(key) {
@@ -179,23 +194,23 @@ impl Motions {
             slide.aim(Pose::REST, Spring::QUICK, Duration::ZERO, now);
             self.places
                 .entry(key.to_owned())
-                .or_insert(Place { position, slide })
+                .or_insert(Place { spot, slide })
         };
+        let before = std::mem::replace(&mut place.spot, spot);
+        let mut nudge = (0.0, 0.0);
         if self.still || follow {
-            place.position = position;
             place.slide = Animated::at(Pose::REST, Phase::Rest);
-        }
-        if place.position != position {
-            place.slide.nudge(
-                place.position.0 - position.0,
-                place.position.1 - position.1,
-                Spring::SNAPPY,
-                now,
+        } else if !spot.carried_from(before) {
+            nudge = (
+                before.position.0 - spot.position.0 - nudged.0,
+                before.position.1 - spot.position.1 - nudged.1,
             );
-            place.position = position;
+            if nudge != (0.0, 0.0) {
+                place.slide.nudge(nudge.0, nudge.1, Spring::SNAPPY, now);
+            }
         }
         place.slide.seen = generation;
-        place.slide.advance(now)
+        (place.slide.advance(now), nudge)
     }
 
     pub(crate) fn sliding(&self, key: &str) -> bool {

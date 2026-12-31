@@ -57,7 +57,7 @@ impl Painter<'_> {
         Some(PopupJoin {
             base: [radius * scale, base[axis + 2] * 0.5 * scale, scale, reach],
             bridge: [direction[0], direction[1], center, join.width * scale * 0.5],
-            landing: [depth, landing - center, span, join.progress.abs()],
+            landing: [depth, landing - center, span, join.progress],
         })
     }
 }

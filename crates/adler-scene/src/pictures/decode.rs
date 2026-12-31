@@ -15,6 +15,7 @@ const MAX_SVG_FILE_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_SVG_RENDER_SIZE: f32 = 4096.0;
 const ICON_THEME: &str = "/icons/hicolor/";
 const APP_ICONS: &str = "/apps/";
+const OWN_ICONS: &str = "/luft/app-icons/";
 const ICON_SIZES: [u32; 6] = [48, 64, 96, 128, 256, 512];
 const ROUNDING: f32 = 0.01;
 
@@ -31,7 +32,8 @@ pub(super) fn decode(source: &str, fit: Fit, size: [f32; 2]) -> Result<Decoded, 
     if is_svg(path) {
         return render(&read_svg(path)?, "", |natural| fit.scale(natural, size));
     }
-    let app_icon = source.contains(ICON_THEME) && source.contains(APP_ICONS);
+    let app_icon =
+        source.contains(ICON_THEME) && source.contains(APP_ICONS) || source.contains(OWN_ICONS);
     let read = |path: &Path| {
         let image = read_raster(path)?;
         Ok::<_, Error>(if app_icon { image.filled() } else { image })

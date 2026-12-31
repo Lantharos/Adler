@@ -80,42 +80,31 @@ impl Previews {
             return false;
         }
         let mut sent = false;
-        let wanted = |toplevel: u32| {
-            areas
-                .iter()
-                .filter(|area| area.toplevel == toplevel)
-                .count()
-        };
-        let mut seen: Vec<u32> = Vec::new();
-        self.0.retain(|shown| {
-            let toplevel = shown.area.toplevel;
-            let kept = seen.iter().filter(|&&known| known == toplevel).count() < wanted(toplevel);
-            seen.push(toplevel);
-            if !kept {
-                shown.object.destroy();
-                sent = true;
-            }
-            kept
-        });
-        let mut placed: Vec<u32> = Vec::new();
+        let mut raising = false;
+        let mut known = std::mem::take(&mut self.0);
         for &area in areas {
-            let earlier = placed
+            let found = known
                 .iter()
-                .filter(|&&known| known == area.toplevel)
-                .count();
-            placed.push(area.toplevel);
-            if let Some(shown) = self
-                .0
-                .iter_mut()
-                .filter(|shown| shown.area.toplevel == area.toplevel)
-                .nth(earlier)
-            {
+                .position(|shown| shown.area.toplevel == area.toplevel);
+            if let Some(index) = found {
+                let mut shown = known.remove(index);
                 sent |= shown.update(area);
+                if raising {
+                    shown.object.raise();
+                    sent = true;
+                }
+                raising |= index > 0;
+                self.0.push(shown);
             } else if let Some(handle) = sources.toplevels.handle(area.toplevel) {
                 let object = sources.manager.get_preview(sources.surface, handle, qh, ());
                 self.0.push(Shown::new(object, area));
+                raising |= !known.is_empty();
                 sent = true;
             }
+        }
+        sent |= !known.is_empty();
+        for shown in known {
+            shown.object.destroy();
         }
         sent
     }

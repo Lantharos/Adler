@@ -330,7 +330,9 @@ impl Dispatch<ext_session_lock_v1::ExtSessionLockV1, ()> for State {
         match event {
             ext_session_lock_v1::Event::Locked => {
                 state.session_lock = SessionLock::Locked;
-                announce_locked();
+                if state.lock_drawn() {
+                    announce_locked();
+                }
             }
             ext_session_lock_v1::Event::Finished => {
                 state.session_lock = SessionLock::Refused;

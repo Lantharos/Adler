@@ -1,6 +1,6 @@
 use crate::state::PaneState;
 use crate::surface::glass::GlassRole;
-use crate::surface::layer::{OwnLayer, layer_surface, place_layer, take_keyboard};
+use crate::surface::layer::{AskedSize, OwnLayer, layer_surface, take_keyboard};
 use crate::surface::pane::{Pane, SurfaceId};
 use crate::surface::role::{Edges, KeyboardMode, Layer, LayerOptions, Placement};
 use crate::window::Window;
@@ -81,11 +81,15 @@ impl Window {
             .layer
             .as_mut()
             .filter(|layer| layer.placement != placement)
-            .map(|layer| {
-                layer.placement = placement;
-                place_layer(&layer.surface, layer.anchor, placement);
-            })
-            .is_some();
+            .map(|layer| layer.place(placement));
+        let state = self.state.panes.get_mut(&id).expect("an open surface");
+        if let Some(Some(asked)) = moved
+            && state.presented
+        {
+            pane.surface
+                .frame(&self.queue.handle(), AskedSize(id, asked));
+            state.asked = Some(asked);
+        }
         let typed = pane
             .layer
             .as_mut()
@@ -95,7 +99,7 @@ impl Window {
                 take_keyboard(&layer.surface, keyboard);
             })
             .is_some();
-        if self.take_input(&mut pane, input) || moved || typed {
+        if self.take_input(&mut pane, input) || moved.is_some() || typed {
             pane.commit();
         }
         self.panes.insert(id, pane);

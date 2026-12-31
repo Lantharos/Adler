@@ -42,10 +42,7 @@ pub fn run_script(
         },
         Visual::default(),
     );
-    let mut watch = options
-        .list_toplevels
-        .then(|| AppWatch::new(None))
-        .transpose()?;
+    let mut watch = options.list_toplevels.then(AppWatch::new).transpose()?;
     let mut changes = AppChanges::default();
     let mut refresh = None;
     let toplevel = matches!(
@@ -284,6 +281,7 @@ pub fn run_script(
                     .peek(Peek::try_from(mode).unwrap_or(Peek::Off)),
                 Request::RevealSession => app.window_mut().reveal_session(),
                 Request::FocusLayer(id) => focusing = Some(id),
+                Request::RefreshHover => app.hover_stale = true,
                 Request::Cursor(cursor) => app.window_mut().set_cursor(match cursor {
                     Cursor::Default => CursorShape::Default,
                     Cursor::Text => CursorShape::Text,
@@ -406,8 +404,7 @@ pub fn run_script(
             return app.finish();
         }
         script.apply(app.scene());
-        app.present()?;
-        report_layouts(&mut app, &mut script)?;
+        present(&mut app, &mut script)?;
         if let Some(node) = focusing.and_then(|id| script.node(id)) {
             app.focus_root(node);
         }
@@ -417,23 +414,42 @@ pub fn run_script(
     }
 }
 
-fn report_layouts(app: &mut App, script: &mut Script) -> Result<(), Error> {
+fn present(app: &mut App, script: &mut Script) -> Result<(), Error> {
+    settle_layouts(app, script)?;
+    app.present()?;
     for _ in 0..LAYOUT_ROUNDS {
-        let layouts = app.scene().take_layouts();
-        let visibility = app.scene().take_visibility();
-        if layouts.is_empty() && visibility.is_empty() {
+        if !report_layouts(app, script)? {
             break;
         }
-        for (node, visible) in visibility {
-            script.visibility(node, visible)?;
-        }
-        for (node, size) in layouts {
-            script.layout(node, size)?;
-        }
-        script.apply(app.scene());
+        settle_layouts(app, script)?;
         app.present()?;
     }
     Ok(())
+}
+
+fn settle_layouts(app: &mut App, script: &mut Script) -> Result<(), Error> {
+    for _ in 0..LAYOUT_ROUNDS {
+        if !app.lay_out() || !report_layouts(app, script)? {
+            break;
+        }
+    }
+    Ok(())
+}
+
+fn report_layouts(app: &mut App, script: &mut Script) -> Result<bool, Error> {
+    let layouts = app.scene().take_layouts();
+    let visibility = app.scene().take_visibility();
+    if layouts.is_empty() && visibility.is_empty() {
+        return Ok(false);
+    }
+    for (node, visible) in visibility {
+        script.visibility(node, visible)?;
+    }
+    for (node, size) in layouts {
+        script.layout(node, size)?;
+    }
+    script.apply(app.scene());
+    Ok(true)
 }
 
 fn script_key(key: &adler_wayland::Key, pressed: bool) -> ScriptKey<'_> {

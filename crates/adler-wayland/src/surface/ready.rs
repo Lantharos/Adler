@@ -17,7 +17,7 @@ static ASKER: LazyLock<Option<OwnedFd>> = LazyLock::new(|| {
     Some(unsafe { OwnedFd::from_raw_fd(fd) })
 });
 
-/// Tells whoever asked for the lock that it holds.
+/// Tells whoever asked for the lock that it holds and is drawn.
 pub(crate) fn announce_locked() {
     if !LOCKED.swap(true, Ordering::AcqRel) {
         tell();

@@ -10,6 +10,7 @@ impl App {
         let layer = self.scene.pointer_layer()?;
         self.scene.popups().find(|popup| {
             popup.placement.grab
+                && popup.placement.fluid != Some(FluidTarget::Closed)
                 && !self.dismissed.contains(&popup.root)
                 && self.scene.root_of(popup.anchor) == layer
         })
@@ -31,6 +32,20 @@ impl App {
                 && !popup.placement.sheet
                 && popup.placement.fluid != Some(FluidTarget::Closed)
                 && self.scene.root_of(popup.anchor) == panel
+        });
+        let Some(menu) = menu else {
+            return false;
+        };
+        events.push(Event::Dismissed(menu.root));
+        true
+    }
+
+    pub(crate) fn close_held_menu(&mut self, events: &mut Vec<Event>) -> bool {
+        let menu = self.scene.popups().find(|popup| {
+            popup.placement.grab
+                && !popup.placement.sheet
+                && popup.placement.fluid != Some(FluidTarget::Closed)
+                && !self.dismissed.contains(&popup.root)
         });
         let Some(menu) = menu else {
             return false;
@@ -92,7 +107,12 @@ impl App {
         }
         let open = self.surface_of(popup.root);
         if let Some(id) = open {
-            let shown = &self.surfaces[&id];
+            let shown = self.surfaces.get_mut(&id).expect("found above");
+            let closing = popup.placement.fluid == Some(FluidTarget::Closed);
+            if popup.placement.grab && shown.yields != closing {
+                shown.yields = closing;
+                self.window.yield_popup(id, closing);
+            }
             if shown.frame_pending || !shown.configured {
                 return Ok(true);
             }

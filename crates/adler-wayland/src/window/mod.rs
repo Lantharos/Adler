@@ -8,6 +8,7 @@ use crate::surface::glass::{GlassArea, GlassDrop, GlassLens, GlassMaterial};
 use crate::surface::pane::{Frame, Globals, Pane, SurfaceId};
 use crate::surface::present::{Buffers, Dmabuf};
 use crate::surface::previews::{PreviewArea, PreviewSources};
+use crate::surface::ready::announce_locked;
 use crate::surface::role::{Role, RoleObjects};
 use crate::toplevels::{Toplevel, Toplevels};
 use kestrel_protocols::lock::client::kestrel_lock_manager_v1::KestrelLockManagerV1;
@@ -98,6 +99,9 @@ impl Window {
             if self.state.pointer_surface == id {
                 self.state.pointer_surface = SurfaceId::MAIN;
             }
+            if self.state.mouse_surface == id {
+                self.state.mouse_surface = SurfaceId::MAIN;
+            }
             if self.state.keyboard_surface == Some(id) {
                 self.state.keyboard_surface = None;
             }
@@ -126,6 +130,7 @@ impl Window {
                 let wake_at = [
                     self.state.keyboard.next_repeat(),
                     self.state.agent.keyboard.next_repeat(),
+                    self.state.touch.next_hold(),
                     wake.deadline,
                 ]
                 .into_iter()
@@ -196,6 +201,7 @@ impl Window {
                 .agent
                 .keyboard
                 .fire_repeats(now, &mut self.state.changes.agent_input);
+            self.state.touch.fire_hold(now, &mut self.state.input);
             due = wake.deadline.is_some_and(|deadline| deadline <= now);
         }
         let mut changes = std::mem::take(&mut self.state.changes);
@@ -349,12 +355,13 @@ impl Window {
         areas: &[GlassArea],
         lenses: &[GlassLens],
         drop: Option<GlassDrop>,
+        opacity: f32,
     ) -> bool {
         let qh = self.queue.handle();
         self.panes
             .get_mut(&id)
             .expect("the surface is open")
-            .set_glass(areas, lenses, drop, &self.globals, &qh)
+            .set_glass(areas, lenses, drop, opacity, &self.globals, &qh)
     }
 
     pub fn set_previews(&mut self, id: SurfaceId, areas: &[PreviewArea]) -> bool {
@@ -383,16 +390,36 @@ impl Window {
         self.buffers.remove(buffer);
     }
 
+    /// Whether the compositor still has to answer the size asked for the surface.
+    pub fn resizing(&self, id: SurfaceId) -> bool {
+        self.state.panes[&id].asked.is_some()
+    }
+
+    fn acknowledge(&mut self, id: SurfaceId) {
+        let pane = self.state.panes.get_mut(&id).expect("an open surface");
+        if let Some(serial) = pane.unacked.take() {
+            self.panes[&id].acknowledge(serial);
+        }
+    }
+
     pub fn request_frame(&mut self, id: SurfaceId) {
+        self.acknowledge(id);
         self.panes[&id].request_frame(id, &self.queue.handle());
     }
 
     pub fn present(&mut self, id: SurfaceId, frame: Frame, damage: &[[i32; 4]]) {
+        self.acknowledge(id);
         let size = self.state.panes[&id].size;
         self.panes[&id].present(id, size, frame, &self.buffers, damage, &self.queue.handle());
+        let pane = self.state.panes.get_mut(&id).expect("an open surface");
+        if !std::mem::replace(&mut pane.presented, true) && self.state.lock_drawn() {
+            self.connection.flush().ok();
+            announce_locked();
+        }
     }
 
     pub fn commit(&mut self, id: SurfaceId) {
+        self.acknowledge(id);
         self.panes[&id].commit();
     }
 }

@@ -107,6 +107,7 @@ impl Painter<'_> {
         opacity: f32,
     ) {
         if visual.glass && opacity > 0.0 {
+            self.list.glass_opacity = self.list.glass_opacity.max(opacity);
             self.list.glass.push(GlassArea {
                 rect: rect.map(|p| p.round() as i32),
                 radius: radius.round() as i32,
@@ -128,7 +129,8 @@ impl Painter<'_> {
             self.lens(rect, radius, opacity);
         }
     }
-    fn lens(&mut self, [x, y, width, height]: [f32; 4], radius: f32, strength: f32) {
+
+    pub(super) fn lens(&mut self, [x, y, width, height]: [f32; 4], radius: f32, strength: f32) {
         let rect = Region::covering([x, y, width, height]);
         let shown = rect.intersect(self.logical(self.list.clip));
         if shown.is_empty() || strength <= 0.0 {

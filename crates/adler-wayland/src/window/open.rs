@@ -67,10 +67,10 @@ impl Window {
                 )
                 .ok(),
             kestrel_glass: globals
-                .bind::<kestrel_glass_manager_v1::KestrelGlassManagerV1, _, _>(&qh, 1..=1, ())
+                .bind::<kestrel_glass_manager_v1::KestrelGlassManagerV1, _, _>(&qh, 2..=2, ())
                 .ok(),
-            window_manager: globals.bind(&qh, 3..=3, ()).ok(),
-            window_previews: globals.bind(&qh, 3..=3, ()).ok(),
+            window_manager: globals.bind(&qh, 4..=4, ()).ok(),
+            window_previews: globals.bind(&qh, 4..=4, ()).ok(),
             wm_base: globals.bind(&qh, 3..=6, ()).ok(),
             seat: globals.bind::<wl_seat::WlSeat, _, _>(&qh, 1..=9, ())?,
         };

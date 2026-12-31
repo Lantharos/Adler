@@ -35,7 +35,7 @@ impl App {
         agent: bool,
         events: &mut Vec<Event>,
     ) {
-        self.scrolled |= !agent;
+        self.hover_stale |= !agent;
         let previous = self.glides[agent as usize].take();
         let event = self.scene.pointer_scroll(delta);
         if wheel
@@ -81,7 +81,7 @@ impl App {
             let elapsed = (now - glide.last).as_secs_f32();
             glide.last = now;
             events.push(glide.take(1. - (-elapsed / 0.035).exp()));
-            self.scrolled |= index == 0;
+            self.hover_stale |= index == 0;
             if glide.remaining == [0.; 2] {
                 *active = None;
             }

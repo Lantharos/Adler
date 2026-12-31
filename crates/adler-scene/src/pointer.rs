@@ -132,6 +132,7 @@ impl Scene {
 
     pub fn pointer_moved(&mut self, root: Node, x: f32, y: f32) -> Vec<PointerEvent> {
         self.pointer_at = Some((root, [x, y]));
+        self.hover_popup(root, [x, y]);
         let target = self.hit_at(root, [x, y]);
         let mut events = self.set_hovered(target);
         if let Some(id) = self.inking {
@@ -161,8 +162,7 @@ impl Scene {
 
     pub fn cancel_pointer_press(&mut self) {
         self.drag = None;
-        let released = self.pressed.take();
-        self.restyle(released);
+        self.release_press();
     }
 
     pub fn pointer_left(&mut self) -> Vec<PointerEvent> {
@@ -251,6 +251,27 @@ impl Scene {
     pub fn pointer_menu(&self) -> Option<PointerEvent> {
         let id = self.listener(Listen::Menu)?;
         Some(PointerEvent::Menu(Node(id), self.local(id)?))
+    }
+
+    pub fn hold_menu(&self) -> Option<PointerEvent> {
+        if self.inking() {
+            return None;
+        }
+        let id = self
+            .lineage(self.hovered)
+            .into_iter()
+            .find(|&id| self.listens(id, Listen::Menu) || self.listens(id, Listen::Drag))
+            .filter(|&id| self.listens(id, Listen::Menu))?;
+        Some(PointerEvent::Menu(Node(id), self.local(id)?))
+    }
+
+    pub fn dragged(&self) -> bool {
+        self.drag.as_ref().is_some_and(|drag| drag.moved)
+    }
+
+    pub fn release_press(&mut self) {
+        let released = self.pressed.take();
+        self.restyle(released);
     }
 
     pub fn pointer_on_listener(&self) -> bool {

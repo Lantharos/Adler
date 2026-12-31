@@ -80,6 +80,7 @@ pub(crate) struct Shown {
     pub(crate) needs_commit: bool,
     pub(crate) position: Option<PopupPosition>,
     pub(crate) popup_input: Option<[i32; 4]>,
+    pub(crate) yields: bool,
     pub(crate) layer: Option<LayerPlacement>,
 }
 
@@ -123,6 +124,7 @@ impl Shown {
             needs_commit: false,
             position,
             popup_input: None,
+            yields: false,
             layer: None,
         }
     }
@@ -140,9 +142,10 @@ pub struct App {
     pub(crate) surfaces: HashMap<SurfaceId, Shown>,
     pub(crate) dismissed: HashSet<Node>,
     pub(crate) dismiss_press: bool,
+    pub(crate) holding_menu: bool,
     pub(crate) bar: BarPointer,
     pub(crate) layer_hidden: bool,
-    pub(crate) scrolled: bool,
+    pub(crate) hover_stale: bool,
     pub(crate) glides: [Option<crate::scroll::Glide>; 2],
     pub(crate) zooming: bool,
     pub(crate) held: Option<Held>,
@@ -200,10 +203,11 @@ impl App {
             )]),
             dismissed: HashSet::new(),
             dismiss_press: false,
+            holding_menu: false,
             bar: BarPointer::default(),
             agent_giving: false,
             layer_hidden: false,
-            scrolled: false,
+            hover_stale: false,
             glides: [None, None],
             zooming: false,
             held: None,
@@ -347,7 +351,13 @@ impl App {
         }
         events.extend(changes.shortcuts.into_iter().map(Event::Shortcut));
         if changes.displays {
-            events.push(Event::Displays(self.window.displays_on()));
+            let on = self.window.displays_on();
+            if !on {
+                for shown in self.surfaces.values_mut() {
+                    shown.frame_pending = false;
+                }
+            }
+            events.push(Event::Displays(on));
         }
         if changes.workspaces
             && let Some((count, active)) = self.window.workspaces()
@@ -424,7 +434,11 @@ impl App {
         for id in ids {
             let shown = self.surfaces.get_mut(&id).expect("listed above");
             shown.needs_redraw |= self.scene.take_changed(shown.root);
-            if !shown.needs_redraw || shown.frame_pending || !shown.configured {
+            if !shown.needs_redraw
+                || shown.frame_pending
+                || !shown.configured
+                || self.window.resizing(id)
+            {
                 continue;
             }
             let Some(slot) = self.renderer.next_slot(id.0)? else {
@@ -433,8 +447,8 @@ impl App {
             let presented = self.draw(id, slot)?;
             let root = self.surfaces[&id].root;
             let animating = self.scene.animating(root);
-            if self.scrolled && self.scene.pointer_root() == Some(root) {
-                self.scrolled = animating;
+            if self.hover_stale && self.scene.pointer_root() == Some(root) {
+                self.hover_stale = animating;
                 self.hovers.extend(self.scene.refresh_pointer_target());
             }
             if self.scene.files_root() == Some(root) {
@@ -512,12 +526,29 @@ impl App {
         width == 0 || height == 0
     }
 
-    pub(crate) fn layout_surface(&mut self, id: SurfaceId) {
+    pub(crate) fn lay_out(&mut self) -> bool {
+        let ready: Vec<SurfaceId> = self
+            .surfaces
+            .iter()
+            .filter(|&(&id, shown)| {
+                shown.configured
+                    && !shown.frame_pending
+                    && !self.window.resizing(id)
+                    && self.scene.is_root(shown.root)
+            })
+            .map(|(&id, _)| id)
+            .collect();
+        ready
+            .into_iter()
+            .fold(false, |moved, id| self.layout_surface(id) | moved)
+    }
+
+    pub(crate) fn layout_surface(&mut self, id: SurfaceId) -> bool {
         let root = self.surfaces[&id].root;
         let size = (self.surfaces[&id].kind != Kind::Popup).then(|| {
             let (width, height) = self.window.logical_size(id);
             (width as f32, height as f32)
         });
-        self.scene.compute(root, size, &mut self.fonts.borrow_mut());
+        self.scene.compute(root, size, &mut self.fonts.borrow_mut())
     }
 }

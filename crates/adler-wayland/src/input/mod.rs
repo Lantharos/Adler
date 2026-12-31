@@ -10,6 +10,7 @@ pub(crate) mod selection;
 pub(crate) mod swipes;
 pub(crate) mod tablet;
 pub(crate) mod text;
+pub(crate) mod touch;
 
 use kbvm::Keysym;
 
@@ -75,6 +76,7 @@ pub enum InputEvent {
         button: PointerButton,
         pressed: bool,
     },
+    TouchHeld,
     Scroll {
         wheel: bool,
         dx: f32,

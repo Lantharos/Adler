@@ -97,6 +97,7 @@ pub enum Request {
     EditText(Option<EditedText>),
     ForgetImage(String),
     Cursor(Cursor),
+    RefreshHover,
     RelistToplevels,
     MeasureToplevels,
 }

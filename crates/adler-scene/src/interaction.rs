@@ -1,7 +1,7 @@
 use taffy::{NodeId, TraversePartialTree};
 
 use crate::motion::{Affine, Motions, Phase};
-use crate::paint::{clips, pose_of};
+use crate::paint::{clips, pose::pose_of};
 use crate::{Listen, Motion, Node, Scene, Variants, Visual};
 
 #[derive(Clone, Copy, Debug, Default)]
