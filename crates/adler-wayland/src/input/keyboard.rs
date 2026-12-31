@@ -135,6 +135,13 @@ impl Keyboard {
 
     fn lookup(&self, keycode: Keycode, repeat: bool) -> impl Iterator<Item = Key> + '_ {
         let modifiers = self.modifiers();
+        let base = self.table.iter().find_map(|table| {
+            let plain = ModifierMask::default();
+            let mut typed = table
+                .lookup(self.components.group, plain, keycode)
+                .into_iter();
+            typed.next()?.char()
+        });
         self.table
             .iter()
             .flat_map(move |table| {
@@ -142,7 +149,9 @@ impl Keyboard {
             })
             .map(move |props| Key {
                 agent: false,
+                code: keycode.to_evdev(),
                 keysym: props.keysym(),
+                base: base.filter(|char| !char.is_control()),
                 text: props
                     .char()
                     .filter(|char| !char.is_control())

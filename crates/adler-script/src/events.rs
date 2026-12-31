@@ -1,4 +1,4 @@
-use adler_scene::{GridFit, Inked, Node, PointerEvent};
+use adler_scene::{Button, GridFit, Inked, Node, PointerAction, PointerEvent};
 
 use smallvec::{SmallVec, smallvec};
 
@@ -29,6 +29,14 @@ pub struct ScreenOutput {
     pub main: bool,
 }
 
+fn number(button: Button) -> f32 {
+    match button {
+        Button::Left => 0.0,
+        Button::Middle => 1.0,
+        Button::Right => 2.0,
+    }
+}
+
 impl Script {
     pub fn pointer(&mut self, event: PointerEvent) -> Result<(), Error> {
         match event {
@@ -46,6 +54,15 @@ impl Script {
             PointerEvent::Menu(node, [x, y]) => self.dispatch(node, "menu", &[x, y]),
             PointerEvent::MiddleClick(node) => self.dispatch(node, "middleclick", &[]),
             PointerEvent::Move(node, [x, y]) => self.dispatch(node, "move", &[x, y]),
+            PointerEvent::Pointer(node, action, [x, y]) => {
+                let (action, button) = match action {
+                    PointerAction::Moved => (0.0, 0.0),
+                    PointerAction::Pressed(button) => (1.0, number(button)),
+                    PointerAction::Released(button) => (2.0, number(button)),
+                    PointerAction::Cancelled => (3.0, 0.0),
+                };
+                self.dispatch(node, "pointer", &[action, button, x, y])
+            }
             PointerEvent::FileHover(node, over) => {
                 self.dispatch(node, "filehover", &[f32::from(u8::from(over))])
             }
@@ -113,7 +130,13 @@ impl Script {
 
     pub fn grid_fit(&mut self, node: Node, fit: GridFit) -> Result<(), Error> {
         let [width, height] = fit.cell;
-        let room = [fit.columns as f32, fit.rows as f32, width, height];
+        let room = [
+            fit.columns as f32,
+            fit.rows as f32,
+            width,
+            height,
+            fit.scale,
+        ];
         self.dispatch(node, "fit", &room)
     }
 

@@ -152,6 +152,9 @@ impl Scene {
         {
             self.other.drag = None;
         }
+        self.other
+            .grab
+            .take_if(|grab| gone_set.contains(&grab.node));
         self.other.pointer_at = self
             .other
             .pointer_at
@@ -165,6 +168,7 @@ impl Scene {
         {
             self.drag = None;
         }
+        self.grab.take_if(|grab| gone_set.contains(&grab.node));
         self.focus = gone(self.focus, &gone_set);
         self.ring = self.ring.filter(|(id, _)| !gone_set.contains(id));
         self.hovered = hovered;

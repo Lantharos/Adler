@@ -465,6 +465,8 @@ fn script_key(key: &adler_wayland::Key, pressed: bool) -> ScriptKey<'_> {
     ScriptKey {
         name: key.keysym.name().unwrap_or_default(),
         text: key.text.as_deref(),
+        code: key.code,
+        base: key.base,
         shift: key.modifiers.shift,
         ctrl: key.modifiers.ctrl,
         alt: key.modifiers.alt,

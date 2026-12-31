@@ -5,6 +5,7 @@ use adler_text::{GlyphAtlas, TextLayout, TextSpan, TextSystem};
 use taffy::prelude::TaffyMaxContent;
 use taffy::{AvailableSpace, NodeId, Size, Style, TaffyTree, TraversePartialTree};
 
+use crate::buttons::Grab;
 use crate::damage::DamageTracker;
 use crate::element::States;
 use crate::grid::{Grid, GridFit, GridView};
@@ -83,6 +84,7 @@ pub(crate) struct OtherPointer {
     pub(crate) pressed: Option<NodeId>,
     pub(crate) pointer_at: Option<(Node, [f32; 2])>,
     pub(crate) drag: Option<Drag>,
+    pub(crate) grab: Option<Grab>,
     pub(crate) inking: Option<NodeId>,
     pub(crate) pen: Option<Pen>,
 }
@@ -98,6 +100,7 @@ pub struct Scene {
     pub(crate) pressed: Option<NodeId>,
     pub(crate) pointer_at: Option<(Node, [f32; 2])>,
     pub(crate) drag: Option<Drag>,
+    pub(crate) grab: Option<Grab>,
     pub(crate) file_target: Option<NodeId>,
     pub(crate) files_at: Option<(Node, [f32; 2])>,
     pub(crate) layout_listeners: Vec<NodeId>,
@@ -154,6 +157,7 @@ impl Scene {
             pressed: None,
             pointer_at: None,
             drag: None,
+            grab: None,
             file_target: None,
             files_at: None,
             layout_listeners: Vec::new(),
@@ -187,6 +191,7 @@ impl Scene {
         swap(&mut self.file_target, &mut self.other.file_target);
         swap(&mut self.files_at, &mut self.other.files_at);
         swap(&mut self.drag, &mut self.other.drag);
+        swap(&mut self.grab, &mut self.other.grab);
         swap(&mut self.inking, &mut self.other.inking);
         swap(&mut self.pen, &mut self.other.pen);
     }

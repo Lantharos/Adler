@@ -1,6 +1,7 @@
 use adler_scene::taffy::prelude::*;
 use adler_scene::{
-    Element, Listen, Node, Pictures, PointerEvent, Scene, TextSystem, Transform, Visual,
+    Button, Element, Listen, Node, Pictures, PointerAction, PointerEvent, Scene, TextSystem,
+    Transform, Visual,
 };
 use adler_text::GlyphAtlas;
 
@@ -179,4 +180,31 @@ fn holding_a_slider_leaves_the_menu_around_it_closed() {
     let (_, slider, menu, released) = hold(sized(50.0).listening(Listen::Drag));
     assert_eq!(menu, None);
     assert_eq!(released, [PointerEvent::DragEnd(slider, [0.0; 2])]);
+}
+
+#[test]
+fn a_view_that_takes_the_mouse_keeps_it_until_every_button_is_up() {
+    let mut scene = Scene::new(Style::default(), Visual::default());
+    let root = scene.root();
+    let grid = scene.add(root, sized(50.0).listening(Listen::Pointer));
+    scene.compute(root, Some((100.0, 100.0)), &mut TextSystem::default());
+    let event = |action, at| Some(PointerEvent::Pointer(grid, action, at));
+
+    scene.pointer_moved(root, 10.0, 10.0);
+    assert_eq!(
+        scene.grab_button(Button::Left),
+        event(PointerAction::Pressed(Button::Left), [10.0, 10.0])
+    );
+    assert_eq!(
+        scene.grab_button(Button::Right),
+        event(PointerAction::Pressed(Button::Right), [10.0, 10.0])
+    );
+    scene.release_button(Button::Left);
+    let moved = scene.pointer_moved(root, 90.0, 70.0);
+    assert!(moved.contains(&event(PointerAction::Moved, [90.0, 70.0]).unwrap()));
+    assert_eq!(
+        scene.release_button(Button::Right),
+        event(PointerAction::Released(Button::Right), [90.0, 70.0])
+    );
+    assert_eq!(scene.grab_button(Button::Left), None);
 }

@@ -50,7 +50,11 @@ pub struct Modifiers {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Key {
     pub agent: bool,
+    /// Which key it is on the keyboard, whatever the layout, as the kernel numbers them.
+    pub code: u32,
     pub keysym: Keysym,
+    /// What the key types without any modifiers.
+    pub base: Option<char>,
     pub text: Option<String>,
     pub modifiers: Modifiers,
     pub repeat: bool,

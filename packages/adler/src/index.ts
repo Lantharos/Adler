@@ -13,7 +13,7 @@ export { keyboardFocus } from "./focus.ts";
 export { batch, createEffect, createMemo, createRoot, createSignal, onCleanup, untrack } from "./signals.ts";
 export { For, type ForProps } from "./keyed.ts";
 export type { Accessor, Setter } from "./signals.ts";
-export type { AdlerNode, Child, CoverProps, DecorationProps, Drag, Files, GivenFiles, GridFit, GridProps, ImageProps, InkProps, InkSample, LayerProps, PopupProps, SheetProps, TextSpan, ViewProps } from "./jsx-runtime.ts";
+export type { AdlerNode, Child, CoverProps, DecorationProps, Drag, Files, GivenFiles, GridFit, GridProps, ImageProps, InkProps, InkSample, LayerProps, PointerInput, PopupProps, SheetProps, TextSpan, ViewProps } from "./jsx-runtime.ts";
 export type { Shadow, Style } from "./style.ts";
 export type { GridView, InkPen, InkTool } from "./host.ts";
 export type { AppAction, AppInfo, Direction, Edge, Key, LayerPlace, Output, Place, Screen, Toplevel, ToplevelAction, Workspaces };
@@ -37,7 +37,7 @@ export {
   type InputSources,
   type Modifiers,
 } from "./inputs.ts";
-export { inhibitShortcuts, lockKeys, shortcut, type LockKeys, type ShortcutHandlers, type ShortcutOptions } from "./shortcuts.ts";
+export { inhibitShortcuts, lockKeys, shortcut, shortcutKey, type LockKeys, type ShortcutHandlers, type ShortcutOptions } from "./shortcuts.ts";
 export { highContrast, scheme, setHighContrast, setPalette, setScheme, tone, withScheme } from "./scheme.ts";
 export type { Color, Scheme, Toned } from "./scheme.ts";
 

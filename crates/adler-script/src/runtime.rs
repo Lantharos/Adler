@@ -23,6 +23,8 @@ use adler_apps::{AppChanges, AppWatch, Apps};
 pub struct ScriptKey<'a> {
     pub name: &'a str,
     pub text: Option<&'a str>,
+    pub code: u32,
+    pub base: Option<char>,
     pub shift: bool,
     pub ctrl: bool,
     pub alt: bool,
@@ -130,6 +132,15 @@ impl Script {
                 None => v8::null(scope).into(),
             };
             set(scope, "text", text);
+            let code = v8::Integer::new_from_unsigned(scope, key.code).into();
+            set(scope, "code", code);
+            let base = match key.base {
+                Some(base) => v8::String::new(scope, base.encode_utf8(&mut [0; 4]))
+                    .expect("one character is short")
+                    .into(),
+                None => v8::null(scope).into(),
+            };
+            set(scope, "base", base);
             let root = v8::Integer::new_from_unsigned(scope, root).into();
             set(scope, "root", root);
             for (field, value) in [

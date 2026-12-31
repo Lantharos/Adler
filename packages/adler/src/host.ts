@@ -82,6 +82,10 @@ export interface LayerPlace {
 export interface Key {
   key: string;
   text: string | null;
+  /** Which key it is on the keyboard, whatever the layout, as the kernel numbers them. */
+  code: number;
+  /** What the key types without any modifiers. */
+  base: string | null;
   shift: boolean;
   ctrl: boolean;
   alt: boolean;
@@ -274,7 +278,7 @@ let ops: unknown[] = [];
 let scheduled = false;
 let nextId = 1;
 type Handler = (...args: number[]) => void;
-export type Listener = "click" | "middleclick" | "drag" | "scroll" | "smoothScroll" | "sideways" | "menu" | "move" | "hover" | "files" | "givefiles" | "layout" | "visibility" | "place";
+export type Listener = "click" | "middleclick" | "drag" | "scroll" | "smoothScroll" | "sideways" | "menu" | "move" | "hover" | "files" | "givefiles" | "layout" | "visibility" | "place" | "pointer";
 
 const popupTargets = new Map<number, string>();
 const handlers = new Map<number, Map<string, Handler>>();

@@ -1,3 +1,4 @@
+import type { Key } from "./host.ts";
 import { createSignal, onCleanup } from "./signals.ts";
 
 export interface ShortcutHandlers {
@@ -49,4 +50,12 @@ export function inhibitShortcuts(): void {
   onCleanup(() => {
     if (!--recording) adler.inhibitShortcuts(false);
   });
+}
+
+const LETTERS = new Map([[16, "qwertyuiop"], [30, "asdfghjkl"], [44, "zxcvbnm"]].flatMap(([first, row]) => [...(row as string)].map((letter, at) => [(first as number) + at, letter] as const)));
+
+/** The key a shortcut means, which is a Latin letter even while the keyboard writes another alphabet. */
+export function shortcutKey({ key, code, base }: Key): string {
+  if (base && base > "\x7f") return LETTERS.get(code) ?? key;
+  return key.length === 1 ? key.toLowerCase() : key;
 }

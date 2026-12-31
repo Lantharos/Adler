@@ -1,5 +1,6 @@
 mod accessibility;
 pub use accessibility::{Accessibility, AccessibleTree};
+mod buttons;
 mod color;
 mod damage;
 mod display;
@@ -36,6 +37,7 @@ pub use ink::{Canvas, InkStyle, InkTool, Inked, Pen, Sample, Stroke, WeakCanvas}
 pub use layer::{LayerKeyboard, LayerPlacement, Level};
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
+pub use buttons::{Button, PointerAction};
 pub use element::{Border, Element, Listen, Transform, Variants, Visual};
 pub use motion::{Jump, MorphEdge, Motion, Spring};
 pub use pictures::{Fit, Image, Picture, Pictures, Source};

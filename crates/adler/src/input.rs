@@ -1,4 +1,4 @@
-use adler_scene::{Pen, PointerEvent};
+use adler_scene::{Button, Pen, PointerEvent};
 use adler_wayland::{InputEvent, Key, PointerButton, SurfaceId, syms};
 
 use crate::Event;
@@ -197,6 +197,7 @@ impl App {
                 (!agent)
                     .then(|| self.bar_menu())
                     .flatten()
+                    .or_else(|| self.scene.grab_button(Button::Right))
                     .or_else(|| self.scene.pointer_menu())
                     .into_iter()
                     .collect()
@@ -204,7 +205,23 @@ impl App {
             InputEvent::PointerButton {
                 button: PointerButton::Middle,
                 pressed: true,
-            } => self.scene.pointer_middle().into_iter().collect(),
+            } => self
+                .scene
+                .grab_button(Button::Middle)
+                .or_else(|| self.scene.pointer_middle())
+                .into_iter()
+                .collect(),
+            InputEvent::PointerButton {
+                button: button @ (PointerButton::Secondary | PointerButton::Middle),
+                pressed: false,
+            } => {
+                let button = if button == PointerButton::Middle {
+                    Button::Middle
+                } else {
+                    Button::Right
+                };
+                self.scene.release_button(button).into_iter().collect()
+            }
             InputEvent::PointerButton {
                 button: button @ (PointerButton::Back | PointerButton::Forward),
                 pressed,
@@ -216,6 +233,8 @@ impl App {
                     } else {
                         syms::XF86Forward
                     },
+                    code: 0,
+                    base: None,
                     modifiers: Default::default(),
                     text: None,
                     repeat: false,

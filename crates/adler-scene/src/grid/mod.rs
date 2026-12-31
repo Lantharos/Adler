@@ -88,6 +88,8 @@ pub struct GridFit {
     pub columns: u32,
     pub rows: u32,
     pub cell: [f32; 2],
+    /// How many pixels of the screen a pixel of the interface is.
+    pub scale: f32,
 }
 
 #[derive(Default)]
@@ -244,11 +246,29 @@ impl Scene {
                 columns: (size.width / cell[0] + 0.01) as u32,
                 rows: (size.height / cell[1] + 0.01) as u32,
                 cell,
+                scale,
             };
             if fit.columns > 0 && fit.rows > 0 && self.grid_fits.insert(id, fit) != Some(fit) {
                 self.new_grid_fits.push((Node(id), fit));
             }
         }
+    }
+
+    /// Where text typed into a view shows up, which in a grid is the cell its cursor is in.
+    pub fn caret_rect(&self, node: Node) -> Option<[f32; 4]> {
+        let rect = self.visible_rect(node)?;
+        let cell = || {
+            let grid = self.grids.get(&self.grid_view(node.0)?.grid)?;
+            let [width, height] = self.grid_fits.get(&node.0)?.cell;
+            let cursor = grid.cursor?;
+            Some([
+                rect[0] + f32::from(cursor.column) * width,
+                rect[1] + f32::from(cursor.row) * height,
+                f32::from(cursor.cells) * width,
+                height,
+            ])
+        };
+        Some(cell().unwrap_or(rect))
     }
 
     /// The grids whose room changed since the last call.

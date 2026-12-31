@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use taffy::NodeId;
 
 use crate::motion::Affine;
-use crate::{Listen, Node, Scene};
+use crate::{Button, Listen, Node, PointerAction, Scene};
 
 const TAP_DURATION: Duration = Duration::from_millis(65);
 const DRAG_THRESHOLD: f32 = 10.0;
@@ -22,6 +22,7 @@ pub enum PointerEvent {
     Menu(Node, [f32; 2]),
     MiddleClick(Node),
     Move(Node, [f32; 2]),
+    Pointer(Node, PointerAction, [f32; 2]),
     FileHover(Node, bool),
     GiveFiles(Node),
     ClickSpan(Node, u32),
@@ -124,7 +125,11 @@ impl Scene {
     }
 
     pub fn hover_position(&self, root: Node) -> Option<[f32; 2]> {
-        if self.pressed.is_some() || self.drag.is_some() || self.inking.is_some() {
+        if self.pressed.is_some()
+            || self.drag.is_some()
+            || self.inking.is_some()
+            || self.grab.is_some()
+        {
             return None;
         }
         let (surface, point) = self.pointer_at?;
@@ -153,6 +158,7 @@ impl Scene {
         {
             events.push(PointerEvent::Move(Node(id), local));
         }
+        events.extend(self.pointer_over());
         events.extend(self.hover_span());
         let position = self.content_point(root, [x, y]);
         let Some(drag) = &mut self.drag else {
@@ -230,6 +236,7 @@ impl Scene {
         if let Some(id) = self.inking.take() {
             self.end_ink(id);
         }
+        events.extend(self.cancel_grab());
         self.cancel_pointer_press();
         events
     }
@@ -269,9 +276,17 @@ impl Scene {
             return Vec::new();
         }
         if pressed {
-            self.press_hovered();
             self.clear_selection(self.pointer_root());
+            if !self.touching
+                && let Some(event) = self.grab_button(Button::Left)
+            {
+                return vec![event];
+            }
+            self.press_hovered();
             return self.start_drag().into_iter().collect();
+        }
+        if let Some(event) = self.release_button(Button::Left) {
+            return vec![event];
         }
         let released = self.pressed.take();
         self.restyle(released);
@@ -395,13 +410,13 @@ impl Scene {
             .filter(|&id| self.listens(id, Listen::Click))
     }
 
-    fn listens(&self, id: NodeId, listen: Listen) -> bool {
+    pub(crate) fn listens(&self, id: NodeId, listen: Listen) -> bool {
         self.tree
             .get_node_context(id)
             .is_some_and(|data| data.states.listens.has(listen))
     }
 
-    fn listener(&self, listen: Listen) -> Option<NodeId> {
+    pub(crate) fn listener(&self, listen: Listen) -> Option<NodeId> {
         self.listener_above(self.hovered, listen)
     }
 

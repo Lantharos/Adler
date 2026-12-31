@@ -107,7 +107,9 @@ mod tests {
             .filter_map(|&keysym| {
                 compose.press(Key {
                     agent: false,
+                    code: 0,
                     keysym,
+                    base: None,
                     text: keysym.char().map(String::from),
                     modifiers: Modifiers::default(),
                     repeat: false,

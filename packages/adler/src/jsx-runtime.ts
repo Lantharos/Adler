@@ -59,6 +59,14 @@ function describe(id: number, props: AccessibleProps, stop?: Stop) {
   else apply(info);
 }
 
+export interface PointerInput {
+  action: "move" | "press" | "release" | "cancel";
+  /** The one pressed or let go of. */
+  button?: "left" | "middle" | "right";
+  x: number;
+  y: number;
+}
+
 export interface ViewProps extends AccessibleProps {
   popupTarget?: string;
   class?: string;
@@ -74,6 +82,8 @@ export interface ViewProps extends AccessibleProps {
   onScroll?: (delta: number, sideways: number) => void;
   onMenu?: (x: number, y: number) => void;
   onMove?: (x: number, y: number) => void;
+  /** Takes the mouse with all its buttons for itself, also outside this view while one is held. */
+  onPointer?: (event: PointerInput) => void;
   onHover?: (hovered: boolean) => void;
   /** Which of the `spans` of a clickable text the pointer is on. */
   onSpanHover?: (span: number | undefined) => void;
@@ -205,6 +215,8 @@ export interface GridFit {
   rows: number;
   cellWidth: number;
   cellHeight: number;
+  /** How many pixels of the screen a pixel of the interface is. */
+  scale: number;
 }
 
 export interface GridProps {
@@ -287,6 +299,7 @@ function view(props: ViewProps): AdlerNode {
   }
   if (onMenu) host.on(id, "menu", onMenu);
   if (onMove) host.on(id, "move", onMove);
+  if (props.onPointer) listenToPointer(id, props.onPointer);
   if (onHover) host.on(id, "hover", (entered) => onHover(entered === 1));
   if (onFiles) host.takeFiles(id, (over) => onFiles.hover?.(over), onFiles.drop);
   if (givesFiles) host.giveFiles(id, givesFiles);
@@ -333,6 +346,16 @@ function listenToFocus(id: number, props: ViewProps): Stop | undefined {
   };
   addStop(id, stop);
   return stop;
+}
+
+const ACTIONS = ["move", "press", "release", "cancel"] as const;
+const BUTTONS = ["left", "middle", "right"] as const;
+
+function listenToPointer(id: number, listener: (event: PointerInput) => void) {
+  host.on(id, "pointer", (action, button, x, y) => {
+    const pressing = action === 1 || action === 2;
+    listener({ action: ACTIONS[action]!, button: pressing ? BUTTONS[button] : undefined, x, y });
+  });
 }
 
 function listenToDrag(id: number, drag: Drag) {
@@ -467,7 +490,7 @@ function grid(props: GridProps): AdlerNode {
   applyStyle(id, props);
   if (typeof view === "function") createEffect(() => host.grid(id, view()));
   else host.grid(id, view);
-  if (onFit) host.handle(id, "fit", (columns, rows, cellWidth, cellHeight) => onFit({ columns, rows, cellWidth, cellHeight }));
+  if (onFit) host.handle(id, "fit", (columns, rows, cellWidth, cellHeight, scale) => onFit({ columns, rows, cellWidth, cellHeight, scale }));
   return { id };
 }
 
