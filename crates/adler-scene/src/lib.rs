@@ -6,6 +6,7 @@ mod damage;
 mod display;
 mod element;
 mod focus;
+mod graph;
 mod grid;
 mod ink;
 mod interaction;
@@ -26,9 +27,10 @@ pub use adler_text::{
 };
 pub use color::Color;
 pub use display::{
-    Batch, BatchKind, DisplayList, GlassArea, GlassDrop, GlassMaterial, GlassScheme, GlyphQuad,
-    ImageQuad, LensArea, PopupJoin, PreviewArea, Quad, Rounding,
+    Batch, BatchKind, Curve, DisplayList, GlassArea, GlassDrop, GlassMaterial, GlassScheme,
+    GlyphQuad, ImageQuad, LensArea, PopupJoin, PreviewArea, Quad, Rounding,
 };
+pub use graph::{GraphLine, GraphView};
 pub use grid::{
     GridCaret, GridCell, GridCursor, GridCursorShape, GridFit, GridLayer, GridLine, GridPicture,
     GridRow, GridUpdate, GridView,

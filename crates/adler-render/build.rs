@@ -9,7 +9,7 @@ fn main() {
     let common_path = "shaders/common.wgsl";
     println!("cargo::rerun-if-changed={common_path}");
     let common = fs::read_to_string(common_path).expect("shader source is readable");
-    for name in ["quad", "glyph", "image"] {
+    for name in ["quad", "glyph", "image", "curve"] {
         let path = format!("shaders/{name}.wgsl");
         println!("cargo::rerun-if-changed={path}");
         let source =

@@ -56,6 +56,7 @@ impl Scene {
                     accessibility: None,
                     ink: None,
                     grid: None,
+                    graph: None,
                     spills: false,
                 },
             )

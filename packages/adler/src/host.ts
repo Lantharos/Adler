@@ -29,6 +29,7 @@ const enum Op {
   Selectable = 22,
   SelectAll = 23,
   Grid = 24,
+  Graph = 25,
 }
 
 export interface InkPen {
@@ -58,6 +59,30 @@ export interface GridView {
   fontSize: number;
   lineHeight?: number;
   caret?: "solid" | "hollow" | "hidden";
+}
+
+/** A line through numbers, from the oldest to the newest. */
+export interface GraphLine {
+  /** What is null leaves a gap. */
+  values: ArrayLike<number | null>;
+  color: string;
+  /** How strongly the color fills what is under the line, from 0 to 1. */
+  fill?: number;
+}
+
+/** Numbers that keep arriving, drawn as lines. */
+export interface GraphView {
+  /** The first is on top. */
+  lines: GraphLine[];
+  /** How many values there is room for. */
+  points: number;
+  /** The value at the top. */
+  most: number;
+  /** How many values ever arrived, by which the lines know how far to slide. */
+  count: number;
+  width?: number;
+  /** Whether the lines slide along as values arrive. */
+  slides?: boolean;
 }
 
 export type Edge = "top" | "right" | "bottom" | "left";
@@ -376,6 +401,11 @@ export const host = {
   },
   grid(id: number, view: GridView) {
     ops.push(Op.Grid, id, view.source, view.fontFamily ?? "", view.fontSize, view.lineHeight ?? 1.3, view.caret ?? "solid");
+    scheduleFlush();
+  },
+  graph(id: number, view: GraphView) {
+    ops.push(Op.Graph, id, view.points, view.most, view.count, view.width ?? 1.75, view.slides ?? true, view.lines.length);
+    for (const { values, color, fill } of view.lines) ops.push(color, fill ?? 0, Float32Array.from(values, (value) => value ?? NaN));
     scheduleFlush();
   },
   selectAll(id: number) {

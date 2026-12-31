@@ -79,6 +79,17 @@ pub struct Quad {
     pub shape: [f32; 4],
 }
 
+/// A piece of a line that is one height at its left, another at its right, and bends between them.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct Curve {
+    pub rect: [f32; 4],
+    /// At the left, towards the middle and at the right, from the top of `rect`, then half the line's width.
+    pub heights: [f32; 4],
+    pub color: [f32; 4],
+    pub shape: [f32; 4],
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct GlyphQuad {
@@ -120,6 +131,7 @@ impl Rounding {
 pub enum BatchKind {
     Quads,
     Glyphs,
+    Curves,
     Image(u64),
 }
 
@@ -136,6 +148,7 @@ pub struct DisplayList {
     pub quads: Vec<Quad>,
     pub glyphs: Vec<GlyphQuad>,
     pub images: Vec<ImageQuad>,
+    pub curves: Vec<Curve>,
     pub textures: Vec<Image>,
     pub canvases: Vec<Canvas>,
     pub batches: Vec<Batch>,
@@ -162,6 +175,11 @@ impl DisplayList {
     pub(crate) fn push_glyph(&mut self, glyph: GlyphQuad) {
         self.extend(BatchKind::Glyphs, self.glyphs.len());
         self.glyphs.push(glyph);
+    }
+
+    pub(crate) fn push_curve(&mut self, curve: Curve) {
+        self.extend(BatchKind::Curves, self.curves.len());
+        self.curves.push(curve);
     }
 
     pub(crate) fn push_image(&mut self, image: &Image, quad: ImageQuad) {
@@ -205,6 +223,7 @@ impl Default for DisplayList {
             quads: Vec::new(),
             glyphs: Vec::new(),
             images: Vec::new(),
+            curves: Vec::new(),
             textures: Vec::new(),
             canvases: Vec::new(),
             batches: Vec::new(),

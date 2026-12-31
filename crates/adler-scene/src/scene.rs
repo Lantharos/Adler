@@ -8,6 +8,7 @@ use taffy::{AvailableSpace, NodeId, Size, Style, TaffyTree, TraversePartialTree}
 use crate::buttons::Grab;
 use crate::damage::DamageTracker;
 use crate::element::States;
+use crate::graph::GraphView;
 use crate::grid::{Grid, GridFit, GridView};
 use crate::ink::{Ink, Inked, Pen};
 use crate::interaction::Group;
@@ -42,6 +43,7 @@ pub(crate) struct NodeData {
     pub(crate) preview: Option<u32>,
     pub(crate) ink: Option<Box<Ink>>,
     pub(crate) grid: Option<GridView>,
+    pub(crate) graph: Option<Box<GraphView>>,
     pub(crate) spills: bool,
 }
 
@@ -121,7 +123,7 @@ pub struct Scene {
     pub(crate) hovered_span: Option<(NodeId, u32)>,
     pub(crate) touching: bool,
     still: bool,
-    reduced: bool,
+    pub(crate) reduced: bool,
     square: bool,
 }
 
@@ -142,6 +144,7 @@ impl Scene {
                     accessibility: None,
                     ink: None,
                     grid: None,
+                    graph: None,
                     spills: false,
                 },
             )

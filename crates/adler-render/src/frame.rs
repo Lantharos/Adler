@@ -17,6 +17,7 @@ pub(crate) struct Frame {
     pub(crate) quads: HostBuffer,
     pub(crate) glyphs: HostBuffer,
     pub(crate) images: HostBuffer,
+    pub(crate) curves: HostBuffer,
     pub(crate) staging: Staging,
     pub(crate) canvas: Staging,
     pub(crate) upload: Staging,
@@ -73,6 +74,11 @@ impl Frame {
                 INITIAL_INSTANCE_BYTES,
                 vk::BufferUsageFlags::VERTEX_BUFFER,
             )?,
+            curves: HostBuffer::new(
+                gpu,
+                INITIAL_INSTANCE_BYTES,
+                vk::BufferUsageFlags::VERTEX_BUFFER,
+            )?,
             staging: Staging::new(gpu)?,
             canvas: Staging::new(gpu)?,
             upload: Staging::new(gpu)?,
@@ -96,6 +102,7 @@ impl Frame {
         self.quads.destroy(gpu);
         self.glyphs.destroy(gpu);
         self.images.destroy(gpu);
+        self.curves.destroy(gpu);
         self.staging.destroy(gpu);
         self.canvas.destroy(gpu);
         self.upload.destroy(gpu);

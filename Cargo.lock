@@ -132,6 +132,7 @@ dependencies = [
  "adler-apps",
  "adler-engine",
  "adler-scene",
+ "bytemuck",
  "smallvec",
  "v8",
 ]

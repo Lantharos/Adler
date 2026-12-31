@@ -519,6 +519,11 @@ impl Script {
                         scene.set_grid(node, view);
                     }
                 }
+                Op::Graph(id, view) => {
+                    if let Some(&node) = self.nodes.get(&id) {
+                        scene.set_graph(node, view);
+                    }
+                }
                 Op::Reshape => scene.reshape(),
                 Op::Represent(id, toplevel) => {
                     if let Some(&node) = self.nodes.get(&id) {

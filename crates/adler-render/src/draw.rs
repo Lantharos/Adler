@@ -128,6 +128,7 @@ impl Draw<'_> {
                     }
                     let (pipeline, buffer) = match batch.kind {
                         BatchKind::Quads => (self.pipelines.quad, self.frame.quads.buffer),
+                        BatchKind::Curves => (self.pipelines.curve, self.frame.curves.buffer),
                         BatchKind::Glyphs => {
                             if bound != Some(BoundTexture::Atlas) {
                                 self.bind(self.atlas.view, self.atlas.sampler);

@@ -218,6 +218,9 @@ impl Renderer {
         frame
             .images
             .write(&self.gpu, bytemuck::cast_slice(&list.images))?;
+        frame
+            .curves
+            .write(&self.gpu, bytemuck::cast_slice(&list.curves))?;
         frame.begin(&self.gpu)?;
         self.textures
             .prepare(&self.gpu, frame.cmd, &mut frame.upload, list, submits)?;

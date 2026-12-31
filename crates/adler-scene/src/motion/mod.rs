@@ -14,7 +14,8 @@ use std::time::{Duration, Instant};
 use foldhash::HashMap;
 use taffy::NodeId;
 
-use crate::Color;
+use crate::graph::Slide;
+use crate::{Color, GraphView};
 
 pub(crate) use affine::{Affine, bounds};
 use animated::Animated;
@@ -87,6 +88,7 @@ pub(crate) struct Motions {
     pub(crate) lifted: Option<NodeId>,
     morphs: HashMap<String, Morph>,
     jumps: HashMap<String, Jumping>,
+    graphs: HashMap<NodeId, Slide>,
     generation: u64,
     now: Instant,
     still: bool,
@@ -101,6 +103,7 @@ impl Default for Motions {
             lifted: None,
             morphs: HashMap::default(),
             jumps: HashMap::default(),
+            graphs: HashMap::default(),
             generation: 0,
             now: Instant::now(),
             still: false,
@@ -260,6 +263,21 @@ impl Motions {
         jumping.shown
     }
 
+    /// How many steps a graph is behind its newest value, and the value at its top.
+    pub(crate) fn graph(&mut self, id: NodeId, view: &GraphView, reduced: bool) -> (f32, f32) {
+        if self.still || reduced || !view.slides {
+            return (0.0, view.most);
+        }
+        let now = self.now;
+        let slide = self
+            .graphs
+            .entry(id)
+            .or_insert_with(|| Slide::at(view, now));
+        slide.seen = self.generation;
+        slide.aim(view, now);
+        slide.state(now)
+    }
+
     pub(crate) fn finish(&mut self) {
         let generation = self.generation;
         self.nodes
@@ -269,6 +287,7 @@ impl Motions {
             .retain(|_, place| place.slide.seen == generation);
         self.morphs.retain(|_, morph| morph.seen == generation);
         self.jumps.retain(|_, jumping| jumping.seen == generation);
+        self.graphs.retain(|_, slide| slide.seen == generation);
     }
 
     pub(crate) fn moving(&self) -> bool {
@@ -277,6 +296,7 @@ impl Motions {
             || self.places.values().any(|place| place.slide.moving())
             || self.morphs.values().any(Morph::moving)
             || !self.jumps.is_empty()
+            || self.graphs.values().any(|slide| slide.moving(self.now))
     }
 
     pub(crate) fn shown(&self, id: NodeId, motion: &Motion) -> Pose {

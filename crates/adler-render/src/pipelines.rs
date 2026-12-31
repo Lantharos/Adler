@@ -1,7 +1,7 @@
 use std::io::Cursor;
 use std::mem::size_of;
 
-use adler_scene::{GlyphQuad, ImageQuad, PopupJoin, Quad, Rounding};
+use adler_scene::{Curve, GlyphQuad, ImageQuad, PopupJoin, Quad, Rounding};
 use ash::vk;
 use ash::vk::TaggedStructure;
 
@@ -11,6 +11,7 @@ use crate::gpu::Gpu;
 const QUAD_SPIRV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/quad.spv"));
 const GLYPH_SPIRV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/glyph.spv"));
 const IMAGE_SPIRV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/image.spv"));
+const CURVE_SPIRV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/curve.spv"));
 
 pub(crate) const FRAME_CONSTANTS_SIZE: u32 = 16;
 pub(crate) const JOIN_OFFSET: u32 = FRAME_CONSTANTS_SIZE + size_of::<Rounding>() as u32;
@@ -24,6 +25,7 @@ pub(crate) struct Pipelines {
     pub(crate) quad: vk::Pipeline,
     pub(crate) glyph: vk::Pipeline,
     pub(crate) image: vk::Pipeline,
+    pub(crate) curve: vk::Pipeline,
 }
 
 impl Pipelines {
@@ -63,14 +65,16 @@ impl Pipelines {
         let made = |spirv, stride, attributes| {
             move || pipeline(gpu, layout, format, spirv, stride, attributes)
         };
-        let (quad, glyph, image) = std::thread::scope(|scope| {
+        let (quad, glyph, curve, image) = std::thread::scope(|scope| {
             let quad = scope.spawn(made(QUAD_SPIRV, size_of::<Quad>(), 4));
             let glyph = scope.spawn(made(GLYPH_SPIRV, size_of::<GlyphQuad>(), 4));
+            let curve = scope.spawn(made(CURVE_SPIRV, size_of::<Curve>(), 4));
             let image = made(IMAGE_SPIRV, size_of::<ImageQuad>(), 5)();
-            (quad.join(), glyph.join(), image)
+            (quad.join(), glyph.join(), curve.join(), image)
         });
         let quad = quad.expect("making a pipeline doesn't panic")?;
         let glyph = glyph.expect("making a pipeline doesn't panic")?;
+        let curve = curve.expect("making a pipeline doesn't panic")?;
         let image = image?;
         Ok(Self {
             set_layout,
@@ -78,6 +82,7 @@ impl Pipelines {
             quad,
             glyph,
             image,
+            curve,
         })
     }
 
@@ -86,6 +91,7 @@ impl Pipelines {
             gpu.device.destroy_pipeline(self.quad, None);
             gpu.device.destroy_pipeline(self.glyph, None);
             gpu.device.destroy_pipeline(self.image, None);
+            gpu.device.destroy_pipeline(self.curve, None);
             gpu.device.destroy_pipeline_layout(self.layout, None);
             gpu.device
                 .destroy_descriptor_set_layout(self.set_layout, None);

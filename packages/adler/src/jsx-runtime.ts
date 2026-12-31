@@ -1,4 +1,4 @@
-import { host, type GridView, type InkTool, type Key, type LayerPlace, type Span } from "./host.ts";
+import { host, type GraphLine, type GraphView, type GridView, type InkTool, type Key, type LayerPlace, type Span } from "./host.ts";
 import { adopt, isText } from "./children.ts";
 import { addGroup, addReveal, addStop, focusEnabled, openLayer, setMark, type Stop } from "./focus.ts";
 import { resolve, tone, toned, type Color } from "./scheme.ts";
@@ -228,6 +228,17 @@ export interface GridProps {
   onFit?: (fit: GridFit) => void;
 }
 
+export interface DrawnLine extends Omit<GraphLine, "color"> {
+  color: Color;
+}
+
+export interface GraphProps {
+  class?: string;
+  classes?: Style;
+  style?: Style | (() => Style);
+  view: () => Omit<GraphView, "lines"> & { lines: DrawnLine[] };
+}
+
 export interface TextSpan extends Omit<Span, "color"> {
   color?: Color;
 }
@@ -247,6 +258,7 @@ export declare namespace JSX {
     sheet: SheetProps;
     ink: InkProps;
     grid: GridProps;
+    graph: GraphProps;
   }
   interface ElementChildrenAttribute {
     children: {};
@@ -264,6 +276,7 @@ export function jsx<P>(type: keyof JSX.IntrinsicElements | Component<P>, props: 
   if (type === "sheet") return sheet(props as SheetProps);
   if (type === "ink") return ink(props as InkProps);
   if (type === "grid") return grid(props as GridProps);
+  if (type === "graph") return graph(props as GraphProps);
   return view(props as ViewProps);
 }
 
@@ -492,6 +505,16 @@ function grid(props: GridProps): AdlerNode {
   if (typeof view === "function") createEffect(() => host.grid(id, view()));
   else host.grid(id, view);
   if (onFit) host.handle(id, "fit", (columns, rows, cellWidth, cellHeight, scale) => onFit({ columns, rows, cellWidth, cellHeight, scale }));
+  return { id };
+}
+
+function graph(props: GraphProps): AdlerNode {
+  const id = host.create();
+  applyStyle(id, props);
+  createEffect(() => {
+    const view = props.view();
+    host.graph(id, { ...view, lines: view.lines.map((line) => ({ ...line, color: tone(line.color) })) });
+  });
   return { id };
 }
 

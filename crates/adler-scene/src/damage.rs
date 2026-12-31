@@ -24,6 +24,7 @@ pub(crate) struct NodeMark {
     quads: usize,
     glyphs: usize,
     images: usize,
+    curves: usize,
     batches: usize,
 }
 
@@ -42,6 +43,7 @@ impl DamageTracker {
             quads: list.quads.len(),
             glyphs: list.glyphs.len(),
             images: list.images.len(),
+            curves: list.curves.len(),
             batches: list.batches.len(),
         }
     }
@@ -57,6 +59,7 @@ impl DamageTracker {
         let quads = &list.quads[mark.quads..];
         let glyphs = &list.glyphs[mark.glyphs..];
         let images = &list.images[mark.images..];
+        let curves = &list.curves[mark.curves..];
         let mut hasher = FixedState::default().build_hasher();
         bytemuck::cast_slice::<_, u8>(quads).hash(&mut hasher);
         if let Some(join) = &list.join
@@ -83,6 +86,7 @@ impl DamageTracker {
                 }
             }
         }
+        bytemuck::cast_slice::<_, u8>(curves).hash(&mut hasher);
         if let Some((rect, opacity)) = covered {
             bytemuck::bytes_of(&rect).hash(&mut hasher);
             opacity.to_bits().hash(&mut hasher);
@@ -102,6 +106,11 @@ impl DamageTracker {
                 images
                     .iter()
                     .map(|image| bounds(image.rect, [image.shape[2], image.shape[3]])),
+            )
+            .chain(
+                curves
+                    .iter()
+                    .map(|curve| bounds(curve.rect, [curve.shape[2], curve.shape[3]])),
             )
             .chain(covered.map(|(rect, _)| rect))
             .map(Region::covering)

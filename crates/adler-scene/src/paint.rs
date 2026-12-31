@@ -272,6 +272,17 @@ impl Painter<'_> {
             }
         }
 
+        if visible && let Some(graph) = &data.graph {
+            let slide = self.motions.graph(id, graph, scene.reduced);
+            graph.paint(
+                &mut self.list,
+                pixels(rect, scale),
+                drawn.affine,
+                (drawn.opacity, scale),
+                slide,
+            );
+        }
+
         if visible
             && let Some(text) = &data.text
             && let Some(text_layout) = &text.layout

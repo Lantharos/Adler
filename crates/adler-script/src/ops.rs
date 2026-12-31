@@ -1,6 +1,6 @@
 use adler_scene::{
-    Align, Color, Fit, FluidTarget, GridCaret, GridView, InkStyle, InkTool, LayerKeyboard,
-    LayerPlacement, Level, Listen, Node, PopupPlacement, Scene, Side, family,
+    Align, Color, Fit, FluidTarget, GraphLine, GraphView, GridCaret, GridView, InkStyle, InkTool,
+    LayerKeyboard, LayerPlacement, Level, Listen, Node, PopupPlacement, Scene, Side, family,
 };
 
 use crate::props::{Props, RichText, parse_color};
@@ -29,6 +29,7 @@ pub(crate) enum Op {
     Ink(u32, Option<InkTool>),
     ShowInk(u32, Vec<u32>, bool),
     Grid(u32, GridView),
+    Graph(u32, GraphView),
     Focus(u32, u32, Option<Color>),
     Square(bool),
     Reshape,
@@ -481,10 +482,54 @@ pub(crate) fn decode<'s>(
                     },
                 )
             }
+            25 => {
+                let mut values = [v8::undefined(scope).into(); 6];
+                for value in &mut values {
+                    if let Some(given) = next(scope, &mut index) {
+                        *value = given;
+                    }
+                }
+                let [points, most, count, width, slides, lines] = values;
+                let mut drawn = Vec::new();
+                for _ in 0..lines.uint32_value(scope).unwrap_or_default() {
+                    let (Some(color), Some(fill), Some(values)) = (
+                        next(scope, &mut index),
+                        next(scope, &mut index),
+                        next(scope, &mut index),
+                    ) else {
+                        break;
+                    };
+                    drawn.push(GraphLine {
+                        values: floats(values),
+                        color: parse_color(&color.to_rust_string_lossy(scope)).unwrap_or_default(),
+                        fill: fill.number_value(scope).unwrap_or_default() as f32,
+                    });
+                }
+                Op::Graph(
+                    first,
+                    GraphView {
+                        lines: drawn,
+                        points: points.uint32_value(scope).unwrap_or_default(),
+                        most: most.number_value(scope).unwrap_or_default() as f32,
+                        count: count.uint32_value(scope).unwrap_or_default(),
+                        width: width.number_value(scope).unwrap_or_default() as f32,
+                        slides: slides.boolean_value(scope),
+                    },
+                )
+            }
             _ => break,
         };
         ops.push(op);
     }
+}
+
+fn floats(values: v8::Local<v8::Value>) -> Vec<f32> {
+    let Ok(values) = v8::Local::<v8::Float32Array>::try_from(values) else {
+        return Vec::new();
+    };
+    let mut floats = vec![0.0; values.length()];
+    values.copy_contents(bytemuck::cast_slice_mut(&mut floats));
+    floats
 }
 
 #[derive(Clone, Copy)]
