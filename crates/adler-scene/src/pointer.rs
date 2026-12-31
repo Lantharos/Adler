@@ -236,7 +236,10 @@ impl Scene {
     }
 
     pub fn pointer_scroll(&self, delta: [f32; 2]) -> Option<PointerEvent> {
-        let id = self.listener(Listen::Scroll)?;
+        let sideways = delta[0].abs() > delta[1].abs();
+        let id = self.lineage(self.hovered).into_iter().find(|&id| {
+            self.listens(id, Listen::Scroll) && (sideways || !self.listens(id, Listen::Sideways))
+        })?;
         Some(PointerEvent::Scroll(Node(id), delta))
     }
 

@@ -100,6 +100,7 @@ pub(crate) fn decode<'s>(
                         "drag" => Listen::Drag,
                         "scroll" => Listen::Scroll,
                         "smoothScroll" => Listen::SmoothScroll,
+                        "sideways" => Listen::Sideways,
                         "menu" => Listen::Menu,
                         "middleclick" => Listen::MiddleClick,
                         "move" => Listen::Move,

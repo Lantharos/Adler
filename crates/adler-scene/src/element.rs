@@ -107,6 +107,7 @@ pub enum Listen {
     Drag,
     Scroll,
     SmoothScroll,
+    Sideways,
     Menu,
     Hover,
     Files,

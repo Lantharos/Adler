@@ -67,6 +67,8 @@ export interface ViewProps extends AccessibleProps {
   onMiddleClick?: () => void;
   onDrag?: Drag;
   smoothScroll?: boolean;
+  /** Only takes scrolling that goes sideways, and leaves the rest to the view around it. */
+  sideways?: boolean;
   onScroll?: (delta: number, sideways: number) => void;
   onMenu?: (x: number, y: number) => void;
   onMove?: (x: number, y: number) => void;
@@ -249,6 +251,7 @@ function view(props: ViewProps): AdlerNode {
   if (onScroll) {
     host.on(id, "scroll", onScroll);
     if (props.smoothScroll) host.listen(id, "smoothScroll");
+    if (props.sideways) host.listen(id, "sideways");
   }
   if (onMenu) host.on(id, "menu", onMenu);
   if (onMove) host.on(id, "move", onMove);

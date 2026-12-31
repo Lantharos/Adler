@@ -247,7 +247,7 @@ let ops: unknown[] = [];
 let scheduled = false;
 let nextId = 1;
 type Handler = (...args: number[]) => void;
-export type Listener = "click" | "middleclick" | "drag" | "scroll" | "smoothScroll" | "menu" | "move" | "hover" | "files" | "givefiles" | "layout" | "visibility" | "place";
+export type Listener = "click" | "middleclick" | "drag" | "scroll" | "smoothScroll" | "sideways" | "menu" | "move" | "hover" | "files" | "givefiles" | "layout" | "visibility" | "place";
 
 const popupTargets = new Map<number, string>();
 const handlers = new Map<number, Map<string, Handler>>();

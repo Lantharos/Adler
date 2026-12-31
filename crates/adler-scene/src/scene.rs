@@ -335,20 +335,20 @@ impl Scene {
                     inputs,
                     style,
                     |_, _| 0.0,
-                    |known, available| {
+                    |_, available| {
                         let Some(layout) =
                             data.and_then(|data| data.text.as_mut()?.layout.as_mut())
                         else {
                             return Size::ZERO;
                         };
-                        layout.fit(known.width.or(match available.width {
+                        layout.fit(match available.width {
                             AvailableSpace::Definite(width) => Some(width.max(0.0)),
                             AvailableSpace::MinContent => Some(0.0),
                             AvailableSpace::MaxContent => None,
-                        }));
+                        });
                         Size {
-                            width: known.width.unwrap_or(layout.width().ceil()),
-                            height: known.height.unwrap_or(layout.height().ceil()),
+                            width: layout.width().ceil(),
+                            height: layout.height().ceil(),
                         }
                     },
                 )
