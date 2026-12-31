@@ -183,6 +183,7 @@ pub fn run_script(
                         script.free_memory();
                     }
                 }
+                Event::WindowFocus(focused) => script.window_focus(focused)?,
                 Event::Workspaces(count, active) => script.workspaces(count, active)?,
                 Event::BoardNote(id, x, y) => script.emit(
                     "board-note",

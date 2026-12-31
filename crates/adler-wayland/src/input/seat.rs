@@ -58,6 +58,7 @@ impl Dispatch<wl_seat::WlSeat, ()> for State {
             }
             state.keyboard.leave();
             state.keyboard_surface = None;
+            state.changes.focus = true;
         }
     }
 }
@@ -158,10 +159,12 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
             }
             wl_keyboard::Event::Enter { surface, .. } => {
                 state.keyboard_surface = state.surface_ids.get(&surface.id()).copied();
+                state.changes.focus = true;
                 compose::prepare();
             }
             wl_keyboard::Event::Leave { .. } => {
                 state.changes.blurred = state.keyboard_surface.take();
+                state.changes.focus = true;
                 state.keyboard.leave();
             }
             _ => {}

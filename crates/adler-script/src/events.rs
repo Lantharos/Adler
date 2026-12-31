@@ -204,6 +204,12 @@ impl Script {
         })
     }
 
+    pub fn window_focus(&mut self, focused: bool) -> Result<(), Error> {
+        self.call("windowFocusEvent", |scope| {
+            smallvec![v8::Boolean::new(scope, focused).into()]
+        })
+    }
+
     pub fn workspaces(&mut self, count: u32, active: u32) -> Result<(), Error> {
         self.call("workspacesEvent", |scope| {
             smallvec![

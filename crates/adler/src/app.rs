@@ -43,6 +43,7 @@ pub enum Event {
     InputSources,
     InputMode,
     Displays(bool),
+    WindowFocus(bool),
     Modifiers(Modifiers),
     Workspaces(u32, u32),
     BoardNote(u32, i32, i32),
@@ -145,6 +146,7 @@ pub struct App {
     pub(crate) holding_menu: bool,
     pub(crate) bar: BarPointer,
     pub(crate) layer_hidden: bool,
+    focused: bool,
     pub(crate) hover_stale: bool,
     pub(crate) glides: [Option<crate::scroll::Glide>; 2],
     pub(crate) zooming: bool,
@@ -207,6 +209,7 @@ impl App {
             bar: BarPointer::default(),
             agent_giving: false,
             layer_hidden: false,
+            focused: false,
             hover_stale: false,
             glides: [None, None],
             zooming: false,
@@ -328,6 +331,11 @@ impl App {
             && let Some(shown) = self.surfaces.get(&id)
         {
             events.push(Event::Blur(shown.root));
+        }
+        let focused = self.window.keyboard_surface().is_some();
+        if changes.focus && focused != self.focused {
+            self.focused = focused;
+            events.push(Event::WindowFocus(focused));
         }
         for (id, color) in changes.sheet_colors {
             if let Some(shown) = self.surfaces.get(&id) {
