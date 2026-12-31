@@ -24,7 +24,10 @@ const OOM_SCORE: &[u8] = b"200";
 const DISPLAY: &str = "WAYLAND_DISPLAY";
 const RESTORE_WINDOWS: &str = "SABINE_RESTORE_WINDOWS";
 const OWN_IDS: &str = "com.lantharos.";
-const OWN_PROGRAMS: &str = "/usr/lib/sabine/com.lantharos.";
+const OWN_PROGRAMS: [&str; 2] = [
+    "/usr/lib/luft/apps/com.lantharos.",
+    "/usr/lib/sabine/com.lantharos.",
+];
 const OWN_PATH: &str = "/usr/local/bin:/usr/bin";
 const OWN_LAUNCHER: &str = "/usr/libexec/luft-launch";
 
@@ -56,9 +59,11 @@ fn own_program(app_id: &str, program: &str) -> Option<PathBuf> {
         .flatten()
         .or_else(|| programs::find(program, &programs::path_folders()))?;
     let own = named
-        || found
-            .canonicalize()
-            .is_ok_and(|program| program.to_string_lossy().starts_with(OWN_PROGRAMS));
+        || found.canonicalize().is_ok_and(|program| {
+            OWN_PROGRAMS
+                .iter()
+                .any(|own| program.to_string_lossy().starts_with(own))
+        });
     own.then_some(found)
 }
 
