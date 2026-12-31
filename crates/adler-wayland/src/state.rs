@@ -18,6 +18,7 @@ use wayland_protocols::wp::cursor_shape::v1::client::{
 use crate::Changes;
 use crate::activation::LostApp;
 use crate::idle::IdleWatches;
+use crate::inhibit::ShortcutInhibit;
 use crate::input::copy::Clipboard;
 use crate::input::drop::Drops;
 use crate::input::give::Given;
@@ -122,6 +123,7 @@ pub(crate) struct State {
     pub(crate) swipes: Option<Swipes>,
     pub(crate) motion: Motion,
     pub(crate) shortcuts: Option<Shortcuts>,
+    pub(crate) inhibit: Option<ShortcutInhibit>,
     pub(crate) idle: Option<IdleWatches>,
     pub(crate) overlaps: Option<OverlapWatches>,
     pub(crate) input_mode: InputMode,
@@ -181,6 +183,7 @@ impl State {
             motion: Motion::Full,
             input_sources: None,
             shortcuts: None,
+            inhibit: None,
             idle: None,
             overlaps: None,
             input_mode: InputMode::default(),

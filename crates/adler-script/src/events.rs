@@ -49,6 +49,10 @@ impl Script {
             PointerEvent::FileHover(node, over) => {
                 self.dispatch(node, "filehover", &[f32::from(u8::from(over))])
             }
+            PointerEvent::ClickSpan(node, span) => self.dispatch(node, "click", &[span as f32]),
+            PointerEvent::HoverSpan(node, span) => {
+                self.dispatch(node, "spanhover", &[span.map_or(-1.0, |span| span as f32)])
+            }
             PointerEvent::GiveFiles(node) => self.dispatch(node, "givefiles", &[]),
         }
     }
@@ -373,6 +377,16 @@ impl Script {
                 v8::String::new(scope, text)
                     .expect("clipboard data is bounded")
                     .into(),
+            ]
+        })
+    }
+
+    pub fn selected(&mut self, text: &str) -> Result<(), Error> {
+        self.call("selected", |scope| {
+            smallvec![
+                v8::String::new(scope, text)
+                    .expect("a selection fits in a string")
+                    .into()
             ]
         })
     }

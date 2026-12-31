@@ -293,8 +293,22 @@ impl Painter<'_> {
             } else {
                 (content, scale, drawn.affine)
             };
+            self.selected(
+                id,
+                content,
+                scale,
+                &Drawn {
+                    affine: glyph_transform,
+                    opacity: drawn.opacity,
+                },
+            );
             let list = &mut self.list;
             let color = drawn.fade(typography.color);
+            let colors: Vec<_> = text
+                .colors
+                .iter()
+                .map(|own| own.map_or(color, |own| drawn.fade(own)))
+                .collect();
             let emit_foreground = |list: &mut DisplayList, placed: PlacedGlyph| match placed.glyph {
                 Rasterized::Mask(glyph) => {
                     let size = [glyph.width as f32, glyph.height as f32];
@@ -303,7 +317,7 @@ impl Painter<'_> {
                     list.push_glyph(GlyphQuad {
                         rect,
                         uv: [glyph.u as f32, glyph.v as f32, size[0], size[1]],
-                        color,
+                        color: placed.span.map_or(color, |span| colors[span]),
                         turn: [cos, sin, 0.0, 0.0],
                     });
                 }

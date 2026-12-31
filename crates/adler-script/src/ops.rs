@@ -3,12 +3,15 @@ use adler_scene::{
     Listen, Node, PopupPlacement, Scene, Side,
 };
 
-use crate::props::{Props, parse_color};
+use crate::props::{Props, RichText, parse_color};
 
 pub(crate) enum Op {
     Create(u32),
     Style(u32, Box<Props>),
     Text(u32, String),
+    RichText(u32, Box<RichText>),
+    Selectable(u32, Color),
+    SelectAll(u32),
     Append(u32, u32),
     Insert(u32, u32, u32),
     Remove(u32),
@@ -438,6 +441,20 @@ pub(crate) fn decode<'s>(
                 Op::Focus(first, ring, parse_color(&color.to_rust_string_lossy(scope)))
             }
             20 => Op::Square(first != 0),
+            21 => {
+                let Some(spans) = next(scope, &mut index) else {
+                    break;
+                };
+                Op::RichText(first, Box::new(RichText::decode(scope, spans)))
+            }
+            22 => {
+                let Some(color) = next(scope, &mut index) else {
+                    break;
+                };
+                let color = parse_color(&color.to_rust_string_lossy(scope));
+                Op::Selectable(first, color.unwrap_or_default())
+            }
+            23 => Op::SelectAll(first),
             _ => break,
         };
         ops.push(op);

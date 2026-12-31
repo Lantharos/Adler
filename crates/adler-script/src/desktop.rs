@@ -65,6 +65,7 @@ pub enum Request {
     },
     ConsumeHeld(u32, u32),
     UnbindShortcut(u32),
+    InhibitShortcuts(bool),
     WatchIdle {
         id: u32,
         milliseconds: u32,

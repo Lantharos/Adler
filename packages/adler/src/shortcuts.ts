@@ -1,4 +1,4 @@
-import { createSignal } from "./signals.ts";
+import { createSignal, onCleanup } from "./signals.ts";
 
 export interface ShortcutHandlers {
   pressed?(output: string | undefined, consumeHeldModifiers: () => void): void;
@@ -39,4 +39,14 @@ export function shortcut(accelerator: string, on: ShortcutHandlers, options: Sho
     handlers.delete(id);
     adler.unbindShortcut(id);
   };
+}
+
+let recording = 0;
+
+/** Lets the window receive keys the desktop uses itself, such as Super, until whatever called it goes away. */
+export function inhibitShortcuts(): void {
+  if (!recording++) adler.inhibitShortcuts(true);
+  onCleanup(() => {
+    if (!--recording) adler.inhibitShortcuts(false);
+  });
 }

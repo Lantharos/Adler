@@ -2,12 +2,13 @@ use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
 
 use parley::{
-    Alignment, AlignmentOptions, FontContext, FontFamilyName, FontWeight, GenericFamily, Layout,
-    LayoutContext, Line, LineHeight, PositionedLayoutItem, StyleProperty,
+    Alignment, AlignmentOptions, FontContext, FontFamilyName, FontStyle, FontWeight, GenericFamily,
+    Layout, LayoutContext, Line, LineHeight, PositionedLayoutItem, StyleProperty,
 };
 
 use crate::atlas::{Face, GlyphAtlas};
 use crate::ink::{Ink, ink_of};
+use crate::span::{TextSpan, Within};
 
 const ELLIPSIS: &str = "…";
 
@@ -91,8 +92,8 @@ impl Default for TextStyle {
 pub struct TextSystem {
     scale: f32,
     fonts: FontContext,
-    layouts: LayoutContext<()>,
-    ellipses: Vec<(TextStyle, Arc<Layout<()>>)>,
+    layouts: LayoutContext<Within>,
+    ellipses: Vec<(TextStyle, Arc<Layout<Within>>)>,
 }
 
 impl Default for TextSystem {
@@ -112,8 +113,8 @@ impl TextSystem {
         self.ellipses.clear();
     }
 
-    pub fn layout(&mut self, text: &str, style: TextStyle) -> TextLayout {
-        let layout = self.shape(text, style);
+    pub fn layout(&mut self, text: &str, style: TextStyle, spans: &[TextSpan]) -> TextLayout {
+        let layout = self.shape(text, style, spans);
         let unconstrained_width = layout.width();
         TextLayout {
             layout,
@@ -126,19 +127,19 @@ impl TextSystem {
         }
     }
 
-    fn ellipsis(&mut self, style: TextStyle) -> Arc<Layout<()>> {
+    fn ellipsis(&mut self, style: TextStyle) -> Arc<Layout<Within>> {
         if let Some((_, known)) = self.ellipses.iter().find(|(known, _)| *known == style) {
             return known.clone();
         }
         if self.ellipses.len() == MAX_CACHED_ELLIPSES {
             self.ellipses.clear();
         }
-        let shaped = Arc::new(self.shape(ELLIPSIS, style));
+        let shaped = Arc::new(self.shape(ELLIPSIS, style, &[]));
         self.ellipses.push((style, shaped.clone()));
         shaped
     }
 
-    fn shape(&mut self, text: &str, style: TextStyle) -> Layout<()> {
+    fn shape(&mut self, text: &str, style: TextStyle, spans: &[TextSpan]) -> Layout<Within> {
         let size = style.size * self.scale;
         let mut builder = self
             .layouts
@@ -175,6 +176,24 @@ impl TextSystem {
             }
             (false, false) => {}
         }
+        for (index, span) in spans.iter().enumerate() {
+            let range = || span.range.clone();
+            builder.push(StyleProperty::Brush(Within(index as u32 + 1)), range());
+            if let Some(weight) = span.weight {
+                builder.push(StyleProperty::FontWeight(FontWeight::new(weight)), range());
+            }
+            if span.italic {
+                builder.push(StyleProperty::FontStyle(FontStyle::Italic), range());
+            }
+            if span.mono {
+                let mono = FontFamilyName::Generic(GenericFamily::Monospace);
+                builder.push(
+                    StyleProperty::FontFamily(parley::FontFamily::Single(mono)),
+                    range(),
+                );
+                builder.push(StyleProperty::FontFeatures(PLAIN_CODE.into()), range());
+            }
+        }
         let mut layout = builder.build(text);
         let alignment = match style.align {
             TextAlign::Start => Alignment::Start,
@@ -188,16 +207,18 @@ impl TextSystem {
 }
 
 pub struct PlacedGlyph {
+    /// The span the glyph belongs to, if any.
+    pub span: Option<usize>,
     pub x: f32,
     pub y: f32,
     pub glyph: crate::Rasterized,
 }
 
 pub struct TextLayout {
-    layout: Layout<()>,
-    ellipsis: Option<Arc<Layout<()>>>,
+    pub(crate) layout: Layout<Within>,
+    ellipsis: Option<Arc<Layout<Within>>>,
     middle: bool,
-    max_width: Option<f32>,
+    pub(crate) max_width: Option<f32>,
     aligned_in: f32,
     unconstrained_width: f32,
     align: TextAlign,
@@ -211,7 +232,7 @@ impl TextLayout {
         }
     }
 
-    fn cut(&self) -> Option<(f32, Line<'_, ()>)> {
+    fn cut(&self) -> Option<(f32, Line<'_, Within>)> {
         let ellipsis = self.ellipsis.as_ref()?.lines().next()?;
         let max_width = self.max_width?;
         (self.layout.width() > max_width).then_some((max_width, ellipsis))
@@ -234,7 +255,7 @@ impl TextLayout {
         }
     }
 
-    fn shift(&self) -> f32 {
+    pub(crate) fn shift(&self) -> f32 {
         let Some(width) = self.max_width else {
             return 0.0;
         };
@@ -368,7 +389,7 @@ enum Kept {
 
 /// Places the glyphs of a line that are kept, and says where they end on the side that was cut.
 fn place_line(
-    line: &Line<'_, ()>,
+    line: &Line<'_, Within>,
     origin: (f32, f32),
     scale: f32,
     kept: Kept,
@@ -388,7 +409,9 @@ fn place_line(
             run.run().font(),
             bytemuck::cast_slice(run.run().normalized_coords()),
             run.run().font_size() * scale,
+            run.run().synthesis().skew(),
         );
+        let span = (run.style().brush.0 as usize).checked_sub(1);
         for glyph in run.positioned_glyphs() {
             match kept {
                 Kept::All => {}
@@ -408,6 +431,7 @@ fn place_line(
             };
             let [left, top] = rasterized.offset();
             place(PlacedGlyph {
+                span,
                 x: column + left,
                 y: y - top,
                 glyph: rasterized,
@@ -428,6 +452,7 @@ mod tests {
                 align,
                 ..TextStyle::default()
             },
+            &[],
         );
         for &width in widths {
             layout.fit(Some(width));
@@ -451,6 +476,7 @@ mod tests {
                 truncate: Truncate::End,
                 ..TextStyle::default()
             },
+            &[],
         );
         layout.fit(Some(width));
         let mut placed = Vec::new();

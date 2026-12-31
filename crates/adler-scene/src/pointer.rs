@@ -24,6 +24,8 @@ pub enum PointerEvent {
     Move(Node, [f32; 2]),
     FileHover(Node, bool),
     GiveFiles(Node),
+    ClickSpan(Node, u32),
+    HoverSpan(Node, Option<u32>),
 }
 
 pub(crate) struct Tap {
@@ -43,7 +45,14 @@ pub(crate) struct Drag {
     start: [f32; 2],
     samples: VecDeque<(Instant, [f32; 2])>,
     moved: bool,
-    gives_files: bool,
+    kind: DragKind,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum DragKind {
+    Reports,
+    GivesFiles,
+    Selects,
 }
 
 impl Drag {
@@ -144,20 +153,59 @@ impl Scene {
         {
             events.push(PointerEvent::Move(Node(id), local));
         }
+        events.extend(self.hover_span());
         let position = self.content_point(root, [x, y]);
         let Some(drag) = &mut self.drag else {
             return events;
         };
         let offset = drag.follow(position);
-        if !drag.gives_files {
-            events.push(PointerEvent::DragMove(Node(drag.node), offset));
-            return events;
-        }
-        if drag.moved {
-            events.push(PointerEvent::GiveFiles(Node(drag.node)));
+        let (kind, node) = (drag.kind, drag.node);
+        if kind == DragKind::Reports {
+            events.push(PointerEvent::DragMove(Node(node), offset));
+        } else if kind == DragKind::Selects {
+            self.extend_selection(root, [x, y]);
+        } else if drag.moved {
+            events.push(PointerEvent::GiveFiles(Node(node)));
             self.cancel_pointer_press();
         }
         events
+    }
+
+    pub(crate) fn selects(&self) -> bool {
+        self.drag
+            .as_ref()
+            .is_some_and(|drag| drag.kind == DragKind::Selects)
+    }
+
+    /// Whether what presses next is a finger, which scrolls rather than selects.
+    pub fn set_touching(&mut self, touching: bool) {
+        self.touching = touching;
+    }
+
+    fn span_under(&self, id: NodeId) -> Option<u32> {
+        let text = self.text(id).filter(|text| !text.spans.is_empty())?;
+        let at = self.in_text(id, self.local(id)?);
+        let layout = text.layout.as_ref()?;
+        text.spans
+            .iter()
+            .position(|span| {
+                layout
+                    .behind(span.range.clone())
+                    .any(|[x, y, w, h]| (x..x + w).contains(&at[0]) && (y..y + h).contains(&at[1]))
+            })
+            .map(|index| index as u32)
+    }
+
+    fn hover_span(&mut self) -> Option<PointerEvent> {
+        let under = self
+            .listener(Listen::Click)
+            .and_then(|id| Some((id, self.span_under(id)?)));
+        let left = std::mem::replace(&mut self.hovered_span, under);
+        if left == under {
+            return None;
+        }
+        let (id, span) = under.map_or((left?.0, None), |(id, span)| (id, Some(span)));
+        Some(PointerEvent::HoverSpan(Node(id), span))
     }
 
     pub fn cancel_pointer_press(&mut self) {
@@ -167,8 +215,13 @@ impl Scene {
 
     pub fn pointer_left(&mut self) -> Vec<PointerEvent> {
         self.pointer_at = None;
+        self.hovered_span = None;
         let mut events = self.set_hovered(None);
-        if let Some(drag) = self.drag.take().filter(|drag| !drag.gives_files) {
+        if let Some(drag) = self
+            .drag
+            .take()
+            .filter(|drag| drag.kind == DragKind::Reports)
+        {
             events.push(PointerEvent::DragCancel(Node(drag.node)));
         }
         if let Some(id) = self.inking.take() {
@@ -214,6 +267,7 @@ impl Scene {
         }
         if pressed {
             self.press_hovered();
+            self.clear_selection(self.pointer_root());
             return self.start_drag().into_iter().collect();
         }
         let released = self.pressed.take();
@@ -223,8 +277,11 @@ impl Scene {
             .click_target(released)
             .filter(|_| !drag.as_ref().is_some_and(|drag| drag.moved))
             .filter(|&id| self.click_target(self.hovered) == Some(id))
-            .map(|id| PointerEvent::Click(Node(id)));
-        drag.filter(|drag| !drag.gives_files)
+            .map(|id| match self.span_under(id) {
+                Some(span) => PointerEvent::ClickSpan(Node(id), span),
+                None => PointerEvent::Click(Node(id)),
+            });
+        drag.filter(|drag| drag.kind == DragKind::Reports)
             .map(|drag| PointerEvent::DragEnd(Node(drag.node), drag.velocity()))
             .into_iter()
             .chain(clicked)
@@ -350,11 +407,18 @@ impl Scene {
     }
 
     fn start_drag(&mut self) -> Option<PointerEvent> {
-        let id = self
-            .lineage(self.hovered)
-            .into_iter()
-            .find(|&id| self.listens(id, Listen::Drag) || self.listens(id, Listen::GiveFiles))?;
-        let gives_files = !self.listens(id, Listen::Drag);
+        let id = self.lineage(self.hovered).into_iter().find(|&id| {
+            self.listens(id, Listen::Drag)
+                || self.listens(id, Listen::GiveFiles)
+                || (self.listens(id, Listen::Select) && !self.touching)
+        })?;
+        let kind = if self.listens(id, Listen::Drag) {
+            DragKind::Reports
+        } else if self.listens(id, Listen::GiveFiles) {
+            DragKind::GivesFiles
+        } else {
+            DragKind::Selects
+        };
         let (root, point) = self.pointer_at?;
         let start = self.content_point(root, point);
         let [x, y] = self.local(id)?;
@@ -364,9 +428,12 @@ impl Scene {
             start,
             samples: VecDeque::from([(Instant::now(), start)]),
             moved: false,
-            gives_files,
+            kind,
         });
-        if gives_files {
+        if kind == DragKind::Selects {
+            self.begin_selection(id, root, point);
+        }
+        if kind != DragKind::Reports {
             return None;
         }
         Some(PointerEvent::DragStart(Node(id), [x, y, width, height]))

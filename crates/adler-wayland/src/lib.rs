@@ -1,5 +1,6 @@
 mod activation;
 mod idle;
+mod inhibit;
 mod input;
 mod input_mode;
 mod motion;

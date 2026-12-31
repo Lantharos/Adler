@@ -314,6 +314,14 @@ impl Window {
         }
     }
 
+    pub fn inhibit_shortcuts(&mut self, on: bool) {
+        let qh = self.queue.handle();
+        if let Some(inhibit) = &mut self.state.inhibit {
+            let main = &self.panes[&SurfaceId::MAIN].surface;
+            inhibit.set(on, main, &self.globals.seat, &qh);
+        }
+    }
+
     pub fn consume_held(&self, id: u32, serial: u32) {
         if let Some(shortcuts) = &self.state.shortcuts {
             shortcuts.consume_held(id, serial);
@@ -324,6 +332,11 @@ impl Window {
         if let Some(shortcuts) = &mut self.state.shortcuts {
             shortcuts.unbind(id);
         }
+    }
+
+    /// Whether a finger is on the screen.
+    pub fn touching(&self) -> bool {
+        self.state.touch.down()
     }
 
     pub fn displays_on(&self) -> bool {

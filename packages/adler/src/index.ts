@@ -1,6 +1,7 @@
 export { fluidCloseMs } from "./jsx-runtime.ts";
 import { host, type AppAction, type AppInfo, type Edge, type Key, type LayerPlace, type Output, type Place, type Screen, type Toplevel, type ToplevelAction, type Direction, type Workspaces } from "./host.ts";
-import { nodes, type Child } from "./jsx-runtime.ts";
+import { nodes } from "./children.ts";
+import type { Child } from "./jsx-runtime.ts";
 export { showInk } from "./jsx-runtime.ts";
 import { listenModifiers, type Modifiers } from "./inputs.ts";
 import { onCleanup, untrack } from "./signals.ts";
@@ -12,12 +13,13 @@ export { keyboardFocus } from "./focus.ts";
 export { batch, createEffect, createMemo, createRoot, createSignal, onCleanup, untrack } from "./signals.ts";
 export { For, type ForProps } from "./keyed.ts";
 export type { Accessor, Setter } from "./signals.ts";
-export type { AdlerNode, Child, CoverProps, DecorationProps, Drag, Files, GivenFiles, ImageProps, InkProps, InkSample, LayerProps, PopupProps, SheetProps, ViewProps } from "./jsx-runtime.ts";
+export type { AdlerNode, Child, CoverProps, DecorationProps, Drag, Files, GivenFiles, ImageProps, InkProps, InkSample, LayerProps, PopupProps, SheetProps, TextSpan, ViewProps } from "./jsx-runtime.ts";
 export type { Shadow, Style } from "./style.ts";
 export type { InkPen, InkTool } from "./host.ts";
 export type { AppAction, AppInfo, Direction, Edge, Key, LayerPlace, Output, Place, Screen, Toplevel, ToplevelAction, Workspaces };
 export { activateWorkspace, app, appRunning, apps, controlToplevel, copyFile, cursor, displaysOn, feed, focusLayer, forgetImage, hideLayer, launch, launching, open, measureToplevels, onWorkspacePointed, outputs, post, onCloseRequest, requestClose, quit, refreshHover, revealSession, run, screen, setAppLanguage, showLayer, spawn, stepWorkspace, symbol, toplevels, windowAction, workspaces, type Cursor, type Margin } from "./desktop.ts";
 export { copyText, pasteText, copyFiles, pasteFiles, canPasteFiles } from "./clipboard.ts";
+export { selectAll, selectedText } from "./selection.ts";
 export { textInput, type Composition, type EditedText } from "./textInput.ts";
 export { measureText, setTextScale, textScale, type Measured } from "./text.ts";
 export { holds, places, type PlacedView } from "./places.ts";
@@ -35,7 +37,7 @@ export {
   type InputSources,
   type Modifiers,
 } from "./inputs.ts";
-export { lockKeys, shortcut, type LockKeys, type ShortcutHandlers, type ShortcutOptions } from "./shortcuts.ts";
+export { inhibitShortcuts, lockKeys, shortcut, type LockKeys, type ShortcutHandlers, type ShortcutOptions } from "./shortcuts.ts";
 export { highContrast, scheme, setHighContrast, setPalette, setScheme, tone, withScheme } from "./scheme.ts";
 export type { Color, Scheme, Toned } from "./scheme.ts";
 

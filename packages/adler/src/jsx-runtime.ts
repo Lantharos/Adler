@@ -1,7 +1,8 @@
-import { host, type InkTool, type Key, type LayerPlace } from "./host.ts";
+import { host, type InkTool, type Key, type LayerPlace, type Span } from "./host.ts";
+import { adopt, isText } from "./children.ts";
 import { addGroup, addReveal, addStop, focusEnabled, openLayer, setMark, type Stop } from "./focus.ts";
 import { resolve, tone, toned, type Color } from "./scheme.ts";
-import { createEffect, createSignal, untrack, type Accessor } from "./signals.ts";
+import { createEffect, untrack } from "./signals.ts";
 import type { Style } from "./style.ts";
 
 export interface AdlerNode {
@@ -63,7 +64,8 @@ export interface ViewProps extends AccessibleProps {
   class?: string;
   classes?: Style;
   style?: Style | (() => Style);
-  onClick?: () => void;
+  /** The span is the one of `spans` that was clicked. */
+  onClick?: (span?: number) => void;
   onMiddleClick?: () => void;
   onDrag?: Drag;
   smoothScroll?: boolean;
@@ -73,6 +75,8 @@ export interface ViewProps extends AccessibleProps {
   onMenu?: (x: number, y: number) => void;
   onMove?: (x: number, y: number) => void;
   onHover?: (hovered: boolean) => void;
+  /** Which of the `spans` of a clickable text the pointer is on. */
+  onSpanHover?: (span: number | undefined) => void;
   onFiles?: Files;
   givesFiles?: () => GivenFiles;
   onVisibility?: (visible: boolean) => void;
@@ -94,6 +98,10 @@ export interface ViewProps extends AccessibleProps {
   onFocusKey?: (key: Key) => boolean | void;
   /** Scrolls what lies between these distances from this view's top into sight. */
   onReveal?: (top: number, bottom: number) => void;
+  /** The text of this view in pieces that can look different. Takes the place of its children. */
+  spans?: TextSpan[] | (() => TextSpan[]);
+  /** Lets the text in this view be selected, marked in this color. */
+  selectable?: Color;
   children?: Child;
 }
 
@@ -191,6 +199,10 @@ export interface InkProps {
   onErased?: (strokes: number[]) => void;
 }
 
+export interface TextSpan extends Omit<Span, "color"> {
+  color?: Color;
+}
+
 type Component<P> = (props: P) => Child;
 
 export declare namespace JSX {
@@ -264,10 +276,25 @@ function view(props: ViewProps): AdlerNode {
   if (onLayout) host.on(id, "layout", onLayout);
   if (props.placed) host.listen(id, "place");
   represents?.forEach((toplevel) => host.represent(id, toplevel));
-  if (isText(children)) host.text(id, String(children));
+  if (props.onSpanHover) host.handle(id, "spanhover", (span) => props.onSpanHover!(span < 0 ? undefined : span));
+  if (props.selectable) markSelectable(id, props.selectable);
+  if (props.spans) spell(id, props.spans);
+  else if (isText(children)) host.text(id, String(children));
   else adopt(id, children);
   if (props.focusScope && focusEnabled()) openLayer(id, true);
   return { id };
+}
+
+function markSelectable(id: number, color: Color) {
+  if (typeof color === "string") host.selectable(id, color);
+  else createEffect(() => host.selectable(id, tone(color)));
+}
+
+function spell(id: number, spans: TextSpan[] | (() => TextSpan[])) {
+  createEffect(() => {
+    const read = typeof spans === "function" ? spans() : spans;
+    host.richText(id, read.map((span) => ({ ...span, color: span.color && tone(span.color) })));
+  });
 }
 
 function listenToFocus(id: number, props: ViewProps): Stop | undefined {
@@ -418,94 +445,4 @@ function ink(props: InkProps): AdlerNode {
 
 export function showInk(node: AdlerNode, strokes: number[], shown: boolean) {
   host.showInk(node.id, strokes, shown);
-}
-
-function adopt(parent: number, child: Child) {
-  if (typeof child === "function") region(parent, child);
-  else if (Array.isArray(child)) child.forEach((part) => adopt(parent, part));
-  else nodes(child).forEach((node) => host.append(parent, node));
-}
-
-/** What a child holds in order: nodes, and the reactive pieces that each follow what they read on their own. */
-type Part = number | Accessor<Part[]>;
-
-function parts(child: Child): Part[] {
-  if (Array.isArray(child)) return child.flatMap(parts);
-  if (typeof child === "function") return [piece(child)];
-  return nodes(child);
-}
-
-function piece(read: () => Child): Accessor<Part[]> {
-  const [held, hold] = createSignal<Part[]>([]);
-  let text: number | null = null;
-  createEffect(() => {
-    const value = read();
-    if (isText(value) && text !== null) {
-      host.text(text, String(value));
-      return;
-    }
-    const next = parts(value);
-    text = isText(value) ? (next[0] as number) : null;
-    hold(next);
-  });
-  return held;
-}
-
-function flatten(list: Part[]): number[] {
-  return list.flatMap((part) => (typeof part === "function" ? flatten(part()) : part));
-}
-
-function region(parent: number, read: () => Child) {
-  const end = host.create();
-  host.style(end, { display: "none" });
-  host.append(parent, end);
-  let current: number[] = [];
-  let textNode: number | null = null;
-  const show = (next: number[]) => {
-    const nextSet = new Set(next);
-    const keptOrder: number[] = [];
-    for (const child of current) {
-      if (nextSet.has(child)) keptOrder.push(child);
-      else host.remove(child);
-    }
-    let anchor = end;
-    let keptCursor = keptOrder.length - 1;
-    for (let index = next.length - 1; index >= 0; index--) {
-      const child = next[index]!;
-      if (keptCursor >= 0 && keptOrder[keptCursor] === child) {
-        keptCursor--;
-      } else {
-        host.insert(parent, child, anchor);
-      }
-      anchor = child;
-    }
-    current = next;
-  };
-  createEffect(() => {
-    const value = read();
-    if (isText(value) && textNode !== null) {
-      host.text(textNode, String(value));
-      return;
-    }
-    const list = parts(value);
-    if (list.every((part) => typeof part === "number")) show(list);
-    else createEffect(() => show(flatten(list)));
-    textNode = isText(value) ? current[0]! : null;
-  });
-}
-
-export function nodes(child: Child): number[] {
-  if (child === null || child === undefined || child === "" || typeof child === "boolean") return [];
-  if (Array.isArray(child)) return child.flatMap(nodes);
-  if (typeof child === "function") return nodes(child());
-  if (isText(child)) {
-    const id = host.create();
-    host.text(id, String(child));
-    return [id];
-  }
-  return [child.id];
-}
-
-function isText(child: Child): child is string | number {
-  return (typeof child === "string" && child !== "") || typeof child === "number";
 }

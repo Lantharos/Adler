@@ -176,6 +176,7 @@ impl App {
                     }
                     self.bar_button(pressed);
                 }
+                self.scene.set_touching(self.window.touching() && !agent);
                 self.scene.pointer_button(pressed)
             }
             InputEvent::TouchHeld => {

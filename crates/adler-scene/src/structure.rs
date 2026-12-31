@@ -5,7 +5,9 @@ use taffy::{NodeId, Style, TraversePartialTree};
 use crate::element::ElementText;
 use crate::pictures::Shown;
 use crate::scene::{NodeData, Text};
-use crate::{Element, Motion, Node, Picture, Pictures, Scene, Source, Typography, Visual};
+use adler_text::TextSpan;
+
+use crate::{Color, Element, Motion, Node, Picture, Pictures, Scene, Source, Typography, Visual};
 
 impl Scene {
     pub fn create(&mut self, element: Element) -> Node {
@@ -30,6 +32,8 @@ impl Scene {
                 },
                 Some(Text {
                     content,
+                    spans: Vec::new(),
+                    colors: Vec::new(),
                     layout: None,
                     offset: [0.0; 2],
                 }),
@@ -119,6 +123,8 @@ impl Scene {
             self.tree.remove(id).expect("node belongs to this scene");
         }
         self.text_nodes.retain(|id| !gone_set.contains(id));
+        self.selecting.forget(|id| gone_set.contains(&id));
+        self.hovered_span = self.hovered_span.filter(|(id, _)| !gone_set.contains(id));
         self.shown_pictures.retain(|id, _| !gone_set.contains(id));
         self.layout_listeners.retain(|id| !gone_set.contains(id));
         self.visibility.retain(|id, _| !gone_set.contains(id));
@@ -244,18 +250,42 @@ impl Scene {
     }
 
     pub fn set_text(&mut self, node: Node, content: &str) {
+        self.set_rich_text(node, content, Vec::new(), Vec::new());
+    }
+
+    /// Sets a text whose spans can look different, each with its own color.
+    pub fn set_rich_text(
+        &mut self,
+        node: Node,
+        content: &str,
+        spans: Vec<TextSpan>,
+        colors: Vec<Option<Color>>,
+    ) {
         match &mut self.data_mut(node).text {
-            Some(text) if text.content == content => return,
-            Some(text) => text.content = content.to_owned(),
+            Some(text) if text.content == content && text.spans == spans => {
+                if text.colors != colors {
+                    text.colors = colors;
+                    self.touch(node.0);
+                }
+                return;
+            }
+            Some(text) => {
+                text.content = content.to_owned();
+                text.spans = spans;
+                text.colors = colors;
+            }
             slot @ None => {
                 *slot = Some(Text {
                     content: content.to_owned(),
+                    spans,
+                    colors,
                     layout: None,
                     offset: [0.0; 2],
                 });
                 self.text_nodes.push(node.0);
             }
         }
+        self.selecting.forget(|id| id == node.0);
         self.relayout_text(node);
     }
 

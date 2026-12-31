@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::time::Instant;
 
-use adler_text::{GlyphAtlas, TextLayout, TextSystem};
+use adler_text::{GlyphAtlas, TextLayout, TextSpan, TextSystem};
 use taffy::prelude::TaffyMaxContent;
 use taffy::{AvailableSpace, NodeId, Size, Style, TaffyTree, TraversePartialTree};
 
@@ -14,6 +14,7 @@ use crate::paint::{Painter, Placement};
 use crate::pictures::Shown;
 use crate::pointer::{Drag, Tap};
 use crate::popup::PopupPlacement;
+use crate::selection::Selecting;
 use crate::typography::{ResolvedTypography, share_of_room};
 use crate::{Color, DisplayList, GlassMaterial, Motion, Picture, Pictures, Typography, Visual};
 
@@ -22,6 +23,8 @@ pub struct Node(pub(crate) NodeId);
 
 pub(crate) struct Text {
     pub(crate) content: String,
+    pub(crate) spans: Vec<TextSpan>,
+    pub(crate) colors: Vec<Option<Color>>,
     pub(crate) layout: Option<TextLayout>,
     pub(crate) offset: [f32; 2],
 }
@@ -105,6 +108,9 @@ pub struct Scene {
     pub(crate) pen: Option<Pen>,
     pub(crate) focus: Option<NodeId>,
     pub(crate) ring: Option<(NodeId, Color)>,
+    pub(crate) selecting: Selecting,
+    pub(crate) hovered_span: Option<(NodeId, u32)>,
+    pub(crate) touching: bool,
     still: bool,
     reduced: bool,
     square: bool,
@@ -153,6 +159,9 @@ impl Scene {
             pen: None,
             focus: None,
             ring: None,
+            selecting: Default::default(),
+            hovered_span: None,
+            touching: false,
             still: false,
             reduced: false,
             square: false,
@@ -328,7 +337,7 @@ impl Scene {
                     .text
                     .as_mut()
                     .expect("checked above");
-                text.layout = Some(text_system.layout(&text.content, style));
+                text.layout = Some(text_system.layout(&text.content, style, &text.spans));
             }
         }
         let available = match size {

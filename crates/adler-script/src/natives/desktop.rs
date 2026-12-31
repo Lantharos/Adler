@@ -8,6 +8,10 @@ pub(super) fn natives<'s>(
         ("shortcut", v8::Function::new(scope, shortcut)),
         ("consumeHeld", v8::Function::new(scope, consume_held)),
         ("unbindShortcut", v8::Function::new(scope, unbind_shortcut)),
+        (
+            "inhibitShortcuts",
+            v8::Function::new(scope, inhibit_shortcuts),
+        ),
         ("idle", v8::Function::new(scope, watch_idle)),
         ("unwatchIdle", v8::Function::new(scope, unwatch_idle)),
         ("overlap", v8::Function::new(scope, watch_overlap)),
@@ -74,6 +78,15 @@ fn unbind_shortcut(
     if let Some(id) = arguments.get(0).uint32_value(scope) {
         request(scope, Request::UnbindShortcut(id));
     }
+}
+
+fn inhibit_shortcuts(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    _: v8::ReturnValue,
+) {
+    let on = arguments.get(0).boolean_value(scope);
+    request(scope, Request::InhibitShortcuts(on));
 }
 
 fn watch_idle(

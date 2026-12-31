@@ -1,3 +1,4 @@
+use crate::span::Within;
 use parley::{Layout, PositionedLayoutItem};
 use skrifa::instance::{LocationRef, NormalizedCoord, Size};
 use skrifa::outline::{DrawSettings, OutlinePen};
@@ -68,7 +69,7 @@ impl OutlinePen for Pen<'_> {
     fn close(&mut self) {}
 }
 
-pub(crate) fn ink_of(layout: &Layout<()>) -> Ink {
+pub(crate) fn ink_of(layout: &Layout<Within>) -> Ink {
     let mut bounds = Bounds::EMPTY;
     for line in layout.lines() {
         for item in line.items() {

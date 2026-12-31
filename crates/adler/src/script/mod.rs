@@ -268,6 +268,7 @@ pub fn run_script(
                 ),
                 Request::ConsumeHeld(id, serial) => app.window_mut().consume_held(id, serial),
                 Request::UnbindShortcut(id) => app.window_mut().unbind_shortcut(id),
+                Request::InhibitShortcuts(on) => app.window_mut().inhibit_shortcuts(on),
                 Request::WatchIdle { id, milliseconds } => {
                     app.window_mut().watch_idle(id, milliseconds)
                 }
@@ -404,6 +405,10 @@ pub fn run_script(
             return app.finish();
         }
         script.apply(app.scene());
+        if let Some(text) = app.scene().take_selected() {
+            script.selected(&text)?;
+            script.apply(app.scene());
+        }
         present(&mut app, &mut script)?;
         if let Some(node) = focusing.and_then(|id| script.node(id)) {
             app.focus_root(node);

@@ -15,10 +15,11 @@ mod pointer;
 mod popup;
 mod region;
 mod scene;
+mod selection;
 mod structure;
 mod typography;
 
-pub use adler_text::{FontFamily, Fonts, Ink, TextAlign, TextSystem, Truncate, family};
+pub use adler_text::{FontFamily, Fonts, Ink, TextAlign, TextSpan, TextSystem, Truncate, family};
 pub use color::Color;
 pub use display::{
     Batch, BatchKind, DisplayList, GlassArea, GlassDrop, GlassMaterial, GlassScheme, GlyphQuad,

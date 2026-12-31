@@ -117,6 +117,7 @@ pub enum Listen {
     MiddleClick,
     Place,
     Visibility,
+    Select,
 }
 
 impl Listen {

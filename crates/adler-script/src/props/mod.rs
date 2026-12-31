@@ -4,10 +4,12 @@ use std::time::Duration;
 
 use adler_scene::{GlassScheme, MorphEdge, Motion, Spring, Typography, Variants, Visual};
 
+mod rich;
 mod surface;
 mod typography;
 mod values;
 
+pub(crate) use rich::RichText;
 use surface::decode_surface;
 use typography::apply_typography_field;
 pub(crate) use values::parse_color;

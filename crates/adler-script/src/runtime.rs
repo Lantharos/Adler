@@ -13,6 +13,7 @@ use crate::desktop::{Request, Requests, Toplevel};
 use crate::failures::{Failures, describe, failed};
 use crate::natives;
 use crate::ops::{Detached, Op, Pending};
+use crate::props::RichText;
 use crate::timers::Timers;
 use crate::windows::Windows;
 use adler_apps::{AppChanges, Apps};
@@ -316,6 +317,26 @@ impl Script {
                     scene.set_states(node, props.variants);
                     scene.set_motion(node, props.motion);
                     scene.set_typography(node, props.typography);
+                }
+                Op::RichText(id, text) => {
+                    if let Some(&node) = self.nodes.get(&id) {
+                        let RichText {
+                            content,
+                            spans,
+                            colors,
+                        } = *text;
+                        scene.set_rich_text(node, &content, spans, colors);
+                    }
+                }
+                Op::Selectable(id, color) => {
+                    if let Some(&node) = self.nodes.get(&id) {
+                        scene.set_selectable(node, color);
+                    }
+                }
+                Op::SelectAll(id) => {
+                    if let Some(&node) = self.nodes.get(&id) {
+                        scene.select_all(node);
+                    }
                 }
                 Op::Text(id, content) => {
                     if let Some(&node) = self.nodes.get(&id) {

@@ -25,6 +25,9 @@ const enum Op {
   Accessibility = 18,
   Focus = 19,
   Square = 20,
+  RichText = 21,
+  Selectable = 22,
+  SelectAll = 23,
 }
 
 export interface InkPen {
@@ -33,6 +36,15 @@ export interface InkPen {
   opacity?: number;
   pressure?: boolean;
   beneath?: boolean;
+}
+
+/** A piece of a text that looks different from the rest, or can be clicked on its own. */
+export interface Span {
+  text: string;
+  weight?: number;
+  color?: string;
+  mono?: boolean;
+  italic?: boolean;
 }
 
 export type InkTool = InkPen | "eraser" | null;
@@ -196,6 +208,7 @@ interface Native {
   stepWorkspace(steps: number): void;
   consumeHeld(id: number, serial: number): void;
   unbindShortcut(id: number): void;
+  inhibitShortcuts(on: boolean): void;
   textScale(scale: number): void;
   measureText(text: string, style: Style, maxWidth?: number): Measured;
   places(): number[];
@@ -226,6 +239,7 @@ declare global {
     screen(width: number, height: number): void;
     outputs(outputs: Output[]): void;
     pasted(id: number, mime: string, data: string): void;
+    selected(text: string): void;
     composed(before: number, after: number, commit: string, preedit: string, start?: number, end?: number): void;
     emit(topic: string, value: unknown): void;
     fire(timers: number[]): void;
@@ -334,6 +348,18 @@ export const host = {
   },
   text(id: number, content: string) {
     ops.push(Op.Text, id, content);
+    scheduleFlush();
+  },
+  richText(id: number, spans: Span[]) {
+    ops.push(Op.RichText, id, spans);
+    scheduleFlush();
+  },
+  selectable(id: number, color: string) {
+    ops.push(Op.Selectable, id, color);
+    scheduleFlush();
+  },
+  selectAll(id: number) {
+    ops.push(Op.SelectAll, id);
     scheduleFlush();
   },
   append(parent: number, child: number) {

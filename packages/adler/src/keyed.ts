@@ -1,5 +1,5 @@
 import type { AdlerNode, Child } from "./jsx-runtime.ts";
-import { nodes } from "./jsx-runtime.ts";
+import { nodes } from "./children.ts";
 import { createRoot, createSignal, onCleanup, untrack, type Setter } from "./signals.ts";
 
 interface Item<T> {

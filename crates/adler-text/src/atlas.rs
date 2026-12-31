@@ -10,7 +10,7 @@ use crate::color;
 use swash::FontRef;
 use swash::scale::image::{Content, Image};
 use swash::scale::{Render, ScaleContext, Source, StrikeWith};
-use swash::zeno::{Format, Vector};
+use swash::zeno::{Angle, Format, Transform, Vector};
 
 const SUBPIXEL_STEPS: f32 = 4.0;
 const SIZE_STEPS: f32 = 4.0;
@@ -86,6 +86,7 @@ struct FaceKey {
     index: u32,
     coords: u64,
     size: u32,
+    slant: i8,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -99,11 +100,17 @@ pub(crate) struct Face<'a> {
     font: &'a FontData,
     coords: &'a [i16],
     size: f32,
+    slant: Option<f32>,
     key: FaceKey,
 }
 
 impl<'a> Face<'a> {
-    pub(crate) fn new(font: &'a FontData, coords: &'a [i16], size: f32) -> Option<Self> {
+    pub(crate) fn new(
+        font: &'a FontData,
+        coords: &'a [i16],
+        size: f32,
+        slant: Option<f32>,
+    ) -> Option<Self> {
         if !size.is_finite() || size <= 0.0 {
             return None;
         }
@@ -112,11 +119,13 @@ impl<'a> Face<'a> {
             font,
             coords,
             size: quantized as f32 / SIZE_STEPS,
+            slant,
             key: FaceKey {
                 font: font.data.id(),
                 index: font.index,
                 coords: FixedState::default().hash_one(coords),
                 size: quantized,
+                slant: slant.unwrap_or_default() as i8,
             },
         })
     }
@@ -272,7 +281,11 @@ impl GlyphAtlas {
         has_color: bool,
     ) -> RasterizeOutcome {
         let &Face {
-            font, coords, size, ..
+            font,
+            coords,
+            size,
+            slant,
+            ..
         } = face;
         if has_color
             && let Some(painted) = color::paint(font.data.as_ref(), font.index, coords, glyph, size)
@@ -292,6 +305,9 @@ impl GlyphAtlas {
         let Some(image) = Render::new(&SOURCES)
             .format(Format::Alpha)
             .offset(Vector::new(f32::from(subpixel) / SUBPIXEL_STEPS, 0.0))
+            .transform(slant.map(|degrees| {
+                Transform::skew(Angle::from_degrees(degrees), Angle::from_degrees(0.0))
+            }))
             .render(&mut scaler, glyph as u16)
         else {
             return RasterizeOutcome::Empty;
