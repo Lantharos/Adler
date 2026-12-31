@@ -28,6 +28,7 @@ const enum Op {
   RichText = 21,
   Selectable = 22,
   SelectAll = 23,
+  Grid = 24,
 }
 
 export interface InkPen {
@@ -48,6 +49,16 @@ export interface Span {
 }
 
 export type InkTool = InkPen | "eraser" | null;
+
+/** Which text in cells to show, and how. */
+export interface GridView {
+  /** The number the program gives its text under. */
+  source: number;
+  fontFamily?: string;
+  fontSize: number;
+  lineHeight?: number;
+  caret?: "solid" | "hollow" | "hidden";
+}
 
 export type Edge = "top" | "right" | "bottom" | "left";
 
@@ -357,6 +368,10 @@ export const host = {
   },
   selectable(id: number, color: string) {
     ops.push(Op.Selectable, id, color);
+    scheduleFlush();
+  },
+  grid(id: number, view: GridView) {
+    ops.push(Op.Grid, id, view.source, view.fontFamily ?? "", view.fontSize, view.lineHeight ?? 1.3, view.caret ?? "solid");
     scheduleFlush();
   },
   selectAll(id: number) {

@@ -1,4 +1,4 @@
-import { host, type InkTool, type Key, type LayerPlace, type Span } from "./host.ts";
+import { host, type GridView, type InkTool, type Key, type LayerPlace, type Span } from "./host.ts";
 import { adopt, isText } from "./children.ts";
 import { addGroup, addReveal, addStop, focusEnabled, openLayer, setMark, type Stop } from "./focus.ts";
 import { resolve, tone, toned, type Color } from "./scheme.ts";
@@ -199,6 +199,22 @@ export interface InkProps {
   onErased?: (strokes: number[]) => void;
 }
 
+/** How many cells there is room for, and the size of one. */
+export interface GridFit {
+  columns: number;
+  rows: number;
+  cellWidth: number;
+  cellHeight: number;
+}
+
+export interface GridProps {
+  class?: string;
+  classes?: Style;
+  style?: Style | (() => Style);
+  view: GridView | (() => GridView);
+  onFit?: (fit: GridFit) => void;
+}
+
 export interface TextSpan extends Omit<Span, "color"> {
   color?: Color;
 }
@@ -217,6 +233,7 @@ export declare namespace JSX {
     layer: LayerProps;
     sheet: SheetProps;
     ink: InkProps;
+    grid: GridProps;
   }
   interface ElementChildrenAttribute {
     children: {};
@@ -233,6 +250,7 @@ export function jsx<P>(type: keyof JSX.IntrinsicElements | Component<P>, props: 
   if (type === "layer") return layer(props as LayerProps);
   if (type === "sheet") return sheet(props as SheetProps);
   if (type === "ink") return ink(props as InkProps);
+  if (type === "grid") return grid(props as GridProps);
   return view(props as ViewProps);
 }
 
@@ -440,6 +458,16 @@ function ink(props: InkProps): AdlerNode {
     });
   }
   if (onErased) host.onInkErased(id, (strokes) => onErased(Array.from(strokes)));
+  return { id };
+}
+
+function grid(props: GridProps): AdlerNode {
+  const id = host.create();
+  const { view, onFit } = props;
+  applyStyle(id, props);
+  if (typeof view === "function") createEffect(() => host.grid(id, view()));
+  else host.grid(id, view);
+  if (onFit) host.handle(id, "fit", (columns, rows, cellWidth, cellHeight) => onFit({ columns, rows, cellWidth, cellHeight }));
   return { id };
 }
 

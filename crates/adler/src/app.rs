@@ -557,6 +557,10 @@ impl App {
             let (width, height) = self.window.logical_size(id);
             (width as f32, height as f32)
         });
-        self.scene.compute(root, size, &mut self.fonts.borrow_mut())
+        let mut fonts = self.fonts.borrow_mut();
+        let computed = self.scene.compute(root, size, &mut fonts);
+        self.scene
+            .shape_grids(root, self.window.scale(id), &mut fonts);
+        computed
     }
 }

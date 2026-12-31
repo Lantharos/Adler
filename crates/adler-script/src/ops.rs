@@ -1,6 +1,6 @@
 use adler_scene::{
-    Align, Color, Fit, FluidTarget, InkStyle, InkTool, LayerKeyboard, LayerPlacement, Level,
-    Listen, Node, PopupPlacement, Scene, Side,
+    Align, Color, Fit, FluidTarget, GridCaret, GridView, InkStyle, InkTool, LayerKeyboard,
+    LayerPlacement, Level, Listen, Node, PopupPlacement, Scene, Side, family,
 };
 
 use crate::props::{Props, RichText, parse_color};
@@ -28,6 +28,7 @@ pub(crate) enum Op {
     Layer(u32, LayerPlacement),
     Ink(u32, Option<InkTool>),
     ShowInk(u32, Vec<u32>, bool),
+    Grid(u32, GridView),
     Focus(u32, u32, Option<Color>),
     Square(bool),
     Reshape,
@@ -455,6 +456,30 @@ pub(crate) fn decode<'s>(
                 Op::Selectable(first, color.unwrap_or_default())
             }
             23 => Op::SelectAll(first),
+            24 => {
+                let mut values = [v8::undefined(scope).into(); 5];
+                for value in &mut values {
+                    if let Some(given) = next(scope, &mut index) {
+                        *value = given;
+                    }
+                }
+                let [grid, name, size, line_height, caret] = values;
+                let name = name.to_rust_string_lossy(scope);
+                Op::Grid(
+                    first,
+                    GridView {
+                        grid: grid.uint32_value(scope).unwrap_or_default(),
+                        family: Some(family(&name)).filter(|name| !name.is_empty()),
+                        size: size.number_value(scope).unwrap_or_default() as f32,
+                        line_height: line_height.number_value(scope).unwrap_or_default() as f32,
+                        caret: match caret.to_rust_string_lossy(scope).as_str() {
+                            "hollow" => GridCaret::Hollow,
+                            "hidden" => GridCaret::Hidden,
+                            _ => GridCaret::Solid,
+                        },
+                    },
+                )
+            }
             _ => break,
         };
         ops.push(op);

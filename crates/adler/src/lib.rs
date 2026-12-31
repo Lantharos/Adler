@@ -10,9 +10,10 @@ mod surfaces;
 mod tandem;
 
 pub use adler_scene::{
-    Accessibility, Align, Border, Color, Element, Fit, Image, InkStyle, Listen, Motion, Node,
-    Picture, PointerEvent, PopupPlacement, Sample, Scene, Side, Spring, Stroke, Transform,
-    Variants, Visual, taffy,
+    Accessibility, Align, Border, CellLook, Color, Decoration, Element, Fit, GridCell, GridCursor,
+    GridCursorShape, GridLine, GridRow, GridUpdate, Image, InkStyle, Listen, Motion, Node, Picture,
+    PointerEvent, PopupPlacement, Sample, Scene, Side, Spring, Stroke, Transform, Variants, Visual,
+    taffy,
 };
 pub use adler_script::{
     FoundApp, Frame, InstalledApp, Interface, data_folders, find_app, find_icon, installed_apps,

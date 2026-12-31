@@ -5,6 +5,7 @@ mod damage;
 mod display;
 mod element;
 mod focus;
+mod grid;
 mod ink;
 mod interaction;
 mod layer;
@@ -19,11 +20,17 @@ mod selection;
 mod structure;
 mod typography;
 
-pub use adler_text::{FontFamily, Fonts, Ink, TextAlign, TextSpan, TextSystem, Truncate, family};
+pub use adler_text::{
+    CellLook, Decoration, FontFamily, Fonts, Ink, TextAlign, TextSpan, TextSystem, Truncate, family,
+};
 pub use color::Color;
 pub use display::{
     Batch, BatchKind, DisplayList, GlassArea, GlassDrop, GlassMaterial, GlassScheme, GlyphQuad,
     ImageQuad, LensArea, PopupJoin, PreviewArea, Quad, Rounding,
+};
+pub use grid::{
+    GridCaret, GridCell, GridCursor, GridCursorShape, GridFit, GridLine, GridRow, GridUpdate,
+    GridView,
 };
 pub use ink::{Canvas, InkStyle, InkTool, Inked, Pen, Sample, Stroke, WeakCanvas};
 pub use layer::{LayerKeyboard, LayerPlacement, Level};

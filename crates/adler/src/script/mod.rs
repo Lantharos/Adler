@@ -57,6 +57,9 @@ pub fn run_script(
         for frame in feeds.iter_mut().flat_map(|feed| feed.frames()) {
             script.frame(&mut scene, frame);
         }
+        for update in feeds.iter_mut().flat_map(|feed| feed.grids()) {
+            scene.update_grid(update);
+        }
         script.apply(&mut scene);
         Ok((scene, script))
     })?;
@@ -441,7 +444,8 @@ fn settle_layouts(app: &mut App, script: &mut Script) -> Result<(), Error> {
 fn report_layouts(app: &mut App, script: &mut Script) -> Result<bool, Error> {
     let layouts = app.scene().take_layouts();
     let visibility = app.scene().take_visibility();
-    if layouts.is_empty() && visibility.is_empty() {
+    let fits = app.scene().take_grid_fits();
+    if layouts.is_empty() && visibility.is_empty() && fits.is_empty() {
         return Ok(false);
     }
     for (node, visible) in visibility {
@@ -449,6 +453,9 @@ fn report_layouts(app: &mut App, script: &mut Script) -> Result<bool, Error> {
     }
     for (node, size) in layouts {
         script.layout(node, size)?;
+    }
+    for (node, fit) in fits {
+        script.grid_fit(node, fit)?;
     }
     script.apply(app.scene());
     Ok(true)
@@ -515,6 +522,9 @@ fn emit(script: &mut Script, app: &mut App, feed: &mut dyn Feed) -> Result<(), E
     let scene = app.scene();
     for frame in feed.frames() {
         script.frame(scene, frame);
+    }
+    for update in feed.grids() {
+        scene.update_grid(update);
     }
     for update in updates {
         script.emit(update.topic, &update.json)?;

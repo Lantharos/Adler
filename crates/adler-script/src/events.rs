@@ -1,4 +1,4 @@
-use adler_scene::{Inked, Node, PointerEvent};
+use adler_scene::{GridFit, Inked, Node, PointerEvent};
 
 use smallvec::{SmallVec, smallvec};
 
@@ -109,6 +109,12 @@ impl Script {
 
     pub fn layout(&mut self, node: Node, [width, height]: [f32; 2]) -> Result<(), Error> {
         self.dispatch(node, "layout", &[width, height])
+    }
+
+    pub fn grid_fit(&mut self, node: Node, fit: GridFit) -> Result<(), Error> {
+        let [width, height] = fit.cell;
+        let room = [fit.columns as f32, fit.rows as f32, width, height];
+        self.dispatch(node, "fit", &room)
     }
 
     pub fn screen(&mut self, (width, height): (u32, u32)) -> Result<(), Error> {

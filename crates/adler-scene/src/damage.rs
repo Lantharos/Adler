@@ -46,7 +46,14 @@ impl DamageTracker {
         }
     }
 
-    pub(crate) fn record(&mut self, id: NodeId, mark: NodeMark, list: &mut DisplayList) {
+    /// What a node covers beyond its own marks reports its changes by itself, unless it moves or fades.
+    pub(crate) fn record(
+        &mut self,
+        id: NodeId,
+        mark: NodeMark,
+        covered: Option<([f32; 4], f32)>,
+        list: &mut DisplayList,
+    ) {
         let quads = &list.quads[mark.quads..];
         let glyphs = &list.glyphs[mark.glyphs..];
         let images = &list.images[mark.images..];
@@ -76,6 +83,10 @@ impl DamageTracker {
                 }
             }
         }
+        if let Some((rect, opacity)) = covered {
+            bytemuck::bytes_of(&rect).hash(&mut hasher);
+            opacity.to_bits().hash(&mut hasher);
+        }
         list.clip.hash(&mut hasher);
         bytemuck::bytes_of(&list.rounding).hash(&mut hasher);
         let signature = hasher.finish();
@@ -92,6 +103,7 @@ impl DamageTracker {
                     .iter()
                     .map(|image| bounds(image.rect, [image.shape[2], image.shape[3]])),
             )
+            .chain(covered.map(|(rect, _)| rect))
             .map(Region::covering)
             .fold(Region::default(), Region::union)
             .within(list.clip);

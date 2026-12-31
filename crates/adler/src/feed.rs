@@ -24,6 +24,10 @@ pub trait Feed {
         Vec::new()
     }
 
+    fn grids(&mut self) -> Vec<crate::GridUpdate> {
+        Vec::new()
+    }
+
     fn receive_with_activation(
         &mut self,
         topic: &str,

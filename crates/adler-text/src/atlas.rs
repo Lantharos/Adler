@@ -16,6 +16,8 @@ const SUBPIXEL_STEPS: f32 = 4.0;
 const SIZE_STEPS: f32 = 4.0;
 const PADDING: u32 = 1;
 const COLOR_IDS: u64 = 1 << 63;
+/// Stands for the font of masks that come from no font.
+const DRAWN: u64 = u64::MAX;
 const MAX_COLOR_GLYPHS: usize = 512;
 const KEPT_COLOR_GLYPHS: usize = MAX_COLOR_GLYPHS * 3 / 4;
 const SOURCES: [Source; 2] = [Source::ColorBitmap(StrikeWith::BestFit), Source::Outline];
@@ -273,6 +275,44 @@ impl GlyphAtlas {
         placed
     }
 
+    /// A mask drawn by the caller, kept like the glyphs of a font. The key has to say all it depends on.
+    pub(crate) fn drawn(
+        &mut self,
+        (character, stroke): (char, u32),
+        (width, height): (u32, u32),
+        draw: impl FnOnce() -> Vec<u8>,
+    ) -> Option<Rasterized> {
+        let key = GlyphKey {
+            face: FaceKey {
+                font: DRAWN,
+                index: stroke,
+                coords: u64::from(width),
+                size: height,
+                slant: 0,
+            },
+            glyph: character.into(),
+            subpixel: 0,
+        };
+        self.lookups += 1;
+        if let Some(found) = self.glyphs.get_mut(&key) {
+            found.used = self.lookups;
+            return found.glyph.clone();
+        }
+        let Some(glyph) = self.keep(&draw(), (width, height), (0, 0)) else {
+            self.needs_reset = true;
+            return None;
+        };
+        let glyph = Some(Rasterized::Mask(glyph));
+        self.glyphs.insert(
+            key,
+            Cached {
+                glyph: glyph.clone(),
+                used: self.lookups,
+            },
+        );
+        glyph
+    }
+
     fn rasterize(
         &mut self,
         face: &Face<'_>,
@@ -320,14 +360,28 @@ impl GlyphAtlas {
             let scale = size / strike_size(&font_ref, size);
             return RasterizeOutcome::Placed(Rasterized::Color(color_glyph(image, scale)));
         }
-        let Some((u, v)) = self.allocate(width, height) else {
-            return RasterizeOutcome::Full;
-        };
+        match self.keep(
+            &image.data,
+            (width, height),
+            (image.placement.left, image.placement.top),
+        ) {
+            Some(glyph) => RasterizeOutcome::Placed(Rasterized::Mask(glyph)),
+            None => RasterizeOutcome::Full,
+        }
+    }
+
+    fn keep(
+        &mut self,
+        mask: &[u8],
+        (width, height): (u32, u32),
+        (left, top): (i32, i32),
+    ) -> Option<AtlasGlyph> {
+        let (u, v) = self.allocate(width, height)?;
         for row in 0..height {
             let source = (row * width) as usize;
             let target = ((v + row) * self.size + u) as usize;
             self.pixels[target..target + width as usize]
-                .copy_from_slice(&image.data[source..source + width as usize]);
+                .copy_from_slice(&mask[source..source + width as usize]);
         }
         let x = u.saturating_sub(PADDING);
         let y = v.saturating_sub(PADDING);
@@ -338,14 +392,14 @@ impl GlyphAtlas {
             height: v + height + PADDING - y,
         };
         self.dirty = Some(self.dirty.map_or(rect, |dirty| dirty.union(rect)));
-        RasterizeOutcome::Placed(Rasterized::Mask(AtlasGlyph {
+        Some(AtlasGlyph {
             u,
             v,
             width,
             height,
-            left: image.placement.left,
-            top: image.placement.top,
-        }))
+            left,
+            top,
+        })
     }
 
     fn allocate(&mut self, width: u32, height: u32) -> Option<(u32, u32)> {

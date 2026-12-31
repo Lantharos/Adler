@@ -7,6 +7,7 @@ use taffy::{AvailableSpace, NodeId, Size, Style, TaffyTree, TraversePartialTree}
 
 use crate::damage::DamageTracker;
 use crate::element::States;
+use crate::grid::{Grid, GridFit, GridView};
 use crate::ink::{Ink, Inked, Pen};
 use crate::interaction::Group;
 use crate::motion::{Affine, DropFrame, Fluid, Motions, Pose, Resize};
@@ -39,6 +40,7 @@ pub(crate) struct NodeData {
     pub(crate) motion: Motion,
     pub(crate) preview: Option<u32>,
     pub(crate) ink: Option<Box<Ink>>,
+    pub(crate) grid: Option<GridView>,
     pub(crate) spills: bool,
 }
 
@@ -103,6 +105,10 @@ pub struct Scene {
     pub(crate) placed: Vec<NodeId>,
     pub(crate) reported: HashMap<NodeId, [f32; 2]>,
     pub(crate) ink_nodes: Vec<NodeId>,
+    pub(crate) grid_nodes: Vec<NodeId>,
+    pub(crate) grids: HashMap<u32, Grid>,
+    pub(crate) grid_fits: HashMap<NodeId, GridFit>,
+    pub(crate) new_grid_fits: Vec<(Node, GridFit)>,
     pub(crate) inking: Option<NodeId>,
     pub(crate) inked: Vec<(Node, Inked)>,
     pub(crate) pen: Option<Pen>,
@@ -132,6 +138,7 @@ impl Scene {
                     preview: None,
                     accessibility: None,
                     ink: None,
+                    grid: None,
                     spills: false,
                 },
             )
@@ -154,6 +161,10 @@ impl Scene {
             placed: Vec::new(),
             reported: HashMap::new(),
             ink_nodes: Vec::new(),
+            grid_nodes: Vec::new(),
+            grids: HashMap::new(),
+            grid_fits: HashMap::new(),
+            new_grid_fits: Vec::new(),
             inking: None,
             inked: Vec::new(),
             pen: None,
@@ -494,6 +505,8 @@ impl Scene {
         let popup = self.popup_frame(root, scale);
         self.prepare_inks(root.0, scale);
         self.surface_mut(root).changed = false;
+        atlas.maintain();
+        self.prepare_grids(root.0, atlas);
         let mut list = self.paint_once(root, scale, atlas, pictures, popup);
         let finished = pictures.wait();
         let arrived = self.pictures_finished(&finished);
@@ -503,10 +516,13 @@ impl Scene {
         let changed = std::mem::take(&mut self.surface_mut(root).changed);
         if changed || atlas.overflowed() {
             let missed = std::mem::take(&mut list.damage);
+            atlas.maintain();
+            self.prepare_grids(root.0, atlas);
             list = self.paint_once(root, scale, atlas, pictures, popup);
             list.damage.extend(missed);
         }
         self.settle_inks(root.0);
+        self.settle_grids(root.0);
         list
     }
 
@@ -535,7 +551,6 @@ impl Scene {
         let frame = surface.frame.as_ref().map(|frame| (root.0, frame.shown));
         let height = frame.map_or(laid_out, |(_, size)| size[1]);
         let glass_material = surface.glass_material;
-        atlas.maintain();
         let mut visible = std::mem::take(&mut surface.visible);
         visible.clear();
         let mut damage = std::mem::take(&mut surface.damage);

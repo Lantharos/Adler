@@ -139,7 +139,16 @@ impl TextSystem {
         shaped
     }
 
-    fn shape(&mut self, text: &str, style: TextStyle, spans: &[TextSpan]) -> Layout<Within> {
+    pub(crate) fn scale(&self) -> f32 {
+        self.scale
+    }
+
+    pub(crate) fn shape(
+        &mut self,
+        text: &str,
+        style: TextStyle,
+        spans: &[TextSpan],
+    ) -> Layout<Within> {
         let size = style.size * self.scale;
         let mut builder = self
             .layouts
