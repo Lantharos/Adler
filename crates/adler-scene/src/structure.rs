@@ -71,7 +71,18 @@ impl Scene {
         node
     }
 
+    /// Takes a node out of where it was, on its way to a parent.
+    fn leave(&mut self, parent: Node, child: Node) {
+        if let Some(previous) = self.tree.parent(child.0) {
+            let _ = self.tree.remove_child(previous, child.0);
+            if previous != parent.0 {
+                self.touch_layout(previous);
+            }
+        }
+    }
+
     pub fn append(&mut self, parent: Node, child: Node) {
+        self.leave(parent, child);
         self.tree
             .add_child(parent.0, child.0)
             .expect("both nodes belong to this scene");
@@ -82,12 +93,7 @@ impl Scene {
         if child == before {
             return;
         }
-        if let Some(previous) = self.tree.parent(child.0) {
-            let _ = self.tree.remove_child(previous, child.0);
-            if previous != parent.0 {
-                self.touch_layout(previous);
-            }
-        }
+        self.leave(parent, child);
         let index = self
             .tree
             .child_ids(parent.0)
