@@ -143,7 +143,7 @@ export function quit(): void {
   adler.quit();
 }
 
-export type Cursor = "default" | "text" | "crosshair" | "hidden" | "move" | "n-resize" | "s-resize" | "e-resize" | "w-resize" | "ne-resize" | "nw-resize" | "se-resize" | "sw-resize";
+export type Cursor = "default" | "text" | "pointer" | "crosshair" | "hidden" | "move" | "n-resize" | "s-resize" | "e-resize" | "w-resize" | "ne-resize" | "nw-resize" | "se-resize" | "sw-resize";
 
 export function cursor(shape: Cursor): void {
   adler.cursor(shape);

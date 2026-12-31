@@ -464,6 +464,7 @@ fn refresh_hover(scope: &mut v8::PinScope, _: v8::FunctionCallbackArguments, _: 
 fn cursor(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
     let cursor = match arguments.get(0).to_rust_string_lossy(scope).as_str() {
         "text" => Cursor::Text,
+        "pointer" => Cursor::Pointer,
         "crosshair" => Cursor::Crosshair,
         "hidden" => Cursor::Hidden,
         "move" => Cursor::Move,

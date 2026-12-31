@@ -111,6 +111,7 @@ pub enum CursorShape {
     Grabbing,
     ColumnResize,
     RowResize,
+    Pointer,
     Crosshair,
     Hidden,
     Move,

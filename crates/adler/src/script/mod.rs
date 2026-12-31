@@ -286,6 +286,7 @@ pub fn run_script(
                 Request::Cursor(cursor) => app.window_mut().set_cursor(match cursor {
                     Cursor::Default => CursorShape::Default,
                     Cursor::Text => CursorShape::Text,
+                    Cursor::Pointer => CursorShape::Pointer,
                     Cursor::Crosshair => CursorShape::Crosshair,
                     Cursor::Hidden => CursorShape::Hidden,
                     Cursor::Move => CursorShape::Move,

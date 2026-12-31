@@ -211,6 +211,7 @@ fn wayland_shape(cursor: CursorShape) -> wp_cursor_shape_device_v1::Shape {
         CursorShape::Grabbing => Shape::Grabbing,
         CursorShape::ColumnResize => Shape::ColResize,
         CursorShape::RowResize => Shape::RowResize,
+        CursorShape::Pointer => Shape::Pointer,
         CursorShape::Crosshair => Shape::Crosshair,
         CursorShape::Hidden => Shape::Default,
         CursorShape::Move => Shape::Move,

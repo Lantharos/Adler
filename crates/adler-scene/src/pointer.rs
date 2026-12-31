@@ -204,8 +204,11 @@ impl Scene {
         if left == under {
             return None;
         }
-        let (id, span) = under.map_or((left?.0, None), |(id, span)| (id, Some(span)));
-        Some(PointerEvent::HoverSpan(Node(id), span))
+        let (id, _) = under.or(left)?;
+        Some(PointerEvent::HoverSpan(
+            Node(id),
+            under.map(|(_, span)| span),
+        ))
     }
 
     pub fn cancel_pointer_press(&mut self) {

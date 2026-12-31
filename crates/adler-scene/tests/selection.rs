@@ -52,7 +52,7 @@ fn a_second_press_selects_the_word_under_it() {
 }
 
 #[test]
-fn a_click_on_a_piece_of_a_text_says_which_piece() {
+fn a_piece_of_a_text_hears_the_pointer_and_its_clicks() {
     let mut scene = Scene::new(
         Style {
             align_items: AlignItems::START,
@@ -72,7 +72,10 @@ fn a_click_on_a_piece_of_a_text_says_which_piece() {
     scene.set_rich_text(label, content, spans.to_vec(), vec![None; 2]);
     scene.compute(root, Some((400.0, 100.0)), &mut TextSystem::default());
     let [_, _, width, height] = scene.rect(label).expect("laid out");
-    scene.pointer_moved(root, width - 4.0, height / 2.0);
+    assert_eq!(
+        scene.pointer_moved(root, width - 4.0, height / 2.0),
+        [PointerEvent::HoverSpan(label, Some(1))]
+    );
     scene.pointer_button(true);
     assert_eq!(
         scene.pointer_button(false),

@@ -101,7 +101,7 @@ export interface ViewProps extends AccessibleProps {
   /** The text of this view in pieces that can look different. Takes the place of its children. */
   spans?: TextSpan[] | (() => TextSpan[]);
   /** Lets the text in this view be selected, marked in this color. */
-  selectable?: Color;
+  selectable?: Color | (() => Color);
   children?: Child;
 }
 
@@ -285,9 +285,9 @@ function view(props: ViewProps): AdlerNode {
   return { id };
 }
 
-function markSelectable(id: number, color: Color) {
+function markSelectable(id: number, color: Color | (() => Color)) {
   if (typeof color === "string") host.selectable(id, color);
-  else createEffect(() => host.selectable(id, tone(color)));
+  else createEffect(() => host.selectable(id, tone(typeof color === "function" ? color() : color)));
 }
 
 function spell(id: number, spans: TextSpan[] | (() => TextSpan[])) {

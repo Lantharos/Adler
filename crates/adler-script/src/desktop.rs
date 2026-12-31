@@ -118,6 +118,7 @@ pub struct EditedText {
 pub enum Cursor {
     Default,
     Text,
+    Pointer,
     Crosshair,
     Hidden,
     Move,
