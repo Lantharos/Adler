@@ -18,7 +18,7 @@ pub enum PointerEvent {
     DragMove(Node, [f32; 2]),
     DragEnd(Node, [f32; 2]),
     DragCancel(Node),
-    Scroll(Node, [f32; 2]),
+    Scroll(Node, [f32; 2], bool),
     Menu(Node, [f32; 2]),
     MiddleClick(Node),
     Move(Node, [f32; 2]),
@@ -310,7 +310,7 @@ impl Scene {
         self.listens(target.0, Listen::SmoothScroll)
     }
 
-    pub fn pointer_scroll(&self, delta: [f32; 2]) -> Option<PointerEvent> {
+    pub fn pointer_scroll(&self, delta: [f32; 2], wheel: bool) -> Option<PointerEvent> {
         let sideways = delta[0].abs() > delta[1].abs();
         let takers: Vec<_> = self
             .lineage(self.hovered)
@@ -322,7 +322,7 @@ impl Scene {
             .find(|&&id| self.listens(id, Listen::Sideways) == sideways)
             .or(takers.first().filter(|_| sideways))
             .copied()?;
-        Some(PointerEvent::Scroll(Node(id), delta))
+        Some(PointerEvent::Scroll(Node(id), delta, wheel))
     }
 
     pub fn pointer_middle(&self) -> Option<PointerEvent> {

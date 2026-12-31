@@ -29,6 +29,9 @@ pub struct ScreenOutput {
     pub main: bool,
 }
 
+/// How far one notch of a mouse wheel scrolls.
+const WHEEL_NOTCH: f32 = 120.0;
+
 fn number(button: Button) -> f32 {
     match button {
         Button::Left => 0.0,
@@ -50,7 +53,10 @@ impl Script {
             PointerEvent::DragMove(node, [x, y]) => self.dispatch(node, "dragmove", &[x, y]),
             PointerEvent::DragCancel(node) => self.dispatch(node, "dragcancel", &[]),
             PointerEvent::DragEnd(node, [x, y]) => self.dispatch(node, "dragend", &[x, y]),
-            PointerEvent::Scroll(node, [dx, dy]) => self.dispatch(node, "scroll", &[dy, dx]),
+            PointerEvent::Scroll(node, [dx, dy], wheel) => {
+                let notches = if wheel { dy / WHEEL_NOTCH } else { 0.0 };
+                self.dispatch(node, "scroll", &[dy, dx, notches])
+            }
             PointerEvent::Menu(node, [x, y]) => self.dispatch(node, "menu", &[x, y]),
             PointerEvent::MiddleClick(node) => self.dispatch(node, "middleclick", &[]),
             PointerEvent::Move(node, [x, y]) => self.dispatch(node, "move", &[x, y]),

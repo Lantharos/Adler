@@ -23,7 +23,7 @@ impl Glide {
             };
             *left -= *part;
         }
-        Event::Pointer(PointerEvent::Scroll(self.target, step))
+        Event::Pointer(PointerEvent::Scroll(self.target, step, true))
     }
 }
 
@@ -37,11 +37,11 @@ impl App {
     ) {
         self.hover_stale |= !agent;
         let previous = self.glides[agent as usize].take();
-        let event = self.scene.pointer_scroll(delta);
+        let event = self.scene.pointer_scroll(delta, wheel);
         if wheel
             && !self.zooming
             && self.window.motion() == Motion::Full
-            && let Some(PointerEvent::Scroll(target, _)) = event
+            && let Some(PointerEvent::Scroll(target, ..)) = event
             && self.scene.smooth_scroll(target)
             && let Some(surface) = self.surface_of(self.scene.root_of(target))
         {
@@ -60,7 +60,7 @@ impl App {
                 *left += *input - impulse;
                 *input = impulse;
             }
-            events.push(Event::Pointer(PointerEvent::Scroll(target, step)));
+            events.push(Event::Pointer(PointerEvent::Scroll(target, step, true)));
             self.glides[agent as usize] = Some(glide);
         } else {
             events.push(event.map_or(Event::Scroll(delta), Event::Pointer));

@@ -79,7 +79,8 @@ export interface ViewProps extends AccessibleProps {
   smoothScroll?: boolean;
   /** Only takes scrolling that goes sideways, and leaves the rest to the view around it. */
   sideways?: boolean;
-  onScroll?: (delta: number, sideways: number) => void;
+  /** `notches` says how far a mouse wheel turned, and is 0 on a touchpad. */
+  onScroll?: (delta: number, sideways: number, notches: number) => void;
   onMenu?: (x: number, y: number) => void;
   onMove?: (x: number, y: number) => void;
   /** Takes the mouse with all its buttons for itself, also outside this view while one is held. */

@@ -123,12 +123,12 @@ fn a_sideways_view_leaves_scrolling_down_to_the_page_around_it() {
     scene.compute(root, Some((100.0, 100.0)), &mut TextSystem::default());
     scene.pointer_moved(root, 10.0, 10.0);
     assert_eq!(
-        scene.pointer_scroll([1.0, 30.0]),
-        Some(PointerEvent::Scroll(page, [1.0, 30.0]))
+        scene.pointer_scroll([1.0, 30.0], false),
+        Some(PointerEvent::Scroll(page, [1.0, 30.0], false))
     );
     assert_eq!(
-        scene.pointer_scroll([30.0, 1.0]),
-        Some(PointerEvent::Scroll(strip, [30.0, 1.0]))
+        scene.pointer_scroll([30.0, 1.0], false),
+        Some(PointerEvent::Scroll(strip, [30.0, 1.0], false))
     );
 }
 
@@ -146,12 +146,12 @@ fn a_list_inside_a_sideways_view_leaves_it_to_move_sideways() {
     scene.compute(root, Some((100.0, 100.0)), &mut TextSystem::default());
     scene.pointer_moved(root, 10.0, 10.0);
     assert_eq!(
-        scene.pointer_scroll([1.0, 30.0]),
-        Some(PointerEvent::Scroll(list, [1.0, 30.0]))
+        scene.pointer_scroll([1.0, 30.0], false),
+        Some(PointerEvent::Scroll(list, [1.0, 30.0], false))
     );
     assert_eq!(
-        scene.pointer_scroll([30.0, 1.0]),
-        Some(PointerEvent::Scroll(strip, [30.0, 1.0]))
+        scene.pointer_scroll([30.0, 1.0], false),
+        Some(PointerEvent::Scroll(strip, [30.0, 1.0], false))
     );
 }
 

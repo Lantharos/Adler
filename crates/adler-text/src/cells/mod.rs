@@ -13,6 +13,8 @@ const LOOKS: usize = 4;
 const UNKNOWN: u32 = u32::MAX;
 /// How much wider than its cells a glyph may be before it is made to fit.
 const SPARE: f32 = 1.05;
+/// Follows a character that is both text and an emoji, like a heart, to ask for the emoji.
+const AS_EMOJI: char = '\u{fe0f}';
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct CellLook {
@@ -188,7 +190,16 @@ impl CellFont {
             mono: false,
             italic: look.italic,
         };
-        let layout = system.shape(character, self.style, &[span]);
+        let style = if character.contains(AS_EMOJI) {
+            TextStyle {
+                named_family: None,
+                family: FontFamily::Emoji,
+                ..self.style
+            }
+        } else {
+            self.style
+        };
+        let layout = system.shape(character, style, &[span]);
         let room = cells * self.metrics.width as f32;
         let advance = layout.width();
         let shrink = if advance > room * SPARE {
