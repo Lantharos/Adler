@@ -2,6 +2,7 @@
 //! shaped, and only they are drawn again.
 
 mod paint;
+mod pictures;
 mod row;
 
 use adler_text::{CellFont, CellLook, CellMetrics, Decoration, GlyphAtlas, TextSystem};
@@ -9,6 +10,7 @@ use taffy::NodeId;
 
 use crate::{Node, Region, Scene};
 pub(crate) use paint::Placed;
+pub use pictures::{GridLayer, GridPicture};
 use row::Row;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,6 +64,8 @@ pub struct GridUpdate {
     pub rows: u16,
     pub changed: Vec<(u16, GridRow)>,
     pub cursor: Option<GridCursor>,
+    /// The pictures in it, if they aren't the ones from last time.
+    pub pictures: Option<Vec<GridPicture>>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -96,6 +100,7 @@ pub struct GridFit {
 pub(crate) struct Grid {
     font: Option<(CellFont, FontChoice)>,
     rows: Vec<Row>,
+    pictures: Vec<GridPicture>,
     cursor: Option<GridCursor>,
     caret: GridCaret,
     damage: Vec<Region>,
@@ -146,6 +151,9 @@ impl Grid {
             {
                 self.damage_row(index);
             }
+        }
+        if let Some(pictures) = update.pictures {
+            self.set_pictures(pictures);
         }
         if self.cursor != update.cursor {
             self.damage_cursor();

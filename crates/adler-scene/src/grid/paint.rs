@@ -1,7 +1,7 @@
 use adler_text::CellMetrics;
 
 use super::row::{block, opaque};
-use super::{Grid, GridCaret, GridCursor, GridCursorShape};
+use super::{Grid, GridCaret, GridCursor, GridCursorShape, GridLayer};
 use crate::motion::{Affine, bounds};
 use crate::{DisplayList, Quad, Region};
 
@@ -17,7 +17,7 @@ pub(crate) struct Placed {
 }
 
 impl Placed {
-    fn fold(&self, [x, y, width, height]: [f32; 4]) -> ([f32; 4], [f32; 2]) {
+    pub(super) fn fold(&self, [x, y, width, height]: [f32; 4]) -> ([f32; 4], [f32; 2]) {
         let [left, top, ..] = self.rect;
         self.affine
             .fold([left.round() + x, top.round() + y, width, height])
@@ -56,9 +56,11 @@ impl Grid {
                 list.damage.push(changed);
             }
         }
+        self.paint_pictures(list, placed, GridLayer::UnderBackgrounds);
         for quad in self.rows.iter().flat_map(|row| &row.backgrounds) {
             list.push_quad(placed.quad(*quad));
         }
+        self.paint_pictures(list, placed, GridLayer::UnderText);
         let cursor = self.cursor.filter(|_| self.caret != GridCaret::Hidden);
         let block = cursor.filter(|cursor| {
             self.caret == GridCaret::Solid && cursor.shape == GridCursorShape::Block
@@ -97,6 +99,7 @@ impl Grid {
             quad.shape = [0.0, placed.opacity, cos, sin];
             list.push_image(&image, quad);
         }
+        self.paint_pictures(list, placed, GridLayer::OverText);
         if let Some(cursor) = cursor
             && block.is_none()
         {

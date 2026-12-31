@@ -30,8 +30,8 @@ pub use display::{
     ImageQuad, LensArea, PopupJoin, PreviewArea, Quad, Rounding,
 };
 pub use grid::{
-    GridCaret, GridCell, GridCursor, GridCursorShape, GridFit, GridLine, GridRow, GridUpdate,
-    GridView,
+    GridCaret, GridCell, GridCursor, GridCursorShape, GridFit, GridLayer, GridLine, GridPicture,
+    GridRow, GridUpdate, GridView,
 };
 pub use ink::{Canvas, InkStyle, InkTool, Inked, Pen, Sample, Stroke, WeakCanvas};
 pub use layer::{LayerKeyboard, LayerPlacement, Level};
