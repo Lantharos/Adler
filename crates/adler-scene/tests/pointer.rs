@@ -131,6 +131,29 @@ fn a_sideways_view_leaves_scrolling_down_to_the_page_around_it() {
     );
 }
 
+#[test]
+fn a_list_inside_a_sideways_view_leaves_it_to_move_sideways() {
+    let mut scene = Scene::new(Style::default(), Visual::default());
+    let root = scene.root();
+    let strip = scene.add(
+        root,
+        sized(100.0)
+            .listening(Listen::Scroll)
+            .listening(Listen::Sideways),
+    );
+    let list = scene.add(strip, sized(50.0).listening(Listen::Scroll));
+    scene.compute(root, Some((100.0, 100.0)), &mut TextSystem::default());
+    scene.pointer_moved(root, 10.0, 10.0);
+    assert_eq!(
+        scene.pointer_scroll([1.0, 30.0]),
+        Some(PointerEvent::Scroll(list, [1.0, 30.0]))
+    );
+    assert_eq!(
+        scene.pointer_scroll([30.0, 1.0]),
+        Some(PointerEvent::Scroll(strip, [30.0, 1.0]))
+    );
+}
+
 fn hold(child: Element) -> (Node, Node, Option<PointerEvent>, Vec<PointerEvent>) {
     let mut scene = Scene::new(Style::default(), Visual::default());
     let root = scene.root();

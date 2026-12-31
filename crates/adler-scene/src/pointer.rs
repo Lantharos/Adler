@@ -297,9 +297,16 @@ impl Scene {
 
     pub fn pointer_scroll(&self, delta: [f32; 2]) -> Option<PointerEvent> {
         let sideways = delta[0].abs() > delta[1].abs();
-        let id = self.lineage(self.hovered).into_iter().find(|&id| {
-            self.listens(id, Listen::Scroll) && (sideways || !self.listens(id, Listen::Sideways))
-        })?;
+        let takers: Vec<_> = self
+            .lineage(self.hovered)
+            .into_iter()
+            .filter(|&id| self.listens(id, Listen::Scroll))
+            .collect();
+        let id = takers
+            .iter()
+            .find(|&&id| self.listens(id, Listen::Sideways) == sideways)
+            .or(takers.first().filter(|_| sideways))
+            .copied()?;
         Some(PointerEvent::Scroll(Node(id), delta))
     }
 
