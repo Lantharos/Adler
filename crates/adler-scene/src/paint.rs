@@ -283,7 +283,7 @@ impl Painter<'_> {
                 self.image(
                     &image,
                     fitted(&image, picture.fit, rect),
-                    tint,
+                    (tint, picture.pixelated),
                     visual.radius,
                     typography.icon_shadow,
                     &drawn,

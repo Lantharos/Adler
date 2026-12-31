@@ -428,15 +428,20 @@ impl Script {
                         scene.listen(node, listen);
                     }
                 }
-                Op::Image(id, source, fit, tint) => {
+                Op::Image(id, source, fit, tint, pixelated) => {
                     if let Some(&node) = self.nodes.get(&id) {
                         let source = if let Some(name) = source.strip_prefix("frame:") {
-                            self.frames.bind(node, name, fit, tint)
+                            self.frames.bind(node, name, fit, tint, pixelated)
                         } else {
                             self.frames.remove(node);
                             self.picture(&source)
                         };
-                        let picture = source.map(|source| Picture { source, fit, tint });
+                        let picture = source.map(|source| Picture {
+                            source,
+                            fit,
+                            tint,
+                            pixelated,
+                        });
                         scene.set_image(node, picture);
                     }
                 }

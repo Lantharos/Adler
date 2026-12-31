@@ -1,6 +1,6 @@
 use taffy::NodeId;
 
-use super::{Drawn, Painter, UNSHADOWED, UNTINTED, grown, pixels, reach};
+use super::{Drawn, Painter, UNTINTED, grown, pixels, reach};
 use crate::{Color, Fit, Image, ImageQuad, Picture, Shadow, Source};
 
 const UNNOTICED_STRETCH: f32 = 1.1;
@@ -32,7 +32,7 @@ impl Painter<'_> {
         &mut self,
         image: &Image,
         (rect, uv): ([f32; 4], [f32; 4]),
-        tint: Option<Color>,
+        (tint, pixelated): (Option<Color>, bool),
         radius: f32,
         shadow: Option<Shadow>,
         drawn: &Drawn,
@@ -75,7 +75,7 @@ impl Painter<'_> {
                 uv,
                 shape: [radius * magnify, drawn.opacity, cos, sin],
                 tint,
-                shadow: UNSHADOWED,
+                shadow: [0.0, 0.0, 0.0, f32::from(pixelated)],
             },
         );
     }

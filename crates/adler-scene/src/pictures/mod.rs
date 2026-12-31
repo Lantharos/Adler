@@ -29,6 +29,7 @@ pub struct Picture {
     pub source: Source,
     pub fit: Fit,
     pub tint: Option<Color>,
+    pub pixelated: bool,
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]

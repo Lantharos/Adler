@@ -178,6 +178,7 @@ impl Element {
             source: Source::Pixels(image),
             fit,
             tint: None,
+            pixelated: false,
         });
         self
     }

@@ -180,6 +180,7 @@ fn pictures_are_held_at_the_size_they_are_shown() {
             source: Source::Stored(path.to_str().unwrap().into()),
             fit: Fit::Cover,
             tint: None,
+            pixelated: false,
         }),
     );
     for (side, expected) in [(45.0, [90, 45]), (50.0, [113, 57]), (300.0, [512, 256])] {

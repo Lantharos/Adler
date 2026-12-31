@@ -13,6 +13,7 @@ struct Binding {
     name: String,
     fit: Fit,
     tint: Option<Color>,
+    pixelated: bool,
 }
 
 #[derive(Default)]
@@ -32,6 +33,7 @@ impl Frames {
         name: &str,
         fit: Fit,
         tint: Option<Color>,
+        pixelated: bool,
     ) -> Option<Source> {
         self.bindings.insert(
             node,
@@ -39,6 +41,7 @@ impl Frames {
                 name: name.into(),
                 fit,
                 tint,
+                pixelated,
             },
         );
         self.latest.get(name).cloned().map(Source::Pixels)
@@ -55,6 +58,7 @@ impl Script {
                         source: Source::Pixels(image),
                         fit: binding.fit,
                         tint: binding.tint,
+                        pixelated: binding.pixelated,
                     }),
                 );
             }

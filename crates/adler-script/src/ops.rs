@@ -15,7 +15,7 @@ pub(crate) enum Op {
     Mount(u32),
     Listen(u32, Listen),
     Accessibility(u32, adler_scene::Accessibility),
-    Image(u32, String, Fit, Option<Color>),
+    Image(u32, String, Fit, Option<Color>, bool),
     Represent(u32, u32),
     Popup(u32, PopupPlacement),
     Decoration(u32, u32),
@@ -124,13 +124,16 @@ pub(crate) fn decode<'s>(
                 let Some(tint) = next(scope, &mut index) else {
                     break;
                 };
+                let Some(pixelated) = next(scope, &mut index) else {
+                    break;
+                };
                 let source = source.to_rust_string_lossy(scope);
                 let fit = match fit.to_rust_string_lossy(scope).as_str() {
                     "contain" => Fit::Contain,
                     _ => Fit::Cover,
                 };
                 let tint = parse_color(&tint.to_rust_string_lossy(scope));
-                Op::Image(first, source, fit, tint)
+                Op::Image(first, source, fit, tint, pixelated.is_true())
             }
             9 => {
                 let Some(toplevel) = next(scope, &mut index).and_then(|v| v.uint32_value(scope))

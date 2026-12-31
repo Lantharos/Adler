@@ -104,6 +104,8 @@ export interface ImageProps extends AccessibleProps {
   src: string | (() => string);
   fit?: "cover" | "contain";
   tint?: Color;
+  /** Keeps the edges of pixel art sharp when it is shown larger than it was drawn. */
+  pixelated?: boolean;
   onClick?: () => void;
 }
 
@@ -383,12 +385,12 @@ function preview(props: PreviewProps): AdlerNode {
 
 function image(props: ImageProps): AdlerNode {
   const id = host.create();
-  const { src, fit = "cover", tint = "", onClick } = props;
+  const { src, fit = "cover", tint = "", pixelated = false, onClick } = props;
   applyStyle(id, props);
   if (typeof src === "function" || typeof tint === "object") {
-    createEffect(() => host.image(id, typeof src === "function" ? src() : src, fit, tone(tint)));
+    createEffect(() => host.image(id, typeof src === "function" ? src() : src, fit, tone(tint), pixelated));
   } else {
-    host.image(id, src, fit, tint);
+    host.image(id, src, fit, tint, pixelated);
   }
   describe(id, props);
   if (onClick) host.on(id, "click", onClick);

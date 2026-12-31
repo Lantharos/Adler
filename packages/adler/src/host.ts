@@ -377,8 +377,8 @@ export const host = {
     ops.push(Op.Represent, id, toplevel);
     scheduleFlush();
   },
-  image(id: number, source: string, fit: "cover" | "contain", tint: string) {
-    ops.push(Op.Image, id, source, fit, tint);
+  image(id: number, source: string, fit: "cover" | "contain", tint: string, pixelated: boolean) {
+    ops.push(Op.Image, id, source, fit, tint, pixelated);
     scheduleFlush();
   },
   popupTarget(id: number, name: string) {

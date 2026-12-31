@@ -22,6 +22,7 @@ struct ImageOut {
     @location(8) @interpolate(flat) per_pixel: vec2<f32>,
     @location(9) @interpolate(flat) tap_info: vec3<f32>,
     @location(10) @interpolate(flat) clip_params: vec2<f32>,
+    @location(11) @interpolate(flat) pixelated: f32,
 }
 
 @vertex
@@ -50,6 +51,7 @@ fn vs_main(@builtin(vertex_index) index: u32, image: ImageIn) -> ImageOut {
     out.per_pixel = per_pixel;
     out.tap_info = tap_info;
     out.clip_params = clip_squircle_params();
+    out.pixelated = image.shadow.w;
     return out;
 }
 
@@ -74,10 +76,22 @@ fn blurred(image: ImageOut) -> f32 {
     return min(total / norm, 1.0);
 }
 
+fn sharpened(uv: vec2<f32>, per_pixel: vec2<f32>) -> vec2<f32> {
+    let size = vec2<f32>(textureDimensions(picture));
+    let texel = uv * size;
+    let seam = round(texel);
+    let step = min(per_pixel * size, vec2<f32>(1.0));
+    return (seam + clamp((texel - seam) / step, vec2<f32>(-0.5), vec2<f32>(0.5))) / size;
+}
+
 @fragment
 fn fs_main(image: ImageOut) -> @location(0) vec4<f32> {
     let clip = image.opacity * clip_coverage_fast(image.position.xy, image.clip_params);
-    let sampled = textureSample(picture, picture_sampler, image.uv);
+    var uv = image.uv;
+    if image.pixelated > 0.0 {
+        uv = sharpened(uv, image.per_pixel);
+    }
+    let sampled = textureSample(picture, picture_sampler, uv);
     if image.blur.x + image.blur.y > 0.0 {
         return image.tint * blurred(image) * clip;
     }
