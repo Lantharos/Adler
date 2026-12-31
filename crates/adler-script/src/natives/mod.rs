@@ -9,6 +9,7 @@ use crate::desktop::{Cursor, LayerSize, Request, Requests, decode_request};
 use crate::failures::{describe, failed};
 use crate::ops::{Pending, decode};
 use crate::timers::Timers;
+use crate::watched::Watched;
 use adler_apps::{AppInfo, Apps};
 
 #[derive(Default)]
@@ -147,7 +148,7 @@ fn app(
     mut result: v8::ReturnValue,
 ) {
     let app_id = arguments.get(0).to_rust_string_lossy(scope);
-    let info = apps(scope).info(&app_id).clone();
+    let info = watched_apps(scope).info(&app_id).clone();
     let object = app_object(scope, &app_id, &info);
     result.set(object.into());
 }
@@ -173,7 +174,7 @@ fn list_apps(
     _: v8::FunctionCallbackArguments,
     mut result: v8::ReturnValue,
 ) {
-    let listed = apps(scope).all();
+    let listed = watched_apps(scope).all();
     let objects: Vec<v8::Local<v8::Value>> = listed
         .iter()
         .map(|app| app_object(scope, &app.id, &app.info).into())
@@ -268,6 +269,11 @@ fn layer(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: 
 
 fn apps<'a>(scope: &'a mut v8::PinScope) -> &'a mut Apps {
     scope.get_slot_mut::<Apps>().expect("set at startup")
+}
+
+fn watched_apps<'a>(scope: &'a mut v8::PinScope) -> &'a mut Apps {
+    scope.get_slot::<Watched>().expect("set at startup").start();
+    apps(scope)
 }
 
 fn app_object<'s>(

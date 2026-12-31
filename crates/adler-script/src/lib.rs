@@ -7,11 +7,12 @@ mod ops;
 mod props;
 mod runtime;
 mod timers;
+mod watched;
 mod windows;
 
 pub use adler_apps::{
-    AppChanges, AppWatch, FoundApp, InstalledApp, data_folders, find_app, find_icon,
-    installed_apps, open, run, set_launch_environment,
+    AppChanges, FoundApp, InstalledApp, data_folders, find_app, find_icon, installed_apps, open,
+    run, set_launch_environment,
 };
 pub use adler_engine::{Interface, Tasks, interface};
 pub use desktop::{Cursor, EditedText, LayerSize, Request, Toplevel};

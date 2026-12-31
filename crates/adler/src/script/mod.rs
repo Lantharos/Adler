@@ -6,8 +6,7 @@ use std::time::{Duration, Instant};
 use adler_scene::taffy::prelude::*;
 use adler_scene::{Fonts, Scene, Visual};
 use adler_script::{
-    AppChanges, AppWatch, Cursor, Interface, ListedProperty, ListedSource, Request, Script,
-    ScriptKey,
+    AppChanges, Cursor, Interface, ListedProperty, ListedSource, Request, Script, ScriptKey,
 };
 use adler_wayland::{
     CursorShape, DragIcon, Keysym, Motion, Peek, Placement, ShortcutOptions, ShortcutPhase,
@@ -42,7 +41,6 @@ pub fn run_script(
         },
         Visual::default(),
     );
-    let mut watch = options.list_toplevels.then(AppWatch::new).transpose()?;
     let mut changes = AppChanges::default();
     let mut refresh = None;
     let toplevel = matches!(
@@ -85,7 +83,7 @@ pub fn run_script(
                 wake.fds.push(fd);
             }
         }
-        if let Some(watch) = &watch {
+        if let Some(watch) = script.app_watch() {
             wake.fds.push(watch.as_fd());
             wake.deadline = wake.deadline.into_iter().chain(refresh).min();
         }
@@ -151,12 +149,9 @@ pub fn run_script(
                 Event::Scroll(delta) => script.scroll(delta)?,
                 Event::Ready(index) if index == tasks_index => script.tasks().clear_wake()?,
                 Event::Ready(index) if index == watched.len() => {
-                    if let Some(watch) = &mut watch {
-                        watch.drain(&mut changes)?;
-                        if !changes.is_empty() {
-                            refresh
-                                .get_or_insert_with(|| Instant::now() + Duration::from_millis(150));
-                        }
+                    script.read_app_changes(&mut changes)?;
+                    if !changes.is_empty() {
+                        refresh.get_or_insert_with(|| Instant::now() + Duration::from_millis(150));
                     }
                 }
                 Event::Ready(index) => emit(&mut script, &mut app, feeds[watched[index]].as_mut())?,

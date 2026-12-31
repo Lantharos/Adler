@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::io;
 use std::path::Path;
 
 use adler_engine::{Interface, IsolateTasks, Tasks, Workers};
@@ -15,8 +16,9 @@ use crate::natives;
 use crate::ops::{Detached, Op, Pending};
 use crate::props::RichText;
 use crate::timers::Timers;
+use crate::watched::Watched;
 use crate::windows::Windows;
-use adler_apps::{AppChanges, Apps};
+use adler_apps::{AppChanges, AppWatch, Apps};
 
 pub struct ScriptKey<'a> {
     pub name: &'a str,
@@ -68,6 +70,7 @@ impl Script {
         isolate.set_slot(Pending::default());
         isolate.set_slot(Requests::default());
         isolate.set_slot(Apps::default());
+        isolate.set_slot(Watched::default());
         isolate.set_slot(Timers::default());
         isolate.set_slot(Failures::default());
         isolate.set_slot(natives::Quit::default());
@@ -162,6 +165,21 @@ impl Script {
             .0 = known;
     }
 
+    /// What notices apps coming and going, once the script has asked about one.
+    pub fn app_watch(&self) -> Option<&AppWatch> {
+        self.isolate
+            .get_slot::<Watched>()
+            .expect("set at startup")
+            .get()
+    }
+
+    pub fn read_app_changes(&mut self, changes: &mut AppChanges) -> io::Result<()> {
+        self.isolate
+            .get_slot_mut::<Watched>()
+            .expect("set at startup")
+            .drain(changes)
+    }
+
     pub fn apps_changed(
         &mut self,
         scene: &mut Scene,
@@ -182,6 +200,10 @@ impl Script {
     }
 
     pub fn toplevels(&mut self, toplevels: &[Toplevel]) -> Result<(), Error> {
+        self.isolate
+            .get_slot::<Watched>()
+            .expect("set at startup")
+            .start();
         let apps = self.isolate.get_slot_mut::<Apps>().expect("set at startup");
         match self.windows.update(toplevels, apps) {
             Some(update) => self.call("toplevels", |scope| {
