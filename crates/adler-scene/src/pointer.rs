@@ -310,6 +310,13 @@ impl Scene {
         self.listens(target.0, Listen::SmoothScroll)
     }
 
+    /// Whether something under the pointer moves sideways.
+    pub fn scrolls_sideways(&self) -> bool {
+        self.lineage(self.hovered)
+            .into_iter()
+            .any(|id| self.listens(id, Listen::Sideways))
+    }
+
     pub fn pointer_scroll(&self, delta: [f32; 2], wheel: bool) -> Option<PointerEvent> {
         let sideways = delta[0].abs() > delta[1].abs();
         let takers: Vec<_> = self

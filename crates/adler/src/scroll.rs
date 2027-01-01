@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use adler_scene::{Node, PointerEvent};
-use adler_wayland::{Motion, SurfaceId};
+use adler_wayland::{Modifiers, Motion, SurfaceId};
 
 use crate::{App, Event};
 
@@ -37,9 +37,17 @@ impl App {
     ) {
         self.hover_stale |= !agent;
         let previous = self.glides[agent as usize].take();
+        let Modifiers {
+            shift, ctrl, logo, ..
+        } = self.modifiers;
+        let zooming = ctrl || logo;
+        let delta = match delta {
+            [0., down] if wheel && shift && self.scene.scrolls_sideways() => [down, 0.],
+            _ => delta,
+        };
         let event = self.scene.pointer_scroll(delta, wheel);
         if wheel
-            && !self.zooming
+            && !zooming
             && self.window.motion() == Motion::Full
             && let Some(PointerEvent::Scroll(target, ..)) = event
             && self.scene.smooth_scroll(target)
