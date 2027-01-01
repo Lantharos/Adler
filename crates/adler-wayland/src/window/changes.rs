@@ -14,6 +14,8 @@ pub struct Changes {
     pub frames: Vec<SurfaceId>,
     pub sheet_colors: Vec<(SurfaceId, [u32; 3])>,
     pub close: bool,
+    /// Whether the window went out of sight, or came back.
+    pub suspended: Option<bool>,
     pub lost: Vec<SurfaceId>,
     pub blurred: Option<SurfaceId>,
     pub focus: bool,
@@ -58,6 +60,7 @@ impl Changes {
             && self.frames.is_empty()
             && self.sheet_colors.is_empty()
             && !self.close
+            && self.suspended.is_none()
             && self.lost.is_empty()
             && self.blurred.is_none()
             && !self.focus

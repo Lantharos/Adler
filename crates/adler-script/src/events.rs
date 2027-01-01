@@ -245,6 +245,12 @@ impl Script {
         })
     }
 
+    pub fn window_shown(&mut self, shown: bool) -> Result<(), Error> {
+        self.call("windowShownEvent", |scope| {
+            smallvec![v8::Boolean::new(scope, shown).into()]
+        })
+    }
+
     pub fn workspaces(&mut self, count: u32, active: u32) -> Result<(), Error> {
         self.call("workspacesEvent", |scope| {
             smallvec![

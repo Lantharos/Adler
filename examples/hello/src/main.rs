@@ -222,6 +222,7 @@ fn main() -> Result<(), adler::Error> {
         | Event::InputMode
         | Event::Displays(_)
         | Event::WindowFocus(_)
+        | Event::WindowShown(_)
         | Event::Modifiers(_)
         | Event::Workspaces(..)
         | Event::Motion(_)

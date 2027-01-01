@@ -287,6 +287,7 @@ declare global {
     lockKeys(capsLock: boolean, numLock: boolean): void;
     displaysEvent(on: boolean): void;
     windowFocusEvent(focused: boolean): void;
+    windowShownEvent(shown: boolean): void;
     workspacesEvent(count: number, active: number): void;
     swipeEvent(id: number, phase: "begin" | "update" | "end" | "cancel", progress: number, velocity: number): void;
     motionEvent(motion: "full" | "reduced" | "off"): void;

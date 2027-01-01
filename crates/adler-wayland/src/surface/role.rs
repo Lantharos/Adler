@@ -301,10 +301,16 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for State {
                 states,
                 ..
             } => {
-                state.maximized = states
-                    .as_chunks::<4>()
-                    .0
-                    .contains(&(xdg_toplevel::State::Maximized as u32).to_ne_bytes());
+                let is = |wanted: xdg_toplevel::State| {
+                    let states = states.as_chunks::<4>().0;
+                    states.contains(&(wanted as u32).to_ne_bytes())
+                };
+                state.maximized = is(xdg_toplevel::State::Maximized);
+                let suspended = is(xdg_toplevel::State::Suspended);
+                if suspended != state.suspended {
+                    state.suspended = suspended;
+                    state.changes.suspended = Some(suspended);
+                }
                 if width > 0
                     && height > 0
                     && let Some(pane) = state.panes.get_mut(&SurfaceId::MAIN)

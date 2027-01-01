@@ -182,6 +182,7 @@ pub fn run_script(
                     }
                 }
                 Event::WindowFocus(focused) => script.window_focus(focused)?,
+                Event::WindowShown(shown) => script.window_shown(shown)?,
                 Event::Workspaces(count, active) => script.workspaces(count, active)?,
                 Event::BoardNote(id, x, y) => script.emit(
                     "board-note",

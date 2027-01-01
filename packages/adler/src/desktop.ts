@@ -9,6 +9,7 @@ const [screenSize, setScreenSize] = createSignal<Screen>({ width: 0, height: 0 }
 const [outputList, setOutputs] = createSignal<Output[]>([]);
 const [displaysAwake, setDisplaysAwake] = createSignal(true);
 const [keyboardHere, setKeyboardHere] = createSignal(false);
+const [inSight, setInSight] = createSignal(true);
 const [appRevision, setAppRevision] = createSignal(0);
 const [workspaceList, setWorkspaces] = createSignal<Workspaces>({ count: 1, active: 0 });
 const pointedListeners = new Set<(workspaces: Workspaces) => void>();
@@ -33,6 +34,7 @@ adler.screen = (width, height) =>
 adler.outputs = setOutputs;
 adler.displaysEvent = setDisplaysAwake;
 adler.windowFocusEvent = setKeyboardHere;
+adler.windowShownEvent = setInSight;
 adler.workspacesEvent = (count, active) =>
   setWorkspaces((previous) => (previous.count === count && previous.active === active ? previous : { count, active }));
 adler.workspacePointedEvent = (active, count) => notify(pointedListeners, { count, active });
@@ -51,6 +53,8 @@ export const outputs = outputList;
 export const displaysOn = displaysAwake;
 /** Whether one of the app’s own windows is the one being typed in. */
 export const windowFocused = keyboardHere;
+/** Whether the window can be seen, which it can’t while it’s minimized, on another workspace or the displays are off. */
+export const windowShown = inSight;
 export const workspaces = workspaceList;
 
 export function activateWorkspace(index: number): void {

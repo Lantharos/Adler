@@ -17,7 +17,7 @@ export type { AdlerNode, Child, CoverProps, DecorationProps, Drag, DrawnLine, Fi
 export type { Shadow, Style } from "./style.ts";
 export type { GraphView, GridView, InkPen, InkTool } from "./host.ts";
 export type { AppAction, AppInfo, Direction, Edge, Key, LayerPlace, Output, Place, Screen, Toplevel, ToplevelAction, Workspaces };
-export { activateWorkspace, app, appRunning, apps, controlToplevel, copyFile, cursor, displaysOn, feed, focusLayer, forgetImage, hideLayer, launch, launching, open, measureToplevels, onWorkspacePointed, outputs, post, onCloseRequest, requestClose, quit, refreshHover, revealSession, run, screen, setAppLanguage, showLayer, spawn, stepWorkspace, symbol, toplevels, windowAction, windowFocused, workspaces, type Cursor, type Margin } from "./desktop.ts";
+export { activateWorkspace, app, appRunning, apps, controlToplevel, copyFile, cursor, displaysOn, feed, focusLayer, forgetImage, hideLayer, launch, launching, open, measureToplevels, onWorkspacePointed, outputs, post, onCloseRequest, requestClose, quit, refreshHover, revealSession, run, screen, setAppLanguage, showLayer, spawn, stepWorkspace, symbol, toplevels, windowAction, windowFocused, windowShown, workspaces, type Cursor, type Margin } from "./desktop.ts";
 export { copyText, pasteText, copyFiles, pasteFiles, canPasteFiles } from "./clipboard.ts";
 export { selectAll, selectedText } from "./selection.ts";
 export { textInput, type Composition, type EditedText } from "./textInput.ts";

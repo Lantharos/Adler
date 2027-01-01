@@ -44,6 +44,7 @@ pub enum Event {
     InputMode,
     Displays(bool),
     WindowFocus(bool),
+    WindowShown(bool),
     Modifiers(Modifiers),
     Workspaces(u32, u32),
     BoardNote(u32, i32, i32),
@@ -337,6 +338,7 @@ impl App {
             self.focused = focused;
             events.push(Event::WindowFocus(focused));
         }
+        events.extend(changes.suspended.map(|away| Event::WindowShown(!away)));
         for (id, color) in changes.sheet_colors {
             if let Some(shown) = self.surfaces.get(&id) {
                 events.push(Event::SheetColor(shown.root, color));
