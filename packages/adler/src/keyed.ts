@@ -1,9 +1,9 @@
-import type { AdlerNode, Child } from "./jsx-runtime.ts";
-import { nodes } from "./children.ts";
+import type { Child } from "./jsx-runtime.ts";
+import { made } from "./children.ts";
 import { createRoot, createSignal, onCleanup, untrack, type Setter } from "./signals.ts";
 
 interface Item<T> {
-  nodes: AdlerNode[];
+  content: Child[];
   set: Setter<T>;
   dispose: () => void;
 }
@@ -32,8 +32,7 @@ export function For<T, K>(props: ForProps<T, K>): Child {
         key,
         createRoot((dispose) => {
           const [read, set] = createSignal(value);
-          const made = untrack(() => nodes(props.children(read))).map((id) => ({ id }));
-          return { nodes: made, set, dispose };
+          return { content: untrack(() => made(props.children(read))), set, dispose };
         }),
       );
     }
@@ -41,6 +40,6 @@ export function For<T, K>(props: ForProps<T, K>): Child {
       if (!next.has(key)) item.dispose();
     });
     items = next;
-    return [...next.values()].flatMap((item) => item.nodes);
+    return [...next.values()].flatMap((item) => item.content);
   };
 }

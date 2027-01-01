@@ -37,6 +37,13 @@ function flatten(list: Part[]): number[] {
   return list.flatMap((part) => (typeof part === "function" ? flatten(part()) : part));
 }
 
+/** A child made once and placed as often as needed: its nodes, and the pieces that go on following what they read. */
+export function made(child: Child): Child[] {
+  return parts(child).map((part) =>
+    typeof part === "function" ? () => flatten(part()).map((id) => ({ id })) : { id: part },
+  );
+}
+
 function region(parent: number, read: () => Child) {
   const end = host.create();
   host.style(end, { display: "none" });
