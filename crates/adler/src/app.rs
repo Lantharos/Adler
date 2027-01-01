@@ -12,6 +12,7 @@ use adler_wayland::{
 use crate::Error;
 use crate::accessibility::Bridge;
 use crate::input::Held;
+use crate::screens::Screens;
 use crate::surfaces::BarPointer;
 
 const ATLAS_SIZE: u32 = 2048;
@@ -84,6 +85,7 @@ pub(crate) struct Shown {
     pub(crate) popup_input: Option<[i32; 4]>,
     pub(crate) yields: bool,
     pub(crate) layer: Option<LayerPlacement>,
+    pub(crate) screens: Vec<u32>,
 }
 
 impl Shown {
@@ -128,6 +130,7 @@ impl Shown {
             popup_input: None,
             yields: false,
             layer: None,
+            screens: Vec::new(),
         }
     }
 }
@@ -155,6 +158,7 @@ pub struct App {
     pub(crate) pending_hover: [Option<crate::submenu::PendingHover>; 2],
     hovers: Vec<PointerEvent>,
     pub(crate) placed: HashMap<u32, (SurfaceId, [i32; 4])>,
+    pub(crate) screens: Screens,
 }
 
 impl App {
@@ -218,6 +222,7 @@ impl App {
             pending_hover: [None, None],
             hovers: Vec::new(),
             placed: HashMap::new(),
+            screens: Screens::default(),
         };
         Ok((app, rest))
     }
@@ -291,6 +296,8 @@ impl App {
             if let Some(shown) = self.surfaces.get_mut(&id) {
                 shown.frame_pending = false;
                 shown.mapped = shown.presented;
+                let screens = std::mem::take(&mut shown.screens);
+                self.screens_presented(screens);
             }
         }
         for id in changes.materials {
@@ -336,9 +343,15 @@ impl App {
         let focused = self.window.keyboard_surface().is_some();
         if changes.focus && focused != self.focused {
             self.focused = focused;
+            if !focused {
+                self.let_go();
+            }
             events.push(Event::WindowFocus(focused));
         }
-        events.extend(changes.suspended.map(|away| Event::WindowShown(!away)));
+        if let Some(away) = changes.suspended {
+            self.screens.away = away;
+            events.push(Event::WindowShown(!away));
+        }
         for (id, color) in changes.sheet_colors {
             if let Some(shown) = self.surfaces.get(&id) {
                 events.push(Event::SheetColor(shown.root, color));
@@ -477,9 +490,15 @@ impl App {
             }
             shown.needs_commit = false;
             shown.frame_pending = presented || continuing;
+            if !shown.frame_pending {
+                let screens = std::mem::take(&mut shown.screens);
+                self.screens_presented(screens);
+            }
+            let shown = self.surfaces.get_mut(&id).expect("listed above");
             shown.needs_redraw = animating;
         }
         self.stop_idle_scrolls();
+        self.follow_screens();
         Ok(())
     }
 

@@ -277,7 +277,7 @@ impl Scene {
         }
         if pressed {
             self.clear_selection(self.pointer_root());
-            if !self.touching
+            if (!self.touching || self.screen_under_pointer().is_some())
                 && let Some(event) = self.grab_button(Button::Left)
             {
                 return vec![event];

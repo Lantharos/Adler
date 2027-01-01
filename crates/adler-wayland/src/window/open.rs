@@ -4,6 +4,7 @@ use crate::idle::IdleWatches;
 use crate::inhibit::ShortcutInhibit;
 use crate::input::copy::Clipboard;
 use crate::input::drop::Drops;
+use crate::input::lock::PointerLock;
 use crate::input::swipes::Swipes;
 use crate::input::tablet::Tablets;
 use crate::input::text::TextInput;
@@ -135,6 +136,11 @@ impl Window {
         state.shortcuts = globals.bind(&qh, 3..=3, ()).ok().map(Shortcuts::new);
         let _: Option<KestrelMotionV1> = globals.bind(&qh, 1..=1, ()).ok();
         state.inhibit = globals.bind(&qh, 1..=1, ()).ok().map(ShortcutInhibit::new);
+        state.lock = globals
+            .bind(&qh, 1..=1, ())
+            .ok()
+            .zip(globals.bind(&qh, 1..=1, ()).ok())
+            .map(|(constraints, movement)| PointerLock::new(constraints, movement));
         state.idle = globals.bind(&qh, 1..=2, ()).ok().map(IdleWatches::new);
         state.overlaps = globals.bind(&qh, 1..=1, ()).ok().map(OverlapWatches::new);
         if let Ok(modes) = globals.bind::<KestrelInputModeManagerV1, _, _>(&qh, 3..=3, ()) {

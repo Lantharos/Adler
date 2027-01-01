@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::{Canvas, Image, Region, Side};
+use crate::{Canvas, Image, Region, ScreenBuffer, Side};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GlassMaterial {
@@ -151,6 +151,7 @@ pub struct DisplayList {
     pub curves: Vec<Curve>,
     pub textures: Vec<Image>,
     pub canvases: Vec<Canvas>,
+    pub screens: Vec<ScreenBuffer>,
     pub batches: Vec<Batch>,
     pub damage: Vec<Region>,
     pub glass: Vec<GlassArea>,
@@ -198,6 +199,14 @@ impl DisplayList {
         self.images.push(quad);
     }
 
+    pub(crate) fn push_screen(&mut self, screen: &ScreenBuffer, quad: ImageQuad) {
+        if !self.screens.iter().any(|seen| seen.id() == screen.id()) {
+            self.screens.push(screen.clone());
+        }
+        self.extend(BatchKind::Image(screen.id()), self.images.len());
+        self.images.push(quad);
+    }
+
     fn extend(&mut self, kind: BatchKind, start: usize) {
         let (clip, rounding) = (self.clip, self.rounding);
         match self.batches.last_mut() {
@@ -226,6 +235,7 @@ impl Default for DisplayList {
             curves: Vec::new(),
             textures: Vec::new(),
             canvases: Vec::new(),
+            screens: Vec::new(),
             batches: Vec::new(),
             damage: Vec::new(),
             glass: Vec::new(),

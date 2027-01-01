@@ -56,6 +56,7 @@ impl Scene {
                     accessibility: None,
                     ink: None,
                     grid: None,
+                    screen: None,
                     graph: None,
                     spills: false,
                 },
@@ -141,6 +142,7 @@ impl Scene {
         self.ink_nodes.retain(|id| !gone_set.contains(id));
         self.grid_nodes.retain(|id| !gone_set.contains(id));
         self.grid_fits.retain(|id, _| !gone_set.contains(id));
+        self.screen_nodes.retain(|id| !gone_set.contains(id));
         self.other.file_target = gone(self.other.file_target, &gone_set);
         self.other.inking = gone(self.other.inking, &gone_set);
         self.other.pressed = gone(self.other.pressed, &gone_set);

@@ -24,6 +24,7 @@ pub(crate) struct Keyboard {
     interval: Option<Duration>,
     repeat: Option<Repeat>,
     compose: Compose,
+    raw: bool,
 }
 
 impl Default for Keyboard {
@@ -35,6 +36,7 @@ impl Default for Keyboard {
             interval: Some(Duration::from_millis(33)),
             repeat: None,
             compose: Compose::default(),
+            raw: false,
         }
     }
 }
@@ -75,7 +77,17 @@ impl Keyboard {
             (rate > 0).then(|| (Duration::from_secs(1) / rate as u32).max(MIN_REPEAT_INTERVAL));
     }
 
+    /// Passes keys on as the keyboard sends them, without what they mean or repeats.
+    pub(crate) fn set_raw(&mut self, raw: bool) {
+        self.raw = raw;
+        self.leave();
+    }
+
     pub(crate) fn key(&mut self, code: u32, pressed: bool, events: &mut Vec<InputEvent>) {
+        if self.raw {
+            events.push(InputEvent::RawKey { code, pressed });
+            return;
+        }
         let keycode = Keycode::from_evdev(code);
         let Some(table) = &self.table else {
             return;

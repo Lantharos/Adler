@@ -79,7 +79,7 @@ impl HostBuffer {
         })
     }
 
-    fn reserve(&mut self, gpu: &Gpu, needed: u64) -> Result<(), Error> {
+    pub(crate) fn reserve(&mut self, gpu: &Gpu, needed: u64) -> Result<(), Error> {
         if needed > self.capacity {
             let next = needed
                 .checked_next_power_of_two()
@@ -102,6 +102,12 @@ impl HostBuffer {
         unsafe {
             std::ptr::copy_nonoverlapping(bytes.as_ptr(), self.mapped.add(offset), bytes.len())
         };
+    }
+
+    /// Copies from memory that another program may be writing to.
+    pub(crate) unsafe fn write_from(&mut self, offset: usize, from: *const u8, length: usize) {
+        assert!((offset + length) as u64 <= self.capacity);
+        unsafe { std::ptr::copy_nonoverlapping(from, self.mapped.add(offset), length) };
     }
 
     pub(crate) fn destroy(&mut self, gpu: &Gpu) {

@@ -18,6 +18,7 @@ mod pointer;
 mod popup;
 mod region;
 mod scene;
+mod screen;
 mod selection;
 mod structure;
 mod typography;
@@ -47,5 +48,9 @@ pub use pointer::PointerEvent;
 pub use popup::{Align, FluidTarget, Popup, PopupPlacement, Side};
 pub use region::Region;
 pub use scene::{Node, Scene};
+pub use screen::{
+    ScreenBuffer, ScreenMemory, ScreenPicture, ScreenPlane, ScreenView, ShownScreen,
+    WeakScreenBuffer,
+};
 pub use taffy;
 pub use typography::{Shadow, Typography};

@@ -23,6 +23,8 @@ use crate::input::copy::Clipboard;
 use crate::input::drop::Drops;
 use crate::input::give::Given;
 use crate::input::keyboard::Keyboard;
+use crate::input::lock::PointerLock;
+use crate::input::seat::OwnCursor;
 use crate::input::swipes::Swipes;
 use crate::input::tablet::Tablets;
 use crate::input::text::TextInput;
@@ -114,6 +116,8 @@ pub(crate) struct State {
     pub(crate) cursor_shapes: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
     pub(crate) cursor_device: Option<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1>,
     pub(crate) cursor: CursorShape,
+    pub(crate) own_cursor: Option<OwnCursor>,
+    pub(crate) lock: Option<PointerLock>,
     pub(crate) enter_serial: Option<u32>,
     pub(crate) feedback: FeedbackBuilder,
     pub(crate) formats: Option<DmabufFormats>,
@@ -174,6 +178,8 @@ impl State {
             cursor_shapes,
             cursor_device: None,
             cursor: CursorShape::Default,
+            own_cursor: None,
+            lock: None,
             enter_serial: None,
             feedback: FeedbackBuilder::default(),
             formats: None,

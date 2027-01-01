@@ -239,6 +239,18 @@ export interface GraphProps {
   view: () => Omit<GraphView, "lines"> & { lines: DrawnLine[] };
 }
 
+/** The screen of another system, which the program behind the interface draws and listens to. */
+export interface ScreenProps {
+  class?: string;
+  classes?: Style;
+  style?: Style | (() => Style);
+  source: number;
+  /** Whether the screen should follow the size of this view. It does unless told otherwise. */
+  fits?: boolean | (() => boolean);
+  /** Pressing the screen gives it the keyboard and pointer, which it keeps until something else is pressed. */
+  onHold?: (held: boolean) => void;
+}
+
 export interface TextSpan extends Omit<Span, "color"> {
   color?: Color;
 }
@@ -259,6 +271,7 @@ export declare namespace JSX {
     ink: InkProps;
     grid: GridProps;
     graph: GraphProps;
+    screen: ScreenProps;
   }
   interface ElementChildrenAttribute {
     children: {};
@@ -277,6 +290,7 @@ export function jsx<P>(type: keyof JSX.IntrinsicElements | Component<P>, props: 
   if (type === "ink") return ink(props as InkProps);
   if (type === "grid") return grid(props as GridProps);
   if (type === "graph") return graph(props as GraphProps);
+  if (type === "screen") return screen(props as ScreenProps);
   return view(props as ViewProps);
 }
 
@@ -505,6 +519,16 @@ function grid(props: GridProps): AdlerNode {
   if (typeof view === "function") createEffect(() => host.grid(id, view()));
   else host.grid(id, view);
   if (onFit) host.handle(id, "fit", (columns, rows, cellWidth, cellHeight, scale) => onFit({ columns, rows, cellWidth, cellHeight, scale }));
+  return { id };
+}
+
+function screen(props: ScreenProps): AdlerNode {
+  const id = host.create();
+  const { source, fits = true, onHold } = props;
+  applyStyle(id, props);
+  if (typeof fits === "function") createEffect(() => host.screen(id, source, fits()));
+  else host.screen(id, source, fits);
+  if (onHold) host.handle(id, "hold", (held) => onHold(held === 1));
   return { id };
 }
 

@@ -7,6 +7,13 @@ use wayland_protocols::wp::cursor_shape::v1::client::{
 use crate::input::{CursorShape, InputEvent, PointerButton, compose};
 use crate::state::State;
 use crate::surface::pane::SurfaceId;
+use crate::surface::picture::PictureSurface;
+
+/// A pointer of the app's own, which takes the place of any shape. Without a picture there is none.
+pub(crate) struct OwnCursor {
+    pub(crate) picture: Option<PictureSurface>,
+    pub(crate) hotspot: (i32, i32),
+}
 
 impl Dispatch<wl_seat::WlSeat, ()> for State {
     fn event(
@@ -197,6 +204,11 @@ impl State {
         let Some(serial) = self.enter_serial else {
             return;
         };
+        if let (Some(own), Some(pointer)) = (&self.own_cursor, &self.pointer) {
+            let surface = own.picture.as_ref().map(|picture| &picture.surface);
+            pointer.set_cursor(serial, surface, own.hotspot.0, own.hotspot.1);
+            return;
+        }
         match (self.cursor, &self.pointer, &self.cursor_device) {
             (CursorShape::Hidden, Some(pointer), _) => pointer.set_cursor(serial, None, 0, 0),
             (shape, _, Some(device)) => device.set_shape(serial, wayland_shape(shape)),

@@ -9,8 +9,8 @@ use adler_script::{
     AppChanges, Cursor, Interface, ListedProperty, ListedSource, Request, Script, ScriptKey,
 };
 use adler_wayland::{
-    CursorShape, DragIcon, Keysym, Motion, Peek, Placement, ShortcutOptions, ShortcutPhase,
-    SwipePhase, Wake, syms,
+    CursorShape, DRAG_ICON_PIXELS, Keysym, Motion, Peek, Placement, PointerPicture,
+    ShortcutOptions, ShortcutPhase, SwipePhase, Wake, syms,
 };
 
 use crate::feed::{Activation, Feed, Update};
@@ -69,6 +69,9 @@ pub fn run_script(
         }
     }
     for feed in &mut feeds {
+        for update in feed.screens() {
+            app.change_screen(update);
+        }
         activate(&mut app, feed.as_mut());
     }
     let mut last_launching: Option<Vec<String>> = None;
@@ -103,6 +106,7 @@ pub fn run_script(
             }
             None => return Ok(()),
         };
+        report_screens(&mut app, &mut script, &mut feeds)?;
         for event in events {
             match event {
                 Event::Toplevels => {
@@ -341,11 +345,11 @@ pub fn run_script(
                     let agent = std::mem::take(&mut app.agent_giving);
                     let icon = icon
                         .and_then(|source| script.picture(&source))
-                        .and_then(|source| app.pictures.load(&source, [DragIcon::PIXELS; 2]));
+                        .and_then(|source| app.pictures.load(&source, [DRAG_ICON_PIXELS; 2]));
                     app.window_mut().give_files(
                         agent,
                         &uris,
-                        icon.as_ref().map(|icon| DragIcon {
+                        icon.as_ref().map(|icon| PointerPicture {
                             width: icon.width,
                             height: icon.height,
                             premultiplied_rgba: &icon.pixels,
@@ -411,6 +415,7 @@ pub fn run_script(
             script.apply(app.scene());
         }
         present(&mut app, &mut script)?;
+        report_screens(&mut app, &mut script, &mut feeds)?;
         if let Some(node) = focusing.and_then(|id| script.node(id)) {
             app.focus_root(node);
         }
@@ -460,6 +465,22 @@ fn report_layouts(app: &mut App, script: &mut Script) -> Result<bool, Error> {
     }
     script.apply(app.scene());
     Ok(true)
+}
+
+fn report_screens(
+    app: &mut App,
+    script: &mut Script,
+    feeds: &mut [Box<dyn Feed>],
+) -> Result<(), Error> {
+    for (screen, event) in app.take_screen_events() {
+        for feed in feeds.iter_mut() {
+            feed.on_screen(screen, event);
+        }
+    }
+    for (node, held) in app.take_handed() {
+        script.dispatch(node, "hold", &[f32::from(u8::from(held))])?;
+    }
+    Ok(())
 }
 
 fn script_key(key: &adler_wayland::Key, pressed: bool) -> ScriptKey<'_> {
@@ -528,6 +549,9 @@ fn emit(script: &mut Script, app: &mut App, feed: &mut dyn Feed) -> Result<(), E
     }
     for update in feed.grids() {
         scene.update_grid(update);
+    }
+    for update in feed.screens() {
+        app.change_screen(update);
     }
     for update in updates {
         script.emit(update.topic, &update.json)?;

@@ -15,7 +15,7 @@ mod toplevels;
 mod window;
 
 pub use activation::LostApp;
-pub use input::give::DragIcon;
+pub use input::give::DRAG_ICON_PIXELS;
 pub use input::swipes::{SwipeEvent, SwipePhase};
 pub use input::text::{Composed, TextField};
 pub use input::{CursorShape, InputEvent, Key, Modifiers, Pen, PointerButton};
@@ -29,6 +29,7 @@ pub use surface::glass::{
     DropSide, GlassArea, GlassDrop, GlassLens, GlassMaterial, GlassRole, GlassScheme,
 };
 pub use surface::pane::{Frame, SurfaceId};
+pub use surface::picture::PointerPicture;
 pub use surface::popup::{Direction, PopupPosition};
 pub use surface::present::Dmabuf;
 pub use surface::previews::PreviewArea;

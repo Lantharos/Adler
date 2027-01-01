@@ -1,10 +1,11 @@
-use crate::input::give::{DragIcon, Giving};
+use crate::input::give::Giving;
+use crate::surface::picture::PointerPicture;
 
 use super::Window;
 use crate::input::selection::Selection;
 
 impl Window {
-    pub fn give_files(&mut self, agent: bool, uris: &[String], icon: Option<DragIcon<'_>>) {
+    pub fn give_files(&mut self, agent: bool, uris: &[String], icon: Option<PointerPicture<'_>>) {
         let (drops, origin, serial, pending) = if agent {
             (
                 &self.state.agent.drops,

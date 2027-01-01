@@ -31,6 +31,7 @@ mod layers;
 mod lock;
 mod main_surface;
 mod open;
+mod screen;
 mod workspaces;
 
 pub use changes::{Changes, Wake};

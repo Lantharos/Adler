@@ -1,3 +1,5 @@
+use std::os::fd::{AsRawFd, IntoRawFd, OwnedFd};
+
 use ash::vk;
 use ash::vk::TaggedStructure;
 
@@ -14,6 +16,9 @@ pub(crate) struct Frame {
     pub(crate) cmd: vk::CommandBuffer,
     pub(crate) fence: vk::Fence,
     pub(crate) rendered: vk::Semaphore,
+    /// What the program a screen belongs to still has to finish before it can be read.
+    pub(crate) awaited: Vec<vk::Semaphore>,
+    pub(crate) awaiting: usize,
     pub(crate) quads: HostBuffer,
     pub(crate) glyphs: HostBuffer,
     pub(crate) images: HostBuffer,
@@ -21,6 +26,8 @@ pub(crate) struct Frame {
     pub(crate) staging: Staging,
     pub(crate) canvas: Staging,
     pub(crate) upload: Staging,
+    /// Kept for as long as a screen in shared memory is shown, since those change all the time.
+    pub(crate) screens: Option<HostBuffer>,
 }
 
 impl Frame {
@@ -59,6 +66,8 @@ impl Frame {
             cmd,
             fence,
             rendered,
+            awaited: Vec::new(),
+            awaiting: 0,
             quads: HostBuffer::new(
                 gpu,
                 INITIAL_INSTANCE_BYTES,
@@ -82,10 +91,12 @@ impl Frame {
             staging: Staging::new(gpu)?,
             canvas: Staging::new(gpu)?,
             upload: Staging::new(gpu)?,
+            screens: None,
         })
     }
 
-    pub(crate) fn begin(&self, gpu: &Gpu) -> Result<(), Error> {
+    pub(crate) fn begin(&mut self, gpu: &Gpu) -> Result<(), Error> {
+        self.awaiting = 0;
         unsafe {
             gpu.device
                 .reset_command_pool(self.pool, vk::CommandPoolResetFlags::empty())?;
@@ -98,6 +109,34 @@ impl Frame {
         Ok(())
     }
 
+    pub(crate) fn drop_screens(&mut self, gpu: &Gpu) {
+        if let Some(mut screens) = self.screens.take() {
+            screens.destroy(gpu);
+        }
+    }
+
+    /// Holds this frame back until the work behind a sync file is done.
+    pub(crate) fn wait_for(&mut self, gpu: &Gpu, sync_file: OwnedFd) -> Result<(), Error> {
+        if self.awaiting == self.awaited.len() {
+            self.awaited.push(unsafe {
+                gpu.device
+                    .create_semaphore(&vk::SemaphoreCreateInfo::default(), None)?
+            });
+        }
+        unsafe {
+            gpu.semaphore_fd.import_semaphore_fd(
+                &vk::ImportSemaphoreFdInfoKHR::default()
+                    .semaphore(self.awaited[self.awaiting])
+                    .flags(vk::SemaphoreImportFlags::TEMPORARY)
+                    .handle_type(vk::ExternalSemaphoreHandleTypeFlags::SYNC_FD)
+                    .fd(sync_file.as_raw_fd()),
+            )?;
+        }
+        let _ = sync_file.into_raw_fd();
+        self.awaiting += 1;
+        Ok(())
+    }
+
     fn destroy(&mut self, gpu: &Gpu) {
         self.quads.destroy(gpu);
         self.glyphs.destroy(gpu);
@@ -106,8 +145,12 @@ impl Frame {
         self.staging.destroy(gpu);
         self.canvas.destroy(gpu);
         self.upload.destroy(gpu);
+        self.drop_screens(gpu);
         unsafe {
             gpu.device.destroy_semaphore(self.rendered, None);
+            for &semaphore in &self.awaited {
+                gpu.device.destroy_semaphore(semaphore, None);
+            }
             gpu.device.destroy_fence(self.fence, None);
             gpu.device.destroy_command_pool(self.pool, None);
         }

@@ -138,7 +138,10 @@ impl Draw<'_> {
                         }
                         BatchKind::Image(id) => {
                             if bound != Some(BoundTexture::Image(id)) {
-                                self.bind(self.textures.view(id), self.textures.sampler);
+                                let Some(view) = self.textures.view(id) else {
+                                    continue;
+                                };
+                                self.bind(view, self.textures.sampler);
                                 bound = Some(BoundTexture::Image(id));
                             }
                             (self.pipelines.image, self.frame.images.buffer)

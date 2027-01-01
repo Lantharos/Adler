@@ -1,19 +1,16 @@
 use std::io::Write;
-use std::os::fd::AsFd;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use rustix::fs::{MemfdFlags, memfd_create};
 use wayland_client::protocol::wl_data_device_manager::DndAction;
 use wayland_client::protocol::{
-    wl_buffer, wl_data_device, wl_data_device_manager, wl_data_source, wl_shm, wl_shm_pool,
-    wl_surface,
+    wl_data_device, wl_data_device_manager, wl_data_source, wl_shm, wl_shm_pool, wl_surface,
 };
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
-use wayland_protocols::wp::viewporter::client::wp_viewport;
 
 use crate::state::State;
 use crate::surface::pane::Globals;
+use crate::surface::picture::{PictureSurface, PointerPicture};
 
 const URI_LIST: &str = "text/uri-list";
 const ICON_SIZE: i32 = 48;
@@ -21,34 +18,13 @@ const MAX_SEND_THREADS: usize = 8;
 
 static ACTIVE_SENDS: AtomicUsize = AtomicUsize::new(0);
 
-pub struct DragIcon<'a> {
-    pub width: u32,
-    pub height: u32,
-    pub premultiplied_rgba: &'a [u8],
-}
-
-impl DragIcon<'_> {
-    pub const PIXELS: f32 = 2.0 * ICON_SIZE as f32;
-}
-
-struct Icon {
-    surface: wl_surface::WlSurface,
-    viewport: wp_viewport::WpViewport,
-    buffer: wl_buffer::WlBuffer,
-}
-
-impl Drop for Icon {
-    fn drop(&mut self) {
-        self.viewport.destroy();
-        self.surface.destroy();
-        self.buffer.destroy();
-    }
-}
+/// How many pixels a side of the icon under the pointer needs.
+pub const DRAG_ICON_PIXELS: f32 = 2.0 * ICON_SIZE as f32;
 
 pub(crate) struct Given {
     source: wl_data_source::WlDataSource,
     pub(super) uris: Arc<[u8]>,
-    _icon: Option<Icon>,
+    _icon: Option<PictureSurface>,
 }
 
 impl Drop for Given {
@@ -70,7 +46,7 @@ impl Giving<'_> {
     pub(crate) fn start(
         &self,
         uris: &[String],
-        icon: Option<DragIcon<'_>>,
+        icon: Option<PointerPicture<'_>>,
         qh: &QueueHandle<State>,
     ) -> Given {
         let source = self.manager.create_data_source(qh, ());
@@ -96,44 +72,10 @@ impl Giving<'_> {
         }
     }
 
-    fn icon(&self, icon: &DragIcon<'_>, qh: &QueueHandle<State>) -> Option<Icon> {
-        if icon.width == 0 || icon.height == 0 {
-            return None;
-        }
-        let width = i32::try_from(icon.width).ok()?;
-        let height = i32::try_from(icon.height).ok()?;
-        let stride = width.checked_mul(4)?;
-        let len = stride.checked_mul(height)?;
-        if icon.premultiplied_rgba.len() != len as usize {
-            return None;
-        }
-        let memory = memfd_create("adler-drag-icon", MemfdFlags::CLOEXEC).ok()?;
-        let argb: Vec<u8> = icon
-            .premultiplied_rgba
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .flat_map(|&[red, green, blue, alpha]| [blue, green, red, alpha])
-            .collect();
-        std::fs::File::from(memory.try_clone().ok()?)
-            .write_all(&argb)
-            .ok()?;
-        let pool = self.shm.create_pool(memory.as_fd(), len, qh, ());
-        let buffer = pool.create_buffer(0, width, height, stride, wl_shm::Format::Argb8888, qh, ());
-        pool.destroy();
-        let surface = self.globals.compositor.create_surface(qh, ());
-        let viewport = self.globals.viewporter.get_viewport(&surface, qh, ());
-        let (dest_w, dest_h) = fit(icon.width, icon.height);
-        viewport.set_destination(dest_w, dest_h);
-        surface.attach(Some(&buffer), 0, 0);
-        surface.offset(-dest_w / 2, -dest_h / 2);
-        surface.damage_buffer(0, 0, width, height);
-        surface.commit();
-        Some(Icon {
-            surface,
-            viewport,
-            buffer,
-        })
+    fn icon(&self, icon: &PointerPicture<'_>, qh: &QueueHandle<State>) -> Option<PictureSurface> {
+        let size = fit(icon.width, icon.height);
+        let offset = (-size.0 / 2, -size.1 / 2);
+        PictureSurface::new(icon, size, offset, (self.globals, self.shm), qh)
     }
 }
 

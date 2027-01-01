@@ -4,6 +4,7 @@ pub(crate) mod copy;
 pub(crate) mod drop;
 pub(crate) mod give;
 pub(crate) mod keyboard;
+pub(crate) mod lock;
 pub(crate) mod scroll;
 pub(crate) mod seat;
 pub(crate) mod selection;
@@ -27,6 +28,18 @@ pub enum PointerButton {
 }
 
 impl PointerButton {
+    /// The kernel's number for it.
+    pub fn code(self) -> u32 {
+        match self {
+            Self::Primary => 0x110,
+            Self::Secondary => 0x111,
+            Self::Middle => 0x112,
+            Self::Back => 0x113,
+            Self::Forward => 0x114,
+            Self::Other(code) => code,
+        }
+    }
+
     pub(crate) fn from_evdev(code: u32) -> Self {
         match code {
             0x110 => Self::Primary,
@@ -75,6 +88,11 @@ pub enum InputEvent {
         y: f32,
     },
     PointerLeft,
+    /// Movement while the pointer is locked in place.
+    PointerMovedBy {
+        dx: f32,
+        dy: f32,
+    },
     PopupDone(SurfaceId),
     PointerButton {
         button: PointerButton,
@@ -88,6 +106,11 @@ pub enum InputEvent {
     },
     KeyPressed(Key),
     KeyReleased(Key),
+    /// A key as the keyboard sends it, while they are taken raw.
+    RawKey {
+        code: u32,
+        pressed: bool,
+    },
     Modifiers(Modifiers),
     WindowMenu {
         surface: SurfaceId,

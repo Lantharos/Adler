@@ -72,6 +72,7 @@ impl App {
             return None;
         }
         match input {
+            InputEvent::PointerMoved { .. } if self.scene.screen_under_pointer().is_some() => None,
             InputEvent::PointerMoved { surface, .. } => Some(*surface),
             InputEvent::Scroll { .. } => self.surface_of(self.scene.pointer_root()?),
             _ => None,
@@ -104,6 +105,9 @@ impl App {
         ) {
             self.glides[agent as usize] = None;
         }
+        let Some(input) = self.screen_input(input) else {
+            return;
+        };
         let pointer = match input {
             InputEvent::Pen(pen) => {
                 return self.scene.set_pen(pen.map(|pen| Pen {
@@ -283,7 +287,9 @@ impl App {
                 }
                 return;
             }
-            InputEvent::PointerButton { .. } => return,
+            InputEvent::PointerButton { .. }
+            | InputEvent::RawKey { .. }
+            | InputEvent::PointerMovedBy { .. } => return,
         };
         if pointer
             .iter()
@@ -291,7 +297,12 @@ impl App {
         {
             self.agent_giving = agent;
         }
-        events.extend(pointer.into_iter().map(Event::Pointer));
+        for event in pointer {
+            events.extend(self.screen_pointer(event).map(Event::Pointer));
+        }
+        if !agent {
+            self.point_at_screen();
+        }
         events.extend(
             self.scene
                 .take_inked()

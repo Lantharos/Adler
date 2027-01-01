@@ -17,7 +17,7 @@ use crate::{
     Color, DisplayList, GlassMaterial, GlyphQuad, Image, ImageQuad, Pictures, PreviewArea, Quad,
     Region, Rounding, Scene, Shadow, Side, Visual,
 };
-use picture::fitted;
+pub(crate) use picture::fitted;
 
 const GLASS_ICON_CORNER: f32 = 0.225;
 
@@ -52,7 +52,7 @@ pub(crate) struct Placement {
 
 pub(crate) struct Drawn {
     pub(crate) affine: Affine,
-    opacity: f32,
+    pub(crate) opacity: f32,
 }
 
 impl Drawn {
@@ -61,7 +61,7 @@ impl Drawn {
     }
 }
 
-const UNTINTED: [f32; 4] = [-1.0; 4];
+pub(crate) const UNTINTED: [f32; 4] = [-1.0; 4];
 const UNSHADOWED: [f32; 4] = [0.0; 4];
 
 fn reach(shadow: &Shadow) -> f32 {
@@ -228,7 +228,8 @@ impl Painter<'_> {
                 }
             });
             if visible && let Some(image) = self.picture(id, picture, rect, &drawn) {
-                let (shown, uv) = fitted(&image, picture.fit, rect);
+                let natural = [image.width as f32, image.height as f32];
+                let (shown, uv) = fitted(natural, picture.fit, rect);
                 if self.glass_material == GlassMaterial::Rina && picture.is_glass() {
                     let (shape, turn) = affine.fold(shown);
                     let radius = shape[2] * GLASS_ICON_CORNER;
@@ -243,6 +244,10 @@ impl Painter<'_> {
                     &drawn,
                 );
             }
+        }
+
+        if visible && let Some(view) = data.screen {
+            self.screen(view.screen, rect, visual.radius, &drawn);
         }
 
         if visible

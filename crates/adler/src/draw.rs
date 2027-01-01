@@ -25,6 +25,11 @@ impl App {
             &mut self.atlas,
             &mut self.pictures,
         );
+        let screens = self.scene.take_drawn_screens();
+        self.surfaces
+            .get_mut(&id)
+            .expect("drawing an open surface")
+            .screens = screens;
         if let Some(region) = list.popup_input {
             let shown = self.surfaces.get_mut(&id).expect("drawing an open popup");
             if shown.popup_input != Some(region) {

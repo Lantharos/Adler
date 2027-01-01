@@ -30,6 +30,7 @@ const enum Op {
   SelectAll = 23,
   Grid = 24,
   Graph = 25,
+  Screen = 26,
 }
 
 export interface InkPen {
@@ -402,6 +403,10 @@ export const host = {
   },
   grid(id: number, view: GridView) {
     ops.push(Op.Grid, id, view.source, view.fontFamily ?? "", view.fontSize, view.lineHeight ?? 1.3, view.caret ?? "solid");
+    scheduleFlush();
+  },
+  screen(id: number, source: number, fits: boolean) {
+    ops.push(Op.Screen, id, source, fits);
     scheduleFlush();
   },
   graph(id: number, view: GraphView) {

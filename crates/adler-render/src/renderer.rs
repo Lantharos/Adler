@@ -226,6 +226,7 @@ impl Renderer {
             .prepare(&self.gpu, frame.cmd, &mut frame.upload, list, submits)?;
         self.textures
             .paint(&self.gpu, frame.cmd, &mut frame.canvas, list)?;
+        self.textures.show_screens(&self.gpu, frame, list)?;
         self.atlas
             .record_upload(&self.gpu, frame.cmd, &mut frame.staging, atlas)?;
 
@@ -241,16 +242,26 @@ impl Renderer {
             size: pool.size,
         }
         .record(list, regions, clear);
+        self.textures.give_back_screens(&self.gpu, frame.cmd, list);
 
         let signals = [vk::SemaphoreSubmitInfo::default()
             .semaphore(frame.rendered)
             .stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)];
+        let waits: Vec<_> = frame.awaited[..frame.awaiting]
+            .iter()
+            .map(|&semaphore| {
+                vk::SemaphoreSubmitInfo::default()
+                    .semaphore(semaphore)
+                    .stage_mask(vk::PipelineStageFlags2::FRAGMENT_SHADER)
+            })
+            .collect();
         let commands = [vk::CommandBufferSubmitInfo::default().command_buffer(frame.cmd)];
         unsafe {
             self.gpu.device.end_command_buffer(frame.cmd)?;
             self.gpu.device.queue_submit2(
                 self.gpu.queue,
                 &[vk::SubmitInfo2::default()
+                    .wait_semaphore_infos(&waits)
                     .command_buffer_infos(&commands)
                     .signal_semaphore_infos(&signals)],
                 frame.fence,

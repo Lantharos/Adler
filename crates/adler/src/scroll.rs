@@ -71,7 +71,10 @@ impl App {
             events.push(Event::Pointer(PointerEvent::Scroll(target, step, true)));
             self.glides[agent as usize] = Some(glide);
         } else {
-            events.push(event.map_or(Event::Scroll(delta), Event::Pointer));
+            match event {
+                Some(event) => events.extend(self.screen_pointer(event).map(Event::Pointer)),
+                None => events.push(Event::Scroll(delta)),
+            }
         }
     }
 

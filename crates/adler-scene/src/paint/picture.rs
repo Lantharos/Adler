@@ -81,13 +81,13 @@ impl Painter<'_> {
     }
 }
 
-pub(super) fn fitted(
-    image: &Image,
+pub(crate) fn fitted(
+    [natural_width, natural_height]: [f32; 2],
     fit: Fit,
     [x, y, width, height]: [f32; 4],
 ) -> ([f32; 4], [f32; 4]) {
     let box_aspect = width / height.max(1.0);
-    let image_aspect = image.width as f32 / image.height.max(1) as f32;
+    let image_aspect = natural_width / natural_height.max(1.0);
     match fit {
         Fit::Cover if image_aspect > box_aspect => {
             let visible = box_aspect / image_aspect;

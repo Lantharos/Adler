@@ -28,6 +28,12 @@ pub trait Feed {
         Vec::new()
     }
 
+    fn screens(&mut self) -> Vec<crate::ScreenUpdate> {
+        Vec::new()
+    }
+
+    fn on_screen(&mut self, _screen: u32, _event: crate::ScreenEvent) {}
+
     fn receive_with_activation(
         &mut self,
         topic: &str,

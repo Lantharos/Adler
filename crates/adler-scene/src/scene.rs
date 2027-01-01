@@ -17,6 +17,7 @@ use crate::paint::{Painter, Placement};
 use crate::pictures::Shown;
 use crate::pointer::{Drag, Tap};
 use crate::popup::PopupPlacement;
+use crate::screen::{Screen, ScreenView};
 use crate::selection::Selecting;
 use crate::typography::{ResolvedTypography, share_of_room};
 use crate::{Color, DisplayList, GlassMaterial, Motion, Picture, Pictures, Typography, Visual};
@@ -43,6 +44,7 @@ pub(crate) struct NodeData {
     pub(crate) preview: Option<u32>,
     pub(crate) ink: Option<Box<Ink>>,
     pub(crate) grid: Option<GridView>,
+    pub(crate) screen: Option<ScreenView>,
     pub(crate) graph: Option<Box<GraphView>>,
     pub(crate) spills: bool,
 }
@@ -114,6 +116,9 @@ pub struct Scene {
     pub(crate) grids: HashMap<u32, Grid>,
     pub(crate) grid_fits: HashMap<NodeId, GridFit>,
     pub(crate) new_grid_fits: Vec<(Node, GridFit)>,
+    pub(crate) screen_nodes: Vec<NodeId>,
+    pub(crate) screens: HashMap<u32, Screen>,
+    pub(crate) drawn_screens: Vec<u32>,
     pub(crate) inking: Option<NodeId>,
     pub(crate) inked: Vec<(Node, Inked)>,
     pub(crate) pen: Option<Pen>,
@@ -144,6 +149,7 @@ impl Scene {
                     accessibility: None,
                     ink: None,
                     grid: None,
+                    screen: None,
                     graph: None,
                     spills: false,
                 },
@@ -172,6 +178,9 @@ impl Scene {
             grids: HashMap::new(),
             grid_fits: HashMap::new(),
             new_grid_fits: Vec::new(),
+            screen_nodes: Vec::new(),
+            screens: HashMap::new(),
+            drawn_screens: Vec::new(),
             inking: None,
             inked: Vec::new(),
             pen: None,
@@ -426,6 +435,10 @@ impl Scene {
         true
     }
 
+    pub(crate) fn seen(&self, id: NodeId) -> bool {
+        self.roots.values().any(|root| root.visible.contains(&id))
+    }
+
     pub fn take_visibility(&mut self) -> Vec<(Node, bool)> {
         let mut changes = Vec::new();
         for (&id, reported) in &mut self.visibility {
@@ -531,6 +544,7 @@ impl Scene {
         }
         self.settle_inks(root.0);
         self.settle_grids(root.0);
+        self.settle_screens(root);
         list
     }
 

@@ -1,19 +1,23 @@
+mod screens;
+
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
-use adler_scene::{DisplayList, Image, Region, WeakCanvas};
+use adler_scene::{DisplayList, Image, Region, WeakCanvas, WeakScreenBuffer};
 use ash::vk;
 
 use crate::Error;
 use crate::buffer::Staging;
 use crate::frame::Submits;
 use crate::gpu::Gpu;
+use screens::Mapping;
 
 const BUDGET_BYTES: u64 = 64 * 1024 * 1024;
 
 enum Source {
     Image(Weak<[u8]>),
     Canvas(WeakCanvas),
+    Screen(WeakScreenBuffer, Option<Mapping>),
 }
 
 impl Source {
@@ -21,6 +25,7 @@ impl Source {
         match self {
             Self::Image(pixels) => pixels.strong_count() == 0,
             Self::Canvas(canvas) => canvas.gone(),
+            Self::Screen(screen, _) => screen.gone(),
         }
     }
 }
@@ -42,6 +47,25 @@ impl Texture {
             gpu.device.free_memory(self.memory, None);
         }
     }
+}
+
+/// How the bytes of a picture turn into colours.
+#[derive(Clone, Copy)]
+struct Look {
+    format: vk::Format,
+    channels: vk::ComponentMapping,
+}
+
+impl Look {
+    const PLAIN: Self = Self {
+        format: vk::Format::R8G8B8A8_UNORM,
+        channels: vk::ComponentMapping {
+            r: vk::ComponentSwizzle::IDENTITY,
+            g: vk::ComponentSwizzle::IDENTITY,
+            b: vk::ComponentSwizzle::IDENTITY,
+            a: vk::ComponentSwizzle::IDENTITY,
+        },
+    };
 }
 
 pub(crate) struct Textures {
@@ -71,8 +95,8 @@ impl Textures {
         })
     }
 
-    pub(crate) fn view(&self, id: u64) -> vk::ImageView {
-        self.textures[&id].view
+    pub(crate) fn view(&self, id: u64) -> Option<vk::ImageView> {
+        self.textures.get(&id).map(|texture| texture.view)
     }
 
     pub(crate) fn prepare(
@@ -108,8 +132,10 @@ impl Textures {
                 offset += picture.pixels.len();
             }
         }
-        for canvas in &list.canvases {
-            if let Some(texture) = self.textures.get_mut(&canvas.id) {
+        let canvases = list.canvases.iter().map(|canvas| canvas.id);
+        let screens = list.screens.iter().map(|screen| screen.id());
+        for id in canvases.chain(screens) {
+            if let Some(texture) = self.textures.get_mut(&id) {
                 texture.last_used = self.submit;
             }
         }
@@ -159,7 +185,8 @@ impl Textures {
             let fresh = !self.textures.contains_key(&canvas.id);
             if fresh {
                 let source = Source::Canvas(canvas.downgrade());
-                let texture = self.allocate(gpu, (canvas.width, canvas.height), 1, source)?;
+                let size = (canvas.width, canvas.height);
+                let texture = self.allocate(gpu, size, 1, Look::PLAIN, source)?;
                 self.textures.insert(canvas.id, texture);
             }
             let texture = self.textures.get_mut(&canvas.id).expect("allocated above");
@@ -195,10 +222,11 @@ impl Textures {
         gpu: &Gpu,
         (width, height): (u32, u32),
         levels: u32,
+        look: Look,
         source: Source,
     ) -> Result<Texture, Error> {
         let device = &gpu.device;
-        let format = vk::Format::R8G8B8A8_UNORM;
+        let format = look.format;
         let extent = vk::Extent3D {
             width,
             height,
@@ -253,6 +281,7 @@ impl Textures {
                         .image(image)
                         .view_type(vk::ImageViewType::TYPE_2D)
                         .format(format)
+                        .components(look.channels)
                         .subresource_range(mip_range(0, levels)),
                     None,
                 )
@@ -291,7 +320,8 @@ impl Textures {
         };
         let levels = picture.width.max(picture.height).max(1).ilog2() + 1;
         let source = Source::Image(Arc::downgrade(&picture.pixels));
-        let texture = self.allocate(gpu, (picture.width, picture.height), levels, source)?;
+        let size = (picture.width, picture.height);
+        let texture = self.allocate(gpu, size, levels, Look::PLAIN, source)?;
         let image = texture.image;
         let barrier = |range: vk::ImageSubresourceRange,
                        from: vk::ImageLayout,

@@ -1,6 +1,7 @@
 use adler_scene::{
     Align, Color, Fit, FluidTarget, GraphLine, GraphView, GridCaret, GridView, InkStyle, InkTool,
-    LayerKeyboard, LayerPlacement, Level, Listen, Node, PopupPlacement, Scene, Side, family,
+    LayerKeyboard, LayerPlacement, Level, Listen, Node, PopupPlacement, Scene, ScreenView, Side,
+    family,
 };
 
 use crate::props::{Props, RichText, parse_color};
@@ -30,6 +31,7 @@ pub(crate) enum Op {
     ShowInk(u32, Vec<u32>, bool),
     Grid(u32, GridView),
     Graph(u32, GraphView),
+    Screen(u32, ScreenView),
     Focus(u32, u32, Option<Color>),
     Square(bool),
     Reshape,
@@ -514,6 +516,22 @@ pub(crate) fn decode<'s>(
                         count: count.uint32_value(scope).unwrap_or_default(),
                         width: width.number_value(scope).unwrap_or_default() as f32,
                         slides: slides.boolean_value(scope),
+                    },
+                )
+            }
+            26 => {
+                let Some(screen) = next(scope, &mut index).and_then(|v| v.uint32_value(scope))
+                else {
+                    break;
+                };
+                let Some(fits) = next(scope, &mut index) else {
+                    break;
+                };
+                Op::Screen(
+                    first,
+                    ScreenView {
+                        screen,
+                        fits: fits.boolean_value(scope),
                     },
                 )
             }
