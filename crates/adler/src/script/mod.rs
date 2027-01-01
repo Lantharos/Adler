@@ -392,7 +392,10 @@ pub fn run_script(
                     margin: size.margin,
                 })),
                 Request::RelistToplevels => relist(&app, &mut script, &mut last_launching)?,
-                Request::MoveWindow => app.window_mut().move_window(),
+                Request::MoveWindow => {
+                    app.scene().cancel_pointer_press();
+                    app.window_mut().move_window();
+                }
                 Request::MinimizeWindow => app.window_mut().minimize_window(),
                 Request::ToggleMaximizeWindow => app.window_mut().toggle_maximize_window(),
                 Request::Post(topic, json) => {
