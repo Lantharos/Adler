@@ -30,6 +30,8 @@ pub enum ScreenChange {
     Cursor(Option<ScreenCursor>),
     /// Whether the screen wants to know how the mouse moves rather than where the pointer is.
     Moves(bool),
+    /// Gives it the keyboard and pointer, as pressing it does.
+    Hold,
     /// Takes the keyboard and pointer back.
     LetGo,
 }
@@ -105,6 +107,15 @@ impl App {
                 }
                 self.screens.cursor = None;
                 self.point_at_screen();
+            }
+            ScreenChange::Hold => {
+                let shown = self
+                    .scene
+                    .shown_screens()
+                    .find(|shown| shown.view.screen == screen && shown.visible);
+                if let Some(shown) = shown {
+                    self.hold(shown.node, screen);
+                }
             }
             ScreenChange::LetGo => {
                 if self.screens.held.is_some_and(|(_, held)| held == screen) {

@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use adler_scene::{Color, Fit, Image, Node, Picture, Scene, Source};
@@ -5,7 +6,7 @@ use adler_scene::{Color, Fit, Image, Node, Picture, Scene, Source};
 use crate::Script;
 
 pub struct Frame {
-    pub name: &'static str,
+    pub name: Cow<'static, str>,
     pub image: Option<Image>,
 }
 
@@ -18,7 +19,7 @@ struct Binding {
 
 #[derive(Default)]
 pub(crate) struct Frames {
-    latest: HashMap<&'static str, Image>,
+    latest: HashMap<Cow<'static, str>, Image>,
     bindings: HashMap<Node, Binding>,
 }
 
@@ -66,7 +67,7 @@ impl Script {
         if let Some(image) = frame.image {
             self.frames.latest.insert(frame.name, image);
         } else {
-            self.frames.latest.remove(frame.name);
+            self.frames.latest.remove(&frame.name);
         }
     }
 }
