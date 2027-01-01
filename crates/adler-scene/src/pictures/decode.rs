@@ -1,5 +1,5 @@
 use std::fs::File;
-use std::io::Read;
+use std::io::{BufRead, Cursor, Read, Seek};
 use std::path::{Path, PathBuf};
 
 use fast_image_resize::images::{Image as Pixels, ImageRef};
@@ -58,6 +58,11 @@ impl Image {
         read_raster(path)
     }
 
+    /// Reads a picture that's in memory, such as a PNG.
+    pub fn decode(data: &[u8]) -> Result<Self, Error> {
+        read_pixels(image::ImageReader::new(Cursor::new(data)))
+    }
+
     pub fn styled_svg(data: &[u8], size: u32, style_sheet: &str) -> Result<Self, Error> {
         let size = [size as f32; 2];
         let decoded = render(data, style_sheet, |natural| {
@@ -86,7 +91,11 @@ fn read_raster(path: &Path) -> Result<Image, Error> {
     if !path.metadata()?.is_file() {
         return Err("the image path is not a regular file".into());
     }
-    let mut reader = image::ImageReader::open(path)?.with_guessed_format()?;
+    read_pixels(image::ImageReader::open(path)?)
+}
+
+fn read_pixels(reader: image::ImageReader<impl BufRead + Seek>) -> Result<Image, Error> {
+    let mut reader = reader.with_guessed_format()?;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_IMAGE_DIM);
     limits.max_image_height = Some(MAX_IMAGE_DIM);
