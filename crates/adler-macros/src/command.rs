@@ -1,7 +1,7 @@
-use proc_macro2::TokenStream;
+use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
 use syn::ext::IdentExt;
-use syn::{Attribute, Error, Expr, FnArg, ItemFn, Lit, Meta, Pat, Result, ReturnType};
+use syn::{Attribute, Error, Expr, FnArg, Ident, ItemFn, Lit, Meta, Pat, Result, ReturnType};
 
 pub(crate) fn expand(attributes: TokenStream, function: ItemFn) -> Result<TokenStream> {
     if !attributes.is_empty() {
@@ -32,8 +32,10 @@ pub(crate) fn expand(attributes: TokenStream, function: ItemFn) -> Result<TokenS
         types.push(&input.ty);
     }
     let variables: Vec<_> = (0..names.len())
-        .map(|index| format_ident!("argument_{index}"))
+        .map(|index| format_ident!("argument_{index}", span = Span::mixed_site()))
         .collect();
+    let app = Ident::new("app", Span::mixed_site());
+    let arguments = Ident::new("arguments", Span::mixed_site());
     let vis = &function.vis;
     let ident = &function.sig.ident;
     let name = ident.unraw().to_string();
@@ -42,13 +44,14 @@ pub(crate) fn expand(attributes: TokenStream, function: ItemFn) -> Result<TokenS
         ReturnType::Default => quote!(()),
         ReturnType::Type(_, returned) => quote!(#returned),
     };
+    let answer = quote!(::adler::interop::Returned::<#returns>::answer);
     let start = match function.sig.asyncness {
         Some(_) => quote! {
-            Working::Waiting(::std::boxed::Box::pin(async move {
-                Returned::<#returns>::answer(#ident(#(#variables),*).await)
+            ::adler::interop::Working::Waiting(::std::boxed::Box::pin(async move {
+                #answer(#ident(#(#variables),*).await)
             }))
         },
-        None => quote!(Working::Done(Returned::<#returns>::answer(#ident(#(#variables),*)))),
+        None => quote!(::adler::interop::Working::Done(#answer(#ident(#(#variables),*)))),
     };
     Ok(quote! {
         #function
@@ -58,29 +61,25 @@ pub(crate) fn expand(attributes: TokenStream, function: ItemFn) -> Result<TokenS
         #vis struct #ident {}
 
         const _: () = {
-            use ::adler::interop::{
-                Argument, Arguments, Command, CommandInfo, Describe, Plain as _, Returned, Working,
-            };
+            use ::adler::interop::{Describe as _, Plain as _};
 
-            impl Command for #ident {
-                const INFO: CommandInfo = CommandInfo::new(
+            impl ::adler::interop::Command for #ident {
+                #[allow(unused_mut, unused_variables)]
+                const INFO: ::adler::interop::CommandInfo = ::adler::interop::CommandInfo::new(
                     #name,
-                    run,
+                    |#app: ::adler::App, mut #arguments: ::adler::interop::Arguments| {
+                        #(
+                            let #variables = match #arguments.take::<#types>(&#app, #names) {
+                                Ok(value) => value,
+                                Err(reason) => return ::adler::interop::Working::Done(Err(reason)),
+                            };
+                        )*
+                        #start
+                    },
                     &[#(#docs),*],
-                    &[#((#names, <#types as Argument>::DESCRIBE)),*],
-                    Returned::<#returns>::DESCRIBE,
+                    &[#((#names, <#types as ::adler::interop::Argument>::DESCRIBE)),*],
+                    ::adler::interop::Returned::<#returns>::DESCRIBE,
                 );
-            }
-
-            #[allow(unused_mut, unused_variables)]
-            fn run(app: ::adler::App, mut arguments: Arguments) -> Working {
-                #(
-                    let #variables = match arguments.take::<#types>(&app, #names) {
-                        Ok(value) => value,
-                        Err(reason) => return Working::Done(Err(reason)),
-                    };
-                )*
-                #start
             }
         };
     })
