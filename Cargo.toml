@@ -13,6 +13,7 @@ repository = "https://github.com/Lantharos/Adler"
 adler = { path = "crates/adler" }
 adler-build = { path = "crates/adler-build" }
 adler-apps = { path = "crates/adler-apps" }
+adler-edit = { path = "crates/adler-edit" }
 adler-engine = { path = "crates/adler-engine" }
 adler-macros = { path = "crates/adler-macros" }
 adler-render = { path = "crates/adler-render" }

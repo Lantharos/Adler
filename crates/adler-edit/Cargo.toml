@@ -1,0 +1,19 @@
+[package]
+name = "adler-edit"
+description = "Documents and the view that edits them for Adler"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+crop = { version = "0.4", features = ["graphemes", "utf16-metric"] }
+regex = "1"
+regex-syntax = "0.8"
+serde.workspace = true
+spellbook = "0.4"
+tokio = { version = "1.55", default-features = false, features = ["sync"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,282 @@
+use std::collections::HashMap;
+use std::ops::Range;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, Weak};
+
+use serde::{Serialize, Serializer};
+use tokio::sync::watch;
+
+use super::carets::{Caret, Carets};
+use super::change::Edit;
+use super::history::Kind;
+use super::inner::Inner;
+use super::state::{DocumentState, Indent, Manners};
+use super::text::Text;
+use crate::writing::Command;
+
+static NEXT: AtomicU32 = AtomicU32::new(1);
+static OPEN: LazyLock<Mutex<HashMap<u32, WeakDocument>>> = LazyLock::new(Mutex::default);
+
+/// A text that people edit, with its carets and everything that can be undone.
+///
+/// It is a handle: clones are the same document, and work from every thread. The interface shows it
+/// with `<textEditor>`, and gets it from a command or a topic like any other value. Once the last clone
+/// is gone the document is closed, so keep one for as long as it is on screen.
+#[derive(Clone)]
+pub struct Document(Arc<Shared>);
+
+pub(crate) struct WeakDocument(Weak<Shared>);
+
+type Bell = Box<dyn Fn() + Send>;
+
+struct Shared {
+    number: u32,
+    inner: Mutex<Inner>,
+    changed: watch::Sender<u64>,
+    /// Wakes the window that shows it.
+    bell: Mutex<Option<Bell>>,
+}
+
+impl Drop for Shared {
+    fn drop(&mut self) {
+        OPEN.lock().unwrap().remove(&self.number);
+    }
+}
+
+impl WeakDocument {
+    pub(crate) fn upgrade(&self) -> Option<Document> {
+        self.0.upgrade().map(Document)
+    }
+}
+
+impl Document {
+    pub fn new(text: &str) -> Self {
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        let document = Self(Arc::new(Shared {
+            number,
+            inner: Mutex::new(Inner::new(text)),
+            changed: watch::Sender::new(0),
+            bell: Mutex::default(),
+        }));
+        OPEN.lock().unwrap().insert(number, document.downgrade());
+        document
+    }
+
+    /// The number the interface knows it by.
+    pub fn number(&self) -> u32 {
+        self.0.number
+    }
+
+    /// The open document with a number.
+    pub fn numbered(number: u32) -> Option<Self> {
+        OPEN.lock().unwrap().get(&number)?.upgrade()
+    }
+
+    pub(crate) fn downgrade(&self) -> WeakDocument {
+        WeakDocument(Arc::downgrade(&self.0))
+    }
+
+    /// Does something with the document, and tells everyone if it then shows something else.
+    pub(crate) fn act<T>(&self, act: impl FnOnce(&mut Inner) -> T) -> T {
+        let mut inner = self.0.inner.lock().unwrap();
+        let before = inner.touched;
+        let result = act(&mut inner);
+        let errand = {
+            let inner = &mut *inner;
+            inner.search.resume(&inner.text)
+        };
+        let touched = inner.touched;
+        drop(inner);
+        if let Some(errand) = errand {
+            errand.start(self.downgrade());
+        }
+        if touched != before {
+            self.0.changed.send_replace(touched);
+            if let Some(bell) = &*self.0.bell.lock().unwrap() {
+                bell();
+            }
+        }
+        result
+    }
+
+    /// Calls this whenever the document shows something else, from whichever thread changed it.
+    pub fn ring(&self, bell: impl Fn() + Send + 'static) {
+        *self.0.bell.lock().unwrap() = Some(Box::new(bell));
+    }
+
+    /// Changes with everything that happens to the document: edits, carets and what was found in it.
+    pub fn watch(&self) -> watch::Receiver<u64> {
+        self.0.changed.subscribe()
+    }
+
+    /// What an interface shows about it.
+    pub fn state(&self) -> DocumentState {
+        self.act(|inner| inner.state())
+    }
+
+    /// The text as it is now, to read from while the document goes on changing. Its lines all end with
+    /// a line feed alone.
+    pub fn snapshot(&self) -> Text {
+        self.act(|inner| inner.text.clone())
+    }
+
+    /// The whole text, with its lines ending the way they did when it was opened.
+    pub fn text(&self) -> String {
+        let (text, returns) = self.act(|inner| (inner.text.clone(), inner.returns));
+        let text = text.to_string();
+        if returns {
+            text.replace('\n', "\r\n")
+        } else {
+            text
+        }
+    }
+
+    /// Whether its lines end with a carriage return and a line feed, as on Windows.
+    pub fn ends_with_returns(&self) -> bool {
+        self.act(|inner| inner.returns)
+    }
+
+    /// Changes how lines end in [`text`](Self::text).
+    pub fn end_with_returns(&self, returns: bool) {
+        self.act(|inner| {
+            inner.returns = returns;
+            inner.touch();
+        });
+    }
+
+    /// Starts over with another text, as if the document had just been opened with it.
+    pub fn open(&self, text: &str) {
+        self.act(|inner| inner.open(text));
+    }
+
+    /// Makes this the text by changing only what is different between the first and the last
+    /// difference, so carets, folds and the place on screen stay. It can be undone.
+    pub fn set_text(&self, text: &str) {
+        let text = text.replace("\r\n", "\n");
+        self.act(|inner| {
+            let same = |now: &mut dyn Iterator<Item = u8>, next: &mut dyn Iterator<Item = u8>| {
+                now.zip(next).take_while(|(now, next)| now == next).count()
+            };
+            let rope = &inner.text.0;
+            let most = rope.byte_len().min(text.len());
+            let mut first = same(&mut rope.bytes(), &mut text.bytes());
+            while !text.is_char_boundary(first) || !rope.is_char_boundary(first) {
+                first -= 1;
+            }
+            let mut last = same(&mut rope.bytes().rev(), &mut text.bytes().rev()).min(most - first);
+            while !text.is_char_boundary(text.len() - last) {
+                last -= 1;
+            }
+            let edit = Edit::new(
+                first..rope.byte_len() - last,
+                &text[first..text.len() - last],
+            );
+            inner.edit(Kind::Replace, vec![edit], None);
+        });
+    }
+
+    /// Edits the text in several places at once, as one step to undo. The ranges are all places in the
+    /// text as it is, and an edit that reaches into an earlier one is left out.
+    pub fn edit(&self, edits: impl IntoIterator<Item = Edit>) {
+        self.act(|inner| inner.edit(Kind::Replace, edits.into_iter().collect(), None));
+    }
+
+    /// Puts text in the place of what is selected, at every caret.
+    pub fn insert(&self, text: &str) {
+        self.act(|inner| inner.insert(text));
+    }
+
+    /// The carets and what is selected at them, in order.
+    pub fn carets(&self) -> Vec<Caret> {
+        self.act(|inner| inner.carets.all().to_vec())
+    }
+
+    /// The caret the view follows.
+    pub fn main_caret(&self) -> Caret {
+        self.act(|inner| inner.carets.main())
+    }
+
+    /// Puts carets where these are. The last one becomes the main one.
+    pub fn set_carets(&self, carets: impl IntoIterator<Item = Caret>) {
+        let carets: Vec<Caret> = carets.into_iter().collect();
+        let main = carets.len().saturating_sub(1);
+        self.act(|inner| inner.place(Carets::new(carets, main)));
+    }
+
+    /// Selects from one place to another, where the caret then is.
+    pub fn select(&self, anchor: usize, head: usize) {
+        self.set_carets([Caret::new(anchor, head)]);
+    }
+
+    /// What is selected, with each selection on a line of its own.
+    pub fn selected_text(&self) -> String {
+        self.act(|inner| inner.selected_text())
+    }
+
+    pub fn undo(&self) {
+        self.act(Inner::undo);
+    }
+
+    pub fn redo(&self) {
+        self.act(Inner::redo);
+    }
+
+    /// Does what a key would.
+    pub fn run(&self, command: Command) {
+        self.act(|inner| inner.run(command));
+    }
+
+    /// Says that what is there now was saved.
+    pub fn mark_saved(&self) {
+        self.act(Inner::save);
+    }
+
+    /// Whether it changed since it was opened or last marked as saved.
+    pub fn is_changed(&self) -> bool {
+        self.act(|inner| !inner.is_saved())
+    }
+
+    pub fn manners(&self) -> Manners {
+        self.act(|inner| inner.manners.clone())
+    }
+
+    /// Changes how the document behaves while someone writes in it.
+    pub fn set_manners(&self, manners: Manners) {
+        self.act(|inner| {
+            if inner.manners != manners {
+                inner.manners = manners;
+                inner.touch();
+            }
+        });
+    }
+
+    /// What the document is indented with, as far as its first lines tell.
+    pub fn found_indent(&self) -> Option<Indent> {
+        crate::writing::found_indent(&self.snapshot())
+    }
+
+    /// Folds a range of the text away. It should start at the end of a line.
+    pub fn fold(&self, range: Range<usize>) {
+        self.act(|inner| inner.fold(range));
+    }
+
+    /// The first line that is on screen.
+    pub fn first_line(&self) -> usize {
+        self.act(|inner| inner.first)
+    }
+
+    /// Shows the document from this line on.
+    pub fn show_from(&self, line: usize) {
+        self.act(|inner| {
+            inner.first = line.min(inner.text.lines() - 1);
+            inner.jump += 1;
+            inner.touch();
+        });
+    }
+}
+
+impl Serialize for Document {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_u32(self.number())
+    }
+}
