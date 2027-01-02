@@ -40,7 +40,7 @@ impl App {
                 continue;
             }
             if let Some(id) = self.window.open_decoration(toplevel) {
-                self.renderer.add_surface(id.0, (0, 0));
+                self.renderer().add_surface(id.0, (0, 0));
                 self.surfaces.insert(id, Shown::decoration(root));
             }
         }

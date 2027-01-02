@@ -24,6 +24,13 @@ struct Buffer {
     timeline: wp_linux_drm_syncobj_timeline_v1::WpLinuxDrmSyncobjTimelineV1,
 }
 
+impl Buffer {
+    fn destroy(self) {
+        self.buffer.destroy();
+        self.timeline.destroy();
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Buffers {
     buffers: HashMap<u32, Buffer>,
@@ -60,15 +67,19 @@ impl Buffers {
         params.destroy();
         let timeline = globals.syncobj.import_timeline(timeline.as_fd(), qh, ());
         if let Some(previous) = self.buffers.insert(id, Buffer { buffer, timeline }) {
-            previous.buffer.destroy();
-            previous.timeline.destroy();
+            previous.destroy();
         }
     }
 
     pub(crate) fn remove(&mut self, id: u32) {
         if let Some(entry) = self.buffers.remove(&id) {
-            entry.buffer.destroy();
-            entry.timeline.destroy();
+            entry.destroy();
+        }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        for (_, entry) in self.buffers.drain() {
+            entry.destroy();
         }
     }
 

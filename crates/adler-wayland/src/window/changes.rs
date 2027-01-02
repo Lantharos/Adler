@@ -16,6 +16,8 @@ pub struct Changes {
     pub close: bool,
     /// Whether the window went out of sight, or came back.
     pub suspended: Option<bool>,
+    /// Whether portals call the window something else from now on.
+    pub exported: bool,
     pub lost: Vec<SurfaceId>,
     pub blurred: Option<SurfaceId>,
     pub focus: bool,
@@ -62,6 +64,7 @@ impl Changes {
             && self.sheet_colors.is_empty()
             && !self.close
             && self.suspended.is_none()
+            && !self.exported
             && self.lost.is_empty()
             && self.blurred.is_none()
             && !self.focus

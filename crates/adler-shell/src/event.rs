@@ -36,6 +36,8 @@ pub enum Event {
     WorkspacePointed(u32, u32),
     Swipe(SwipeEvent),
     Motion(Motion),
+    /// Portals call the window something else from now on.
+    PortalParent,
 }
 
 impl Event {

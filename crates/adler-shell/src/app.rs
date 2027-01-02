@@ -15,13 +15,14 @@ use crate::screens::Screens;
 use crate::surfaces::{BarPointer, Kind, Shown};
 use crate::{AppOptions, Error, Event};
 
-const ATLAS_SIZE: u32 = 2048;
+pub(crate) const ATLAS_SIZE: u32 = 2048;
 
 pub struct App {
     pub(crate) access: Option<Bridge>,
     pub(crate) agent_giving: bool,
     pub(crate) window: Window,
-    pub(crate) renderer: Renderer,
+    /// There is none while the window is hidden.
+    pub(crate) renderer: Option<Renderer>,
     pub(crate) scene: Scene,
     pub(crate) fonts: Fonts,
     pub(crate) atlas: GlyphAtlas,
@@ -79,7 +80,7 @@ impl App {
         let app = Self {
             access: title.map(Bridge::new).transpose()?,
             window,
-            renderer,
+            renderer: Some(renderer),
             scene,
             fonts,
             atlas: GlyphAtlas::new(ATLAS_SIZE),
@@ -118,6 +119,13 @@ impl App {
         &self.window
     }
 
+    /// What draws the surfaces, which only a hidden window goes without.
+    pub(crate) fn renderer(&mut self) -> &mut Renderer {
+        self.renderer
+            .as_mut()
+            .expect("nothing of a hidden window is drawn")
+    }
+
     pub(crate) fn keyboard_root(&self, agent: bool) -> Option<Node> {
         let id = if agent {
             self.window.agent_keyboard_surface()
@@ -150,17 +158,19 @@ impl App {
                 .fds
                 .iter()
                 .copied()
-                .chain([self.renderer.releases(), self.pictures.as_fd()])
+                .chain([self.pictures.as_fd()])
                 .chain(access)
+                .chain(self.renderer.as_ref().map(Renderer::releases))
                 .collect(),
         })?;
         if changes.ready.contains(&feeds) {
-            self.renderer.clear_releases()?;
-        }
-        if changes.ready.contains(&(feeds + 1)) {
             self.scene.pictures_ready(&mut self.pictures);
         }
-        let access_ready = changes.ready.contains(&(feeds + 2));
+        let bridges = usize::from(self.access.is_some());
+        let access_ready = bridges == 1 && changes.ready.contains(&(feeds + 1));
+        if changes.ready.contains(&(feeds + 1 + bridges)) {
+            self.renderer().clear_releases()?;
+        }
         changes.ready.retain(|index| *index < feeds);
         for reply in changes.inspections {
             crate::tandem::reply(
@@ -200,9 +210,10 @@ impl App {
             let hidden = self.hidden(id);
             if let Some(shown) = self.surfaces.get_mut(&id)
                 && !(self.layer_hidden && matches!(shown.kind, Kind::Main | Kind::Cover))
+                && let Some(renderer) = &mut self.renderer
             {
                 if !hidden {
-                    self.renderer.resize(id.0, self.window.physical_size(id))?;
+                    renderer.resize(id.0, self.window.physical_size(id))?;
                 }
                 if shown.kind == Kind::Popup {
                     self.scene
@@ -237,6 +248,9 @@ impl App {
         if let Some(away) = changes.suspended {
             self.screens.away = away;
             events.push(Event::WindowShown(!away));
+        }
+        if changes.exported {
+            events.push(Event::PortalParent);
         }
         for (id, color) in changes.sheet_colors {
             if let Some(shown) = self.surfaces.get(&id) {
@@ -334,6 +348,9 @@ impl App {
     }
 
     pub fn present(&mut self) -> Result<(), Error> {
+        if self.renderer.is_none() {
+            return Ok(());
+        }
         self.sync_popups()?;
         self.sync_decorations()?;
         self.sync_covers()?;
@@ -350,7 +367,7 @@ impl App {
             {
                 continue;
             }
-            let Some(slot) = self.renderer.next_slot(id.0)? else {
+            let Some(slot) = self.renderer().next_slot(id.0)? else {
                 continue;
             };
             let presented = self.draw(id, slot)?;
@@ -404,9 +421,10 @@ impl App {
             Some(placement) => self.window.show_layer(placement),
             None => {
                 self.window.hide_layer();
+                let renderer = self.renderer.as_mut().expect("shells aren't hidden");
                 for (id, shown) in &mut self.surfaces {
                     if matches!(shown.kind, Kind::Main | Kind::Cover) {
-                        self.renderer.renew(id.0);
+                        renderer.renew(id.0);
                         shown.configured = false;
                         shown.presented = false;
                         shown.mapped = false;
@@ -424,14 +442,14 @@ impl App {
                 || shown.layer.is_some_and(|layer| {
                     layer.level == adler_scene::Level::Overlay && !layer.over_lock
                 });
-            self.renderer.remove_surface(id.0, reusable)?;
+            self.renderer().remove_surface(id.0, reusable)?;
             self.release_buffers();
         }
         Ok(())
     }
 
     pub(crate) fn release_buffers(&mut self) {
-        for target in self.renderer.take_retired() {
+        for target in self.renderer().take_retired() {
             self.window.remove_buffer(target);
         }
     }

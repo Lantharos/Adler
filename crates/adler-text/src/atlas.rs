@@ -204,21 +204,27 @@ impl GlyphAtlas {
 
     pub fn maintain(&mut self) {
         if self.needs_reset {
-            self.pixels.fill(0);
-            self.shelves.clear();
-            self.glyphs.clear();
-            self.color_glyphs = 0;
-            self.needs_reset = false;
+            self.clear();
             self.dirty = Some(DirtyRect {
                 x: 0,
                 y: 0,
                 width: self.size,
                 height: self.size,
             });
-            self.epoch += 1;
         } else if self.color_glyphs > MAX_COLOR_GLYPHS {
             self.evict_color_glyphs();
         }
+    }
+
+    /// Forgets every glyph and frees their memory. What shows the atlas has to start over too.
+    pub fn clear(&mut self) {
+        self.pixels = vec![0; self.pixels.len()];
+        self.shelves.clear();
+        self.glyphs.clear();
+        self.color_glyphs = 0;
+        self.needs_reset = false;
+        self.dirty = None;
+        self.epoch += 1;
     }
 
     fn evict_color_glyphs(&mut self) {

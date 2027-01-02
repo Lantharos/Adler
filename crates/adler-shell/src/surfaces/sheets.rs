@@ -24,7 +24,7 @@ impl App {
                 continue;
             }
             if let Some(id) = self.window.open_sheet(toplevel, top) {
-                self.renderer.add_surface(id.0, (0, 0));
+                self.renderer().add_surface(id.0, (0, 0));
                 self.surfaces.insert(id, Shown::sheet(root));
             }
         }

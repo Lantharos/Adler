@@ -65,7 +65,7 @@ impl App {
                         if placement.over_lock {
                             self.window.show_over_lock(id);
                         }
-                        self.renderer.add_surface(id.0, (0, 0));
+                        self.renderer().add_surface(id.0, (0, 0));
                         self.surfaces.insert(id, Shown::layer(root, placement));
                     }
                 }

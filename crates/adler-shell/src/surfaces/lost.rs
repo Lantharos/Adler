@@ -23,10 +23,10 @@ impl App {
         let root = self.surfaces[&SurfaceId::MAIN].root;
         self.close_popups_over(root)?;
         self.close_misplaced_covers()?;
-        self.renderer.remove_surface(SurfaceId::MAIN.0, false)?;
+        self.renderer().remove_surface(SurfaceId::MAIN.0, false)?;
         self.release_buffers();
         self.window.reopen_main(!self.layer_hidden);
-        self.renderer.add_surface(SurfaceId::MAIN.0, (0, 0));
+        self.renderer().add_surface(SurfaceId::MAIN.0, (0, 0));
         self.surfaces.insert(SurfaceId::MAIN, Shown::main(root));
         self.placed
             .retain(|_, (surface, _)| *surface != SurfaceId::MAIN);
@@ -50,7 +50,7 @@ impl App {
         Ok(())
     }
 
-    fn close_popups_over(&mut self, parent: Node) -> Result<(), Error> {
+    pub(crate) fn close_popups_over(&mut self, parent: Node) -> Result<(), Error> {
         let popups: Vec<Node> = self
             .scene
             .popups()

@@ -56,6 +56,7 @@ pub enum Request {
     ReleaseSwipe(u32),
     MoveWindow,
     MinimizeWindow,
+    HideWindow,
     ToggleMaximizeWindow,
     Post(String, String),
     Command(Call),

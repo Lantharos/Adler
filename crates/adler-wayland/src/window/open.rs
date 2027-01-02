@@ -17,7 +17,6 @@ use crate::surface::glass::GlassRole;
 use crate::surface::pane::{Globals, Pane, SurfaceId};
 use crate::surface::present::Buffers;
 use crate::surface::role::RoleObjects;
-use crate::surface::role::dialog;
 use crate::toplevels::{Toplevels, Workspaces};
 use kestrel_protocols::display_power::client::kestrel_display_power_manager_v1::KestrelDisplayPowerManagerV1;
 use kestrel_protocols::glass::client::kestrel_glass_manager_v1;
@@ -115,7 +114,10 @@ impl Window {
             &qh,
         )?;
 
-        let exporting = !role.shell() && dialog::export(&main.surface, &globals, &qh);
+        let exporting = matches!(
+            &role,
+            RoleObjects::Toplevel { objects: Some(objects), .. } if objects.exported.is_some()
+        );
         state.panes.insert(SurfaceId::MAIN, PaneState::new(size));
         if let Ok(provider) = globals
             .bind::<kestrel_protocols::semantics::client::adler_semantics_v1::AdlerSemanticsV1, _, _>(&qh, 1..=1, ())
@@ -192,21 +194,27 @@ impl Window {
         let reveal = (role.lock().is_some() || role.layer_shell().is_some())
             .then(|| globals.bind(&qh, 3..=3, ()).ok())
             .flatten();
+        let (activation, shm) = (
+            globals.bind(&qh, 1..=1, ()).ok(),
+            globals.bind(&qh, 1..=1, ()).ok(),
+        );
 
         Ok(Self {
             connection,
             queue,
             state,
             globals: shared,
+            available: globals,
+            opening_size: size,
             buffers: Buffers::default(),
             panes: HashMap::from([(SurfaceId::MAIN, main)]),
             next_id: 1,
             main_device: formats.main_device,
             preferred_formats: formats.preferred,
             role,
-            activation: globals.bind(&qh, 1..=1, ()).ok(),
+            activation,
             reveal,
-            shm: globals.bind(&qh, 1..=1, ()).ok(),
+            shm,
         })
     }
 }

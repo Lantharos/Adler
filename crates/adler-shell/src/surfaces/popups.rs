@@ -134,7 +134,7 @@ impl App {
                 let reserved = self
                     .window
                     .physical_of(id, (width.ceil() as u32, height.ceil() as u32));
-                self.renderer.reserve(id.0, reserved)?;
+                self.renderer().reserve(id.0, reserved)?;
                 let wanted = position(rect, self.scene.frame_size(popup.root), popup.placement);
                 let shown = self.surfaces.get_mut(&id).expect("found above");
                 if shown.position != Some(wanted) {
@@ -151,8 +151,8 @@ impl App {
                     popup.placement.grab,
                     popup.placement.parent_press,
                 )?;
-                self.renderer
-                    .add_surface(id.0, self.window.physical_size(id));
+                let size = self.window.physical_size(id);
+                self.renderer().add_surface(id.0, size);
                 if popup.placement.fluid.is_some() {
                     self.scene.anchor_popup(popup.root, popup.anchor, rect);
                 }

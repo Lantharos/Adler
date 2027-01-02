@@ -178,7 +178,7 @@ interface Native {
   apps(): AppInfo[];
   appLanguage(tag: string): void;
   symbol(name: string): string;
-  windowAction(action: "move" | "minimize" | "toggle-maximize"): void;
+  windowAction(action: "move" | "minimize" | "toggle-maximize" | "hide"): void;
   quit(): void;
   spawn(command: string[]): void;
   run(command: string[]): void;

@@ -29,6 +29,12 @@ impl Running {
                     self.script.screen(size)?;
                 }
             }
+            Event::PortalParent => {
+                let parent = self.app.window().portal_parent().unwrap_or_default();
+                for feed in &mut self.feeds {
+                    feed.portal_parent(parent);
+                }
+            }
             Event::Outputs => self.script.outputs(&outputs(self.app.window()))?,
             Event::Pointer(pointer) => self.script.pointer(pointer)?,
             Event::Inked(node, inked) => self.script.inked(node, &inked)?,

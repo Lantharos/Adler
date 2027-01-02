@@ -14,6 +14,8 @@ pub struct Update {
 pub enum Ask {
     /// Brings the window forward, with the token of whatever wants it there.
     Present(Option<String>),
+    /// Takes the window off the screen until something brings it forward.
+    Hide,
     /// Hands over a token that lets another app's window come forward.
     Token(Box<dyn FnOnce(Option<String>) + Send>),
     /// Opens a link or a file in the app the person uses for it.
@@ -82,6 +84,6 @@ pub trait Feed {
     /// Hears what happens to a screen in the window.
     fn on_screen(&mut self, _screen: u32, _event: ScreenEvent) {}
 
-    /// Learns what portals call the window.
+    /// Learns what portals call the window, which is nothing while it is hidden.
     fn portal_parent(&mut self, _parent: &str) {}
 }

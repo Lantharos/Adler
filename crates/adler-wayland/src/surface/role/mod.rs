@@ -3,6 +3,7 @@ pub(crate) mod dialog;
 pub(crate) mod layer;
 pub(crate) mod popup;
 pub(crate) mod sheet;
+pub(crate) mod toplevel;
 
 use wayland_client::protocol::{wl_output, wl_surface};
 use wayland_client::{Connection, Dispatch, QueueHandle};
@@ -10,7 +11,6 @@ use wayland_protocols::ext::session_lock::v1::client::{
     ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1,
 };
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
-use wayland_protocols::xdg::toplevel_tag::v1::client::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1;
 
 use crate::Error;
@@ -19,6 +19,7 @@ use crate::surface::glass::GlassRole;
 use crate::surface::pane::SurfaceId;
 use crate::surface::ready::announce_locked;
 use crate::surface::role::layer::{RoleSurface, layer_surface, place_layer};
+use crate::surface::role::toplevel::Toplevel;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layer {
@@ -101,8 +102,9 @@ impl Role {
 
 pub(crate) enum RoleObjects {
     Toplevel {
-        toplevel: xdg_toplevel::XdgToplevel,
-        xdg_surface: xdg_surface::XdgSurface,
+        role: Role,
+        /// There are none while the window is hidden.
+        objects: Option<Toplevel>,
     },
     Layer {
         shell: zwlr_layer_shell_v1::ZwlrLayerShellV1,
@@ -122,37 +124,11 @@ impl RoleObjects {
         qh: &QueueHandle<State>,
     ) -> Result<Self, Error> {
         Ok(match role {
-            Role::Toplevel {
-                ref title,
-                ref app_id,
-                ..
-            }
-            | Role::Dialog {
-                ref title,
-                ref app_id,
-                ..
-            } => {
+            Role::Toplevel { .. } | Role::Dialog { .. } => {
                 let wm_base = wm_base.ok_or("the compositor has no xdg-shell")?;
-                let xdg_surface = wm_base.get_xdg_surface(surface, qh, SurfaceId::MAIN);
-                let toplevel = xdg_surface.get_toplevel(qh, ());
-                toplevel.set_title(title.clone());
-                toplevel.set_app_id(app_id.clone());
-                if let Role::Toplevel { min_size, .. } = role {
-                    toplevel.set_min_size(min_size.0 as i32, min_size.1 as i32);
-                }
-                if let Role::Toplevel { tag: Some(tag), .. } = &role
-                    && let Ok(manager) =
-                        globals.bind::<XdgToplevelTagManagerV1, _, _>(qh, 1..=1, ())
-                {
-                    manager.set_toplevel_tag(&toplevel, tag.clone());
-                    manager.destroy();
-                }
-                if let Role::Dialog { parent, .. } = role {
-                    dialog::attach(&parent, surface, &toplevel, globals, qh);
-                }
                 Self::Toplevel {
-                    toplevel,
-                    xdg_surface,
+                    objects: Some(Toplevel::new(&role, surface, wm_base, globals, qh)),
+                    role,
                 }
             }
             Role::Layer(options) => Self::Layer {
@@ -176,7 +152,14 @@ impl RoleObjects {
 
     pub(crate) fn xdg_surface(&self) -> Option<&xdg_surface::XdgSurface> {
         match self {
-            Self::Toplevel { xdg_surface, .. } => Some(xdg_surface),
+            Self::Toplevel { objects, .. } => objects.as_ref().map(|objects| &objects.xdg_surface),
+            Self::Layer { .. } | Self::Lock(_) => None,
+        }
+    }
+
+    pub(crate) fn toplevel(&self) -> Option<&xdg_toplevel::XdgToplevel> {
+        match self {
+            Self::Toplevel { objects, .. } => objects.as_ref().map(|objects| &objects.toplevel),
             Self::Layer { .. } | Self::Lock(_) => None,
         }
     }
@@ -190,7 +173,7 @@ impl RoleObjects {
     }
 
     pub(crate) fn shell(&self) -> bool {
-        self.xdg_surface().is_none()
+        !matches!(self, Self::Toplevel { .. })
     }
 
     pub(crate) fn lock(&self) -> Option<&ext_session_lock_v1::ExtSessionLockV1> {
@@ -256,85 +239,6 @@ impl RoleObjects {
     }
 }
 
-impl Dispatch<xdg_surface::XdgSurface, SurfaceId> for State {
-    fn event(
-        state: &mut Self,
-        surface: &xdg_surface::XdgSurface,
-        event: xdg_surface::Event,
-        id: &SurfaceId,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_surface::Event::Configure { serial } = event {
-            surface.ack_configure(serial);
-            if let Some(pane) = state.panes.get_mut(id) {
-                let size = pane.pending_size;
-                let margin = pane.popup_margin as i32;
-                if margin > 0 {
-                    surface.set_window_geometry(
-                        margin,
-                        margin,
-                        size.0 as i32 - 2 * margin,
-                        size.1 as i32 - 2 * margin,
-                    );
-                }
-                pane.settle(size, &mut state.changes, *id);
-            }
-        }
-    }
-}
-
-impl Dispatch<xdg_toplevel::XdgToplevel, ()> for State {
-    fn event(
-        state: &mut Self,
-        _: &xdg_toplevel::XdgToplevel,
-        event: xdg_toplevel::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            xdg_toplevel::Event::ConfigureBounds { width, height, .. } => {
-                if let Some(pane) = state.panes.get_mut(&SurfaceId::MAIN)
-                    && !pane.configured
-                {
-                    if width > 0 {
-                        pane.pending_size.0 = pane.pending_size.0.min(width as u32);
-                    }
-                    if height > 0 {
-                        pane.pending_size.1 = pane.pending_size.1.min(height as u32);
-                    }
-                }
-            }
-            xdg_toplevel::Event::Configure {
-                width,
-                height,
-                states,
-                ..
-            } => {
-                let is = |wanted: xdg_toplevel::State| {
-                    let states = states.as_chunks::<4>().0;
-                    states.contains(&(wanted as u32).to_ne_bytes())
-                };
-                state.maximized = is(xdg_toplevel::State::Maximized);
-                let suspended = is(xdg_toplevel::State::Suspended);
-                if suspended != state.suspended {
-                    state.suspended = suspended;
-                    state.changes.suspended = Some(suspended);
-                }
-                if width > 0
-                    && height > 0
-                    && let Some(pane) = state.panes.get_mut(&SurfaceId::MAIN)
-                {
-                    pane.pending_size = (width as u32, height as u32);
-                }
-            }
-            xdg_toplevel::Event::Close => state.changes.close = true,
-            _ => {}
-        }
-    }
-}
-
 impl Dispatch<ext_session_lock_v1::ExtSessionLockV1, ()> for State {
     fn event(
         state: &mut Self,
@@ -385,5 +289,3 @@ impl Dispatch<ext_session_lock_surface_v1::ExtSessionLockSurfaceV1, SurfaceId> f
 
 wayland_client::delegate_noop!(State: ext_session_lock_manager_v1::ExtSessionLockManagerV1);
 wayland_client::delegate_noop!(State: kestrel_protocols::lock::client::kestrel_lock_manager_v1::KestrelLockManagerV1);
-
-wayland_client::delegate_noop!(State: XdgToplevelTagManagerV1);

@@ -198,7 +198,8 @@ fn main() -> Result<(), adler_shell::Error> {
             }
             scene.set_text(card, &typed);
         }
-        Event::Toplevels
+        Event::PortalParent
+        | Event::Toplevels
         | Event::Screen
         | Event::Outputs
         | Event::Dismissed(_)

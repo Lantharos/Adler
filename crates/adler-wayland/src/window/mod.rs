@@ -18,6 +18,7 @@ use std::collections::HashMap;
 use std::os::fd::OwnedFd;
 use std::time::Instant;
 use wayland_client::backend::WaylandError;
+use wayland_client::globals::GlobalList;
 use wayland_client::protocol::wl_shm;
 use wayland_client::{Connection, EventQueue};
 use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
@@ -49,6 +50,9 @@ pub struct Window {
     queue: EventQueue<State>,
     state: State,
     globals: Globals,
+    /// Everything the compositor offers.
+    available: GlobalList,
+    opening_size: (u32, u32),
     buffers: Buffers,
     panes: HashMap<SurfaceId, Pane>,
     next_id: u32,

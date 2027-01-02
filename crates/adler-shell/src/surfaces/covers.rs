@@ -26,7 +26,7 @@ impl App {
                 continue;
             }
             if let Some(id) = self.window.open_cover(output) {
-                self.renderer.add_surface(id.0, (0, 0));
+                self.renderer().add_surface(id.0, (0, 0));
                 self.surfaces.insert(id, Shown::cover(root));
             }
         }

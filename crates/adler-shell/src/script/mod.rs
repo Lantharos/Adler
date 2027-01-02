@@ -129,11 +129,6 @@ impl Running {
             #[cfg(debug_assertions)]
             draft,
         };
-        if let Some(parent) = running.app.window().portal_parent() {
-            for feed in &mut running.feeds {
-                feed.portal_parent(parent);
-            }
-        }
         for index in 0..running.feeds.len() {
             for update in running.feeds[index].screens() {
                 running.app.change_screen(update);
@@ -291,12 +286,33 @@ impl Running {
         self.answer(index)
     }
 
+    fn hide(&mut self) -> Result<(), Error> {
+        match self.app.hide()? {
+            Some(hidden) => {
+                self.handle(hidden, &[])?;
+                self.handle(Event::PortalParent, &[])
+            }
+            None => Ok(()),
+        }
+    }
+
+    fn reveal(&mut self) -> Result<(), Error> {
+        match self.app.reveal()? {
+            Some(shown) => self.handle(shown, &[]),
+            None => Ok(()),
+        }
+    }
+
     /// Does what a feed asks the window for.
     fn answer(&mut self, index: usize) -> Result<(), Error> {
         for ask in self.feeds[index].asks() {
             let window = self.app.window_mut();
             match ask {
-                Ask::Present(token) => window.activate(token),
+                Ask::Present(token) => {
+                    self.reveal()?;
+                    self.app.window_mut().activate(token);
+                }
+                Ask::Hide => self.hide()?,
                 Ask::Token(receive) => receive(window.activation_token(None)),
                 Ask::Open(uri) => {
                     adler_script::open(&uri, window.activation_token(None).as_deref())

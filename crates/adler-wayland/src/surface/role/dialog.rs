@@ -15,13 +15,15 @@ use wayland_protocols::xdg::{
 
 use crate::state::State;
 
-pub(crate) fn export(surface: &WlSurface, globals: &GlobalList, qh: &QueueHandle<State>) -> bool {
-    let Ok(exporter) = globals.bind::<ZxdgExporterV2, _, _>(qh, 1..=1, ()) else {
-        return false;
-    };
-    exporter.export_toplevel(surface, qh, ());
+pub(crate) fn export(
+    surface: &WlSurface,
+    globals: &GlobalList,
+    qh: &QueueHandle<State>,
+) -> Option<ZxdgExportedV2> {
+    let exporter = globals.bind::<ZxdgExporterV2, _, _>(qh, 1..=1, ()).ok()?;
+    let exported = exporter.export_toplevel(surface, qh, ());
     exporter.destroy();
-    true
+    Some(exported)
 }
 
 impl Dispatch<ZxdgExportedV2, ()> for State {
@@ -35,6 +37,7 @@ impl Dispatch<ZxdgExportedV2, ()> for State {
     ) {
         if let zxdg_exported_v2::Event::Handle { handle } = event {
             state.portal_parent = Some(format!("wayland:{handle}"));
+            state.changes.exported = true;
         }
     }
 }

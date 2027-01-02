@@ -95,9 +95,11 @@ impl App {
         }
         let presentation = self
             .renderer
+            .as_mut()
+            .expect("the window is shown")
             .render(slot, &list, &mut self.atlas, [0.0; 4])?;
         self.release_buffers();
-        for target in self.renderer.take_new_targets() {
+        for target in self.renderer().take_new_targets() {
             share(&mut self.window, target);
         }
         let Some(Presentation {

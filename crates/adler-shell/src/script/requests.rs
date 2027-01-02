@@ -162,6 +162,7 @@ impl Running {
                 self.app.window_mut().move_window();
             }
             Request::MinimizeWindow => self.app.window_mut().minimize_window(),
+            Request::HideWindow => self.hide()?,
             Request::ToggleMaximizeWindow => self.app.window_mut().toggle_maximize_window(),
             Request::Command(call) => {
                 let unknown = self

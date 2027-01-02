@@ -1,5 +1,6 @@
 mod covers;
 mod decorations;
+mod hidden;
 mod layers;
 mod lost;
 mod placement;

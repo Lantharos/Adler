@@ -183,6 +183,7 @@ fn window_action(
     let command = match action.as_str() {
         "move" => Request::MoveWindow,
         "minimize" => Request::MinimizeWindow,
+        "hide" => Request::HideWindow,
         "toggle-maximize" => Request::ToggleMaximizeWindow,
         _ => return,
     };
