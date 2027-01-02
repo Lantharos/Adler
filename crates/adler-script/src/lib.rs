@@ -1,6 +1,8 @@
 mod apply;
 mod deliveries;
 mod desktop;
+#[cfg(debug_assertions)]
+mod draft;
 mod events;
 mod failures;
 mod frames;

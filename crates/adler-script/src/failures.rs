@@ -28,6 +28,8 @@ impl Failures {
 }
 
 pub(crate) fn failed(isolate: &mut v8::Isolate, error: &str) {
+    #[cfg(debug_assertions)]
+    let error = &crate::draft::located(isolate, error);
     isolate
         .get_slot_mut::<Failures>()
         .expect("set at startup")

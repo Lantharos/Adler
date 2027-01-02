@@ -1,9 +1,13 @@
+#[cfg(debug_assertions)]
+mod draft;
 mod icu;
 mod interface;
 mod tasks;
 
 use std::sync::Once;
 
+#[cfg(debug_assertions)]
+pub use draft::{Draft, SourceMap};
 pub use interface::{Interface, compile};
 pub use tasks::{IsolateTasks, Tasks};
 

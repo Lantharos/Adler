@@ -235,6 +235,10 @@ export interface Measured {
 declare global {
   var adler: Native & {
     requestClose(): void;
+    /** Takes everything off the screen, so a newer version of the interface can take over. */
+    clear(): void;
+    /** Where the numbers of calls and channels start when this is such a version. */
+    calls?: number;
     unhandled(error: unknown): void;
     deliver(items: unknown[]): void;
     feeds: Record<string, unknown>;

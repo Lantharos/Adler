@@ -28,6 +28,12 @@ impl Frames {
         self.bindings.remove(&node);
     }
 
+    /// Shows the pictures that another script got.
+    #[cfg(debug_assertions)]
+    pub(crate) fn take_over(&mut self, other: &mut Self) {
+        self.latest = std::mem::take(&mut other.latest);
+    }
+
     pub(crate) fn bind(
         &mut self,
         node: Node,

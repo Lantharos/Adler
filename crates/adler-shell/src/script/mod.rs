@@ -4,12 +4,14 @@ use std::time::Instant;
 use adler_scene::taffy::prelude::*;
 use adler_scene::{Fonts, Scene, Visual};
 use adler_script::{AppChanges, Delivery, EditedText, Interface, Script};
-use adler_wayland::Wake;
+use adler_wayland::{Motion, Wake};
 
 use crate::feed::{Ask, Feed, Update};
-use crate::{App, AppOptions, Error, Role};
+use crate::{App, AppOptions, Error, Event, Role};
 use placed::{place, place_text};
 
+#[cfg(debug_assertions)]
+mod draft;
 mod events;
 mod listed;
 mod placed;
@@ -46,6 +48,8 @@ struct Running {
     /// The layer that gets the keyboard once it is on screen.
     focusing: Option<u32>,
     quitting: bool,
+    #[cfg(debug_assertions)]
+    draft: Option<draft::Draft>,
 }
 
 impl Running {
@@ -66,6 +70,8 @@ impl Running {
             },
             Visual::default(),
         );
+        #[cfg(debug_assertions)]
+        let mut draft = draft::Draft::wanted()?;
         let closes_itself = matches!(options.role, Role::Toplevel { .. } | Role::Dialog { .. });
         let (app, script) = App::start(options, fonts.clone(), || {
             let mut script = Script::new(fonts);
@@ -87,6 +93,15 @@ impl Running {
                 .iter()
                 .map(|update| (update.topic, update.json.as_str()))
                 .collect();
+            #[cfg(debug_assertions)]
+            match &mut draft {
+                Some(draft) => {
+                    draft.read(&first, &[]);
+                    draft.start(&mut script);
+                }
+                None => script.start(interface, &topics)?,
+            }
+            #[cfg(not(debug_assertions))]
             script.start(interface, &topics)?;
             script.deliver(later)?;
             for feed in &mut feeds {
@@ -111,6 +126,8 @@ impl Running {
             edited: None,
             focusing: None,
             quitting: false,
+            #[cfg(debug_assertions)]
+            draft,
         };
         if let Some(parent) = running.app.window().portal_parent() {
             for feed in &mut running.feeds {
@@ -145,9 +162,13 @@ impl Running {
                 wake.deadline = wake.deadline.into_iter().chain(self.refresh).min();
             }
             wake.fds.push(self.script.tasks().as_fd());
+            #[cfg(debug_assertions)]
+            let renewed = wake.fds.len();
+            #[cfg(debug_assertions)]
+            wake.fds.extend(self.draft.as_ref().map(AsFd::as_fd));
             let events = match self.app.wait(wake)? {
                 Some(events) => events,
-                None if self.closes_itself => {
+                None if self.closes_itself && self.script.loaded() => {
                     self.script.close_requested()?;
                     Vec::new()
                 }
@@ -155,6 +176,11 @@ impl Running {
             };
             self.report_screens()?;
             for event in events {
+                #[cfg(debug_assertions)]
+                if matches!(event, Event::Ready(index) if index == renewed) {
+                    self.renew()?;
+                    continue;
+                }
                 self.handle(event, &watched)?;
             }
             for request in self.script.take_requests() {
@@ -253,10 +279,15 @@ impl Running {
         for update in feed.screens() {
             self.app.change_screen(update);
         }
+        let deliveries = feed.deliveries();
+        #[cfg(debug_assertions)]
+        if let Some(draft) = &mut self.draft {
+            draft.read(&updates, &deliveries);
+        }
         for update in updates {
             self.script.emit(update.topic, &update.json)?;
         }
-        self.script.deliver(feed.deliveries())?;
+        self.script.deliver(deliveries)?;
         self.answer(index)
     }
 
@@ -275,7 +306,13 @@ impl Running {
                         continue;
                     }
                     self.app.scene().set_reduced(less);
-                    self.script.motion(if less { "reduced" } else { "full" })?;
+                    self.handle(
+                        Event::Motion(match less {
+                            true => Motion::Reduced,
+                            false => Motion::Full,
+                        }),
+                        &[],
+                    )?;
                 }
                 Ask::Quit => self.quitting = true,
             }

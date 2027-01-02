@@ -92,7 +92,7 @@ export async function bundle({ root, outdir, entries, development }: Request, { 
       if (!result.success || problems.length > 0) return;
       const script = result.outputs.find((output) => output.kind === "entry-point")!;
       const map = result.outputs.find((output) => output.kind === "sourcemap");
-      if (map) await write(join(outdir, `${name}.js.map`), await map.text());
+      if (map) await write(join(outdir, `${name}.js.map`), withFullPaths(await map.text()));
       await write(join(outdir, `${name}.js`), await script.text());
     }),
   );
@@ -102,6 +102,12 @@ export async function bundle({ root, outdir, entries, development }: Request, { 
 function merged(scales: (Record<string, number> | undefined)[]): Record<string, number> | undefined {
   const given = scales.filter((scale) => scale !== undefined);
   return given.length > 0 ? Object.assign({}, ...given) : undefined;
+}
+
+/** Names the sources of a map by their full paths, so it means the same wherever it is. */
+function withFullPaths(map: string): string {
+  const { sources, mappings } = JSON.parse(map) as { sources: string[]; mappings: string };
+  return JSON.stringify({ version: 3, sources: sources.map((source) => resolve(source)), mappings });
 }
 
 /** Puts a file in place at once, so whoever watches it never reads half of it. */

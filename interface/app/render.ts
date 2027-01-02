@@ -41,6 +41,8 @@ function mount(app: () => Child): () => void {
   });
 }
 
+adler.clear = () => shown.forEach(({ clear }) => clear());
+
 let language = untrack(messages);
 createEffect(() => {
   const next = messages();

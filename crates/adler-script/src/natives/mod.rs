@@ -122,7 +122,10 @@ fn flush<'s>(
 }
 
 fn log(scope: &mut v8::PinScope, arguments: v8::FunctionCallbackArguments, _: v8::ReturnValue) {
-    eprintln!("{}", arguments.get(0).to_rust_string_lossy(scope));
+    let text = arguments.get(0).to_rust_string_lossy(scope);
+    #[cfg(debug_assertions)]
+    let text = crate::draft::located(scope, &text);
+    eprintln!("{text}");
 }
 
 fn script_failed(

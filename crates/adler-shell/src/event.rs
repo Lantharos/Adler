@@ -38,6 +38,29 @@ pub enum Event {
     Motion(Motion),
 }
 
+impl Event {
+    /// The event itself when it says how things are from now on, which an interface that starts later
+    /// has to hear too.
+    #[cfg(debug_assertions)]
+    pub(crate) fn lasting(&self) -> Option<Self> {
+        Some(match *self {
+            Self::FileSelection(available) => Self::FileSelection(available),
+            Self::LockKeys(locks) => Self::LockKeys(locks),
+            Self::Displays(on) => Self::Displays(on),
+            Self::WindowFocus(focused) => Self::WindowFocus(focused),
+            Self::WindowShown(shown) => Self::WindowShown(shown),
+            Self::Workspaces(count, active) => Self::Workspaces(count, active),
+            Self::Motion(motion) => Self::Motion(motion),
+            Self::Toplevels => Self::Toplevels,
+            Self::Screen => Self::Screen,
+            Self::Outputs => Self::Outputs,
+            Self::InputSources => Self::InputSources,
+            Self::InputMode => Self::InputMode,
+            _ => return None,
+        })
+    }
+}
+
 pub struct AppOptions {
     pub role: Role,
     pub width: u32,

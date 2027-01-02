@@ -19,8 +19,8 @@ interface Waiting {
 
 const waiting = new Map<number, Waiting>();
 const channels = new Map<number, (value: unknown) => void>();
-let lastCall = 0;
-let lastChannel = 0;
+let lastCall = adler.calls ?? 0;
+let lastChannel = lastCall;
 
 adler.deliver = (items) =>
   batch(() => {
@@ -38,7 +38,8 @@ function deliver(kind: Delivery, key: string & number, value: unknown) {
     if (receive) attempt(receive, value);
     return;
   }
-  const call = waiting.get(key)!;
+  const call = waiting.get(key);
+  if (!call) return;
   waiting.delete(key);
   if (kind === Delivery.Answer) call.answer(value);
   else call.refuse(new CommandError(String(value), call.command));

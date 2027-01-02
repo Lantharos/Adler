@@ -88,7 +88,12 @@ impl Interface {
     pub fn run<'s>(&self, scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<'s, v8::Value>> {
         assert!(self.source.is_ascii(), "a script `compile` has written");
         let text = v8::String::new_external_onebyte_static(scope, self.source.as_bytes())?;
-        let mut source = Source::new_with_cached_data(text, None, CachedData::new(self.code));
+        #[cfg(debug_assertions)]
+        let origin = Some(crate::draft::origin(scope));
+        #[cfg(not(debug_assertions))]
+        let origin = None;
+        let code = CachedData::new(self.code);
+        let mut source = Source::new_with_cached_data(text, origin.as_ref(), code);
         let script = script_compiler::compile(
             scope,
             &mut source,

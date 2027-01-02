@@ -67,6 +67,8 @@ impl Script {
         isolate.set_slot(natives::Quit::default());
         isolate.set_slot(fonts);
         isolate.set_slot(natives::Places::default());
+        #[cfg(debug_assertions)]
+        isolate.set_slot(crate::draft::Origins::default());
         let (context, adler) = {
             v8::scope!(let scope, &mut isolate);
             let context = v8::Context::new(scope, Default::default());
@@ -95,9 +97,21 @@ impl Script {
 
     /// Runs the script, which finds the first value of every topic in `topics`.
     pub fn start(&mut self, interface: Interface, topics: &[(&str, &str)]) -> Result<(), Error> {
+        #[cfg(debug_assertions)]
+        if let Some(map) = interface.map {
+            self.isolate.set_slot(crate::draft::Origins::File(map));
+        }
+        self.start_with(topics, |scope| interface.run(scope))
+    }
+
+    pub(crate) fn start_with(
+        &mut self,
+        topics: &[(&str, &str)],
+        run: impl for<'s, 'i> FnOnce(&mut v8::PinScope<'s, 'i>) -> Option<v8::Local<'s, v8::Value>>,
+    ) -> Result<(), Error> {
         self.within(|scope, adler| {
             natives::set_topics(scope, adler, topics);
-            if interface.run(scope).is_none() || scope.has_caught() {
+            if run(scope).is_none() || scope.has_caught() {
                 return Err(stopped(scope));
             }
             scope.perform_microtask_checkpoint();
@@ -106,11 +120,16 @@ impl Script {
             }
             Ok(())
         })?;
-        if self.callback("dispatch").is_none() {
+        if !self.loaded() {
             return Err("the script never loaded Adler's runtime".into());
         }
         self.report_rejections();
         Ok(())
+    }
+
+    /// Whether the script loaded as far as Adler's own part.
+    pub fn loaded(&mut self) -> bool {
+        self.callback("dispatch").is_some()
     }
 
     pub fn node(&self, id: u32) -> Option<Node> {

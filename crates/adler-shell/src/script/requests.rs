@@ -174,6 +174,10 @@ impl Running {
                 }
             }
             Request::Keep(json) => {
+                #[cfg(debug_assertions)]
+                if let Some(draft) = &mut self.draft {
+                    draft.keep(&json);
+                }
                 for feed in &mut self.feeds {
                     feed.keep(&json);
                 }

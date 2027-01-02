@@ -11,6 +11,10 @@ impl Running {
     /// Tells the script about something that happened. `watched` says which feeds a wakeup can be
     /// about, and after them come the installed apps and the engine's own tasks.
     pub(super) fn handle(&mut self, event: Event, watched: &[usize]) -> Result<(), Error> {
+        #[cfg(debug_assertions)]
+        if let Some(draft) = &mut self.draft {
+            draft.event(&event);
+        }
         match event {
             Event::Toplevels => {
                 relist(&self.app, &mut self.script, &mut self.launching)?;
