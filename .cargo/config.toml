@@ -1,0 +1,8 @@
+[patch."https://github.com/Lantharos/Kestrel"]
+kestrel-protocols = { path = "../kestrel/crates/kestrel-protocols" }
+
+[patch."https://github.com/Lantharos/Sabine"]
+thermal-apps = { path = "../sabine/crates/thermal-apps" }
+thermal-package = { path = "../sabine/crates/thermal-package" }
+thermal-commands = { path = "../sabine/crates/thermal-commands" }
+thermal-desktop = { path = "../sabine/crates/thermal-desktop" }

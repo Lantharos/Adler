@@ -41,6 +41,7 @@ taffy = "0.17"
 wayland-client = "0.31"
 kestrel-protocols = { git = "https://github.com/Lantharos/Kestrel", features = ["client"] }
 thermal-apps = { git = "https://github.com/Lantharos/Sabine" }
+thermal-package = { git = "https://github.com/Lantharos/Sabine" }
 thermal-commands = { git = "https://github.com/Lantharos/Sabine" }
 thermal-desktop = { git = "https://github.com/Lantharos/Sabine" }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
@@ -61,14 +62,6 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
-
-[patch."https://github.com/Lantharos/Kestrel"]
-kestrel-protocols = { path = "../kestrel/crates/kestrel-protocols" }
-
-[patch."https://github.com/Lantharos/Sabine"]
-thermal-apps = { path = "../sabine/crates/thermal-apps" }
-thermal-commands = { path = "../sabine/crates/thermal-commands" }
-thermal-desktop = { path = "../sabine/crates/thermal-desktop" }
 
 [patch.crates-io]
 blocking = { git = "https://github.com/smol-rs/blocking", rev = "3886a395058267a2eb444be9f6f63425516b9ced" }
