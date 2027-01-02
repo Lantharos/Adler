@@ -1,7 +1,8 @@
 //! Promises that failed without anything waiting for them. A handler may still be added while the
 //! script goes on, so they are only looked at once it has finished.
 
-use crate::runtime::Script;
+use crate::Error;
+use crate::runtime::{Script, UNHANDLED};
 use smallvec::smallvec;
 
 #[derive(Default)]
@@ -39,10 +40,13 @@ impl Script {
     /// Tells the script about the promises that failed unnoticed since the last call.
     pub(crate) fn report_rejections(&mut self) {
         while let Some((_, reason)) = rejections(&mut self.isolate).pop() {
-            self.call("unhandled", |scope| {
-                smallvec![v8::Local::new(scope, reason)]
-            })
-            .expect("calls only fail before the script has started");
+            self.unhandled(reason)
+                .expect("calls only fail before the script has started");
         }
+    }
+
+    /// Hands the script an error nothing in it caught.
+    pub(crate) fn unhandled(&mut self, thrown: v8::Global<v8::Value>) -> Result<(), Error> {
+        self.call(UNHANDLED, |scope| smallvec![v8::Local::new(scope, thrown)])
     }
 }

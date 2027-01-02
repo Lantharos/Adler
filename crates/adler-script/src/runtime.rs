@@ -31,6 +31,8 @@ pub struct ScriptKey<'a> {
     pub repeat: bool,
 }
 
+/// What the script does with errors nothing in it caught.
+pub(crate) const UNHANDLED: &str = "unhandled";
 const MAX_HEAP_BYTES: usize = 512 * 1024 * 1024;
 
 pub struct Script {
@@ -396,16 +398,24 @@ impl Script {
         let Some(function) = self.callback(name) else {
             return Ok(());
         };
-        self.within(|scope, adler| {
+        let thrown = self.within(|scope, adler| {
             let function = v8::Local::new(scope, function);
             let arguments = arguments(scope);
-            if function.call(scope, adler.into(), &arguments).is_none() {
+            let finished = function.call(scope, adler.into(), &arguments).is_some();
+            let thrown = scope
+                .exception()
+                .map(|thrown| v8::Global::new(scope, thrown));
+            if !finished && (thrown.is_none() || name == UNHANDLED) {
                 let error = exception(scope);
-                scope.reset();
                 failed(scope, &error);
             }
+            scope.reset();
             scope.perform_microtask_checkpoint();
+            thrown
         });
+        if let Some(thrown) = thrown.filter(|_| name != UNHANDLED) {
+            self.unhandled(thrown)?;
+        }
         self.report_rejections();
         Ok(())
     }
