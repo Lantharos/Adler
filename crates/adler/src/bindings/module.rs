@@ -10,6 +10,15 @@ use crate::{Builder, Error};
 
 const PRELUDE: &str = "// Written by Adler from the app's Rust code.";
 
+/// What a command calls to reach Rust, and the words of TypeScript that Rust lets a parameter have.
+#[rustfmt::skip]
+const TAKEN: [&str; 29] = [
+    "command", "arguments", "case", "catch", "class", "debugger", "default", "delete", "eval",
+    "export", "extends", "finally", "function", "implements", "import", "instanceof", "interface",
+    "new", "null", "package", "private", "protected", "public", "switch", "throw", "typeof", "var",
+    "void", "with",
+];
+
 /// Where a type is among the ones the exporter names.
 #[derive(Clone, Copy)]
 enum Place {
@@ -214,7 +223,7 @@ fn write_function(function: &Function, names: &TypeNames) -> String {
     let mut parameters: Vec<String> = Vec::new();
     let mut can_be_left_out = true;
     for (name, typed) in function.arguments.iter().rev() {
-        let name = camel_case(name);
+        let name = parameter(name);
         let written = name_of(typed, names);
         can_be_left_out &= written.ends_with(" | null");
         parameters.push(match (typed.heard, can_be_left_out) {
@@ -227,7 +236,7 @@ fn write_function(function: &Function, names: &TypeNames) -> String {
     let passed: Vec<String> = function
         .arguments
         .iter()
-        .map(|(name, _)| match camel_case(name) {
+        .map(|(name, _)| match parameter(name) {
             same if same == *name => same,
             other => format!("{name}: {other}"),
         })
@@ -253,6 +262,15 @@ fn name_of<'a>(typed: &Typed, names: &'a TypeNames) -> &'a str {
         Place::Accepted(at) => &names.accepted[at],
         Place::Sent(at) => &names.sent[at],
         Place::Bytes => "Uint8Array",
+    }
+}
+
+/// What a parameter is called where its own name has a meaning already.
+fn parameter(name: &str) -> String {
+    let name = camel_case(name);
+    match TAKEN.contains(&name.as_str()) {
+        true => name + "_",
+        false => name,
     }
 }
 
