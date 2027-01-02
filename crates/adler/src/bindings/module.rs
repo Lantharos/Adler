@@ -10,13 +10,13 @@ use crate::{Builder, Error};
 
 const PRELUDE: &str = "// Written by Adler from the app's Rust code.";
 
-/// What a command calls to reach Rust, and the words of TypeScript that Rust lets a parameter have.
+/// What a command calls to reach Rust, and the words of TypeScript that are plain names in Rust.
 #[rustfmt::skip]
-const TAKEN: [&str; 29] = [
+const TAKEN: [&str; 30] = [
     "command", "arguments", "case", "catch", "class", "debugger", "default", "delete", "eval",
     "export", "extends", "finally", "function", "implements", "import", "instanceof", "interface",
-    "new", "null", "package", "private", "protected", "public", "switch", "throw", "typeof", "var",
-    "void", "with",
+    "new", "null", "package", "private", "protected", "public", "switch", "this", "throw", "typeof",
+    "var", "void", "with",
 ];
 
 /// Where a type is among the ones the exporter names.
@@ -169,38 +169,10 @@ pub(super) fn render(app: &Builder) -> Result<String, Error> {
     Ok(tidy(&module))
 }
 
-/// Words of TypeScript that are plain names in Rust.
-const RESERVED: [&str; 24] = [
-    "arguments",
-    "case",
-    "catch",
-    "class",
-    "debugger",
-    "default",
-    "delete",
-    "eval",
-    "export",
-    "extends",
-    "finally",
-    "function",
-    "import",
-    "instanceof",
-    "interface",
-    "new",
-    "null",
-    "package",
-    "private",
-    "protected",
-    "public",
-    "switch",
-    "this",
-    "void",
-];
-
 fn distinct<'a>(exports: impl Iterator<Item = (String, &'a str)>) -> Result<(), Error> {
     let mut known = BTreeMap::new();
     for (export, name) in exports {
-        if RESERVED.contains(&export.as_str()) {
+        if TAKEN.contains(&export.as_str()) {
             return Err(format!("nothing can be named `{export}` in TypeScript").into());
         }
         if let Some(other) = known.insert(export.clone(), name) {
