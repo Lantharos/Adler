@@ -56,7 +56,7 @@ render(() => (
 ));
 ```
 
-`App.toml` has the app's id, name and window, and `build.rs` is one line. [`examples/counter`](examples/counter) is the smallest app there is, and [`examples/notes`](examples/notes) shows commands, topics, state, tasks and files. [`examples/kettle`](examples/kettle) lives in the tray, goes on while its window is closed and sends notifications. [Building with Adler](https://docs.luft.computer/build/adler/) covers writing interfaces.
+`App.toml` has the app's id, name and window, and `build.rs` is one line. [`examples/counter`](examples/counter) is the smallest app there is, and [`examples/notes`](examples/notes) shows commands, topics, state, tasks and files. [`examples/kettle`](examples/kettle) lives in the tray, goes on while its window is closed and sends notifications, and [`examples/editor`](examples/editor) is a small code editor. [Building with Adler](https://docs.luft.computer/build/adler/) covers writing interfaces.
 
 ## Working on Adler
 
@@ -79,6 +79,7 @@ The test of what `adler new` makes needs [Kontur](https://github.com/Lantharos/K
 | `crates/adler-cli` | The `adler` command, which makes, runs, checks and packs apps |
 | `crates/adler-shell` | A window or desktop surface, its scene and the loop that draws it, for desktop shells |
 | `crates/adler-scene` | The node tree, its style and layout |
+| `crates/adler-edit` | Documents of any length and the view people edit them in |
 | `crates/adler-text` | Text shaping, layout and the glyph atlas |
 | `crates/adler-engine` | Starts V8 and runs its tasks on a program's own loop |
 | `crates/adler-script` | The V8 runtime for interfaces written in TSX |
@@ -87,7 +88,7 @@ The test of what `adler new` makes needs [Kontur](https://github.com/Lantharos/K
 | `crates/adler-render` | The Vulkan renderer |
 | `crates/adler-wayland` | Wayland windows, layer-shell surfaces, input and buffer sharing |
 | `interface` | `@lantharos/adler`, the TSX side |
-| `examples` | `counter`, `notes` and `kettle` as apps, and `hello` without an interface in TSX |
+| `examples` | `counter`, `notes`, `kettle` and `editor` as apps, and `hello` without an interface in TSX |
 
 ## License
 

@@ -268,3 +268,23 @@ fn what_is_selected_moves_to_where_it_is_dropped() {
     document.act(|inner| inner.drop_selected(0, true));
     assert_eq!(document.text(), "one two one three");
 }
+
+#[test]
+fn matches_are_replaced_with_their_groups() {
+    let text = "let one = 1;\nlet two = 2;\nlets";
+    let document = Document::new(text);
+    document.find(Query {
+        text: r"let (\w+)".into(),
+        pattern: true,
+        ..Query::default()
+    });
+    document.find_here();
+    document.replace("const $1$1");
+    assert_eq!(document.text(), "const oneone = 1;\nlet two = 2;\nlets");
+    assert_eq!(document.selected_text(), "let two");
+    assert_eq!(document.replace_all("$1"), 1);
+    assert_eq!(document.text(), "const oneone = 1;\ntwo = 2;\nlets");
+    document.undo();
+    document.undo();
+    assert_eq!(document.text(), text);
+}

@@ -16,7 +16,7 @@ export interface DocumentState {
   carets: number;
   /** How much is selected. */
   selected: number;
-  /** How often what is searched for was found so far. */
+  /** How often what is searched for was found so far. Counting stops at 100,000. */
   matches: number;
   /** Which of them is selected, counted from one, or zero. */
   currentMatch: number;
