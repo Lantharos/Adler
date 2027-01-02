@@ -1,11 +1,13 @@
 //! The app's two threads: the window's, which `run` takes over, and the app's own.
 
 use std::collections::HashMap;
+use std::os::fd::RawFd;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use adler_shell::{AppOptions, Call, Delivery, Error, Role, run_script};
+use rustix::io::fcntl_dupfd_cloexec;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::LocalSet;
 use tokio::time::timeout;
@@ -25,6 +27,8 @@ const HANDOVER: Duration = Duration::from_secs(10);
 const LOOK: Duration = Duration::from_millis(250);
 /// How long an app gets to finish once its window is gone.
 const FAREWELL: Duration = Duration::from_secs(2);
+/// More files than an app has open by its first frame.
+const OPEN_FILES: RawFd = 256;
 
 /// What the window passes on to the app's thread.
 pub(super) enum Incoming {
@@ -43,7 +47,14 @@ struct Opening {
     tag: Option<String>,
 }
 
+/// Makes room for the files an app opens while it still has one thread. Once there are more, the
+/// kernel stops whichever of them runs out of room for several milliseconds.
+fn make_room_for_files() {
+    let _ = fcntl_dupfd_cloexec(std::io::stdin(), OPEN_FILES - 1);
+}
+
 pub(super) fn run(mut builder: Builder) -> Result<(), Error> {
+    make_room_for_files();
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     super::memory::give_back_large_buffers();
     let (title, app_id, size) = (
