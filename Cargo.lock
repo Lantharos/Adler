@@ -121,7 +121,9 @@ dependencies = [
 name = "adler-edit"
 version = "0.1.0"
 dependencies = [
+ "adler-scene",
  "crop",
+ "foldhash",
  "regex",
  "regex-syntax",
  "serde",
@@ -193,9 +195,12 @@ name = "adler-script"
 version = "0.1.0"
 dependencies = [
  "adler-apps",
+ "adler-edit",
  "adler-engine",
  "adler-scene",
  "bytemuck",
+ "serde",
+ "serde_json",
  "smallvec",
  "v8",
 ]

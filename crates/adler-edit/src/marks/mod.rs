@@ -22,8 +22,6 @@ pub(crate) struct Marks<T> {
     revision: u64,
     /// What happened since the oldest answer that may still come.
     moves: Vec<(u64, Arc<Moves>)>,
-    /// Goes up when other things are known.
-    pub(crate) version: u64,
 }
 
 impl<T> Default for Marks<T> {
@@ -34,7 +32,6 @@ impl<T> Default for Marks<T> {
             wanted: 0..0,
             revision: 0,
             moves: Vec::new(),
-            version: 0,
         }
     }
 }
@@ -51,7 +48,6 @@ impl<T> Marks<T> {
     fn restart(&mut self, revision: u64) {
         *self = Self {
             revision,
-            version: self.version + 1,
             ..Self::default()
         };
     }
@@ -97,7 +93,6 @@ impl<T> Marks<T> {
         self.moves.retain(|(later, _)| *later > revision);
         self.items = items;
         self.known = range;
-        self.version += 1;
     }
 
     /// The things in a range, in order.

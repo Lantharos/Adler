@@ -102,19 +102,17 @@ impl Text {
         at
     }
 
-    pub(crate) fn units(&self, at: usize) -> usize {
+    /// How far in a place is, in the units JavaScript counts text in.
+    pub fn units(&self, at: usize) -> usize {
         self.0.utf16_code_unit_of_byte(at)
     }
 
-    pub(crate) fn at_units(&self, units: usize) -> usize {
+    /// The place that is this many of those units in.
+    pub fn at_units(&self, units: usize) -> usize {
         self.floor(
             self.0
                 .byte_of_utf16_code_unit(units.min(self.0.utf16_len())),
         )
-    }
-
-    pub(crate) fn part(&self, range: Range<usize>) -> Self {
-        Self(self.0.byte_slice(range).into())
     }
 
     /// The spaces and tabs a line starts with.

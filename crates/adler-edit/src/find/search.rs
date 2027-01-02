@@ -36,8 +36,6 @@ pub(crate) struct Search {
     asked: bool,
     /// Tells the search that is going on from those before it.
     turn: u64,
-    /// Goes up when other matches are known.
-    pub(crate) version: u64,
 }
 
 pub(crate) struct SearchState {
@@ -52,7 +50,6 @@ impl Search {
         self.matches.clear();
         self.known = 0;
         self.turn += 1;
-        self.version += 1;
         self.progress = if self.matcher.is_some() {
             Progress::Stale
         } else {
@@ -142,7 +139,6 @@ impl Search {
             self.matches.splice(from..to, found);
         }
         self.known = text.len();
-        self.version += 1;
     }
 
     /// Starts to look for something else.
@@ -248,7 +244,6 @@ impl Errand {
             }
             search.matches.append(found);
             search.known = known;
-            search.version += 1;
             if done {
                 search.progress = Progress::Done;
             }

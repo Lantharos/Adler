@@ -1,4 +1,8 @@
+use std::hash::BuildHasher;
 use std::ops::Range;
+use std::sync::Mutex;
+
+use foldhash::fast::FixedState;
 
 use super::words::is_word;
 use crate::document::{Caret, Carets, Edit, Inner, Kind, Text};
@@ -12,6 +16,13 @@ const PAIRS: [(char, char); 6] = [
     ('\'', '\''),
     ('`', '`'),
 ];
+
+/// A number for the text that was copied last, if that was whole lines.
+static WHOLE_LINES: Mutex<Option<u64>> = Mutex::new(None);
+
+fn print(text: &str) -> u64 {
+    FixedState::default().hash_one(text)
+}
 
 /// What happens at one caret: a range gets other text, and then this much of that is selected.
 pub(super) struct Change {
@@ -85,7 +96,7 @@ impl Inner {
     }
 
     /// Puts lines that were copied whole above those with carets in them.
-    pub(crate) fn insert_lines(&mut self, text: &str) {
+    fn insert_lines(&mut self, text: &str) {
         self.change(Kind::Replace, |now, caret| {
             let start = now.line_start(now.line_at(caret.head));
             Change {
@@ -219,7 +230,7 @@ impl Inner {
     }
 
     /// What to copy: what is selected, or whole lines when nothing is and this is code. Says which.
-    pub(crate) fn copied(&self) -> Option<(String, bool)> {
+    fn copied(&self) -> Option<(String, bool)> {
         if self.carets.all().iter().any(|caret| !caret.is_empty()) {
             return Some((self.selected_text(), false));
         }
@@ -241,8 +252,31 @@ impl Inner {
         selected.join("\n")
     }
 
-    /// Removes what was copied.
-    pub(crate) fn cut(&mut self) {
+    /// What goes to the clipboard, if there is something to copy.
+    pub(crate) fn copy(&self) -> Option<String> {
+        let (text, whole_lines) = self.copied()?;
+        *WHOLE_LINES.lock().unwrap() = whole_lines.then(|| print(&text));
+        Some(text)
+    }
+
+    /// Like [`copy`](Self::copy), and removes it.
+    pub(crate) fn cut(&mut self) -> Option<String> {
+        let text = self.copy()?;
+        self.remove_copied();
+        Some(text)
+    }
+
+    /// Puts in what was in the clipboard. Lines that were copied whole here go above those with carets.
+    pub(crate) fn paste(&mut self, text: &str) {
+        let whole_lines = *WHOLE_LINES.lock().unwrap() == Some(print(text));
+        if whole_lines && self.carets.all().iter().all(Caret::is_empty) {
+            self.insert_lines(text);
+        } else {
+            self.insert(text);
+        }
+    }
+
+    fn remove_copied(&mut self) {
         if self.carets.all().iter().any(|caret| !caret.is_empty()) {
             self.change(Kind::Replace, |_, caret| Change::put(caret.range(), ""));
         } else if self.manners.indent.is_some() {

@@ -282,7 +282,7 @@ impl GlyphAtlas {
     }
 
     /// A mask drawn by the caller, kept like the glyphs of a font. The key has to say all it depends on.
-    pub(crate) fn drawn(
+    pub fn drawn(
         &mut self,
         (character, stroke): (char, u32),
         (width, height): (u32, u32),

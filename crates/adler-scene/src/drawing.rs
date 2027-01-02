@@ -24,19 +24,44 @@ pub struct Room {
     pub color: Color,
 }
 
-/// What a screen reader finds in a drawing.
+/// A text that someone edits, as a screen reader gets to know it.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Read {
-    /// Parts of it, from the top, where each has a number of its own below the one of the node.
-    pub parts: Vec<(u32, accesskit::Node)>,
-    pub selection: Option<ReadSelection>,
+    /// The text on screen, from the top.
+    pub runs: Vec<ReadRun>,
+    /// From where to where it is selected, where the caret then is.
+    pub selection: Option<[ReadPlace; 2]>,
+    pub several_lines: bool,
+    pub read_only: bool,
 }
 
-/// From which character of which part to which one the text is selected.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ReadSelection {
-    pub anchor: (u32, usize),
-    pub focus: (u32, usize),
+/// Characters next to each other in one row. Places are from the top left of what it is in, in pixels of
+/// the interface.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ReadRun {
+    pub rect: [f32; 4],
+    /// The text, with a line feed where its line ends.
+    pub text: String,
+    /// How many bytes of the text each character is, which are no more than [`MOST_READ`] characters.
+    pub lengths: Vec<u8>,
+    /// Where each character starts and how wide it is, from the left of the run.
+    pub places: Vec<[f32; 2]>,
+    /// The characters that words start with.
+    pub words: Vec<u8>,
+    pub right_to_left: bool,
+    /// Whether the row goes on in the next run.
+    pub goes_on: bool,
 }
+
+/// The place in front of a character of a run, or behind its last one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReadPlace {
+    pub run: usize,
+    pub character: usize,
+}
+
+/// A run has no more characters than this.
+pub const MOST_READ: usize = 250;
 
 pub trait Drawing {
     /// Lays it out for the next frame.
@@ -56,7 +81,7 @@ pub trait Drawing {
     /// Where its caret is from its top left, in pixels of the interface.
     fn caret(&self) -> Option<[f32; 4]>;
 
-    /// What it tells a screen reader, with places from its top left in pixels of the interface.
+    /// What it tells a screen reader.
     fn read(&self) -> Read;
 }
 

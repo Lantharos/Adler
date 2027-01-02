@@ -11,19 +11,18 @@ pub(crate) struct Folds {
     /// The folds that aren't inside another, as the lines they start and end in, and how many lines
     /// those before them hide.
     lines: Vec<(usize, usize, usize)>,
+    /// Goes up when other lines are folded.
+    pub(crate) version: u64,
 }
 
 impl Folds {
-    pub(crate) fn is_empty(&self) -> bool {
-        self.all.is_empty()
-    }
-
     pub(crate) fn add(&mut self, text: &Text, range: Range<usize>) {
         let at = self
             .all
             .partition_point(|fold| (fold.start, range.end) < (range.start, fold.end));
         if self.all.get(at) != Some(&range) {
             self.all.insert(at, range);
+            self.version += 1;
             self.settle(text);
         }
     }
@@ -31,6 +30,7 @@ impl Folds {
     pub(crate) fn set(&mut self, text: &Text, mut all: Vec<Range<usize>>) {
         all.sort_by_key(|fold| (fold.start, std::cmp::Reverse(fold.end)));
         self.all = all;
+        self.version += 1;
         self.settle(text);
     }
 
@@ -50,6 +50,7 @@ impl Folds {
         }
         let opened = self.all.len() != before;
         if opened {
+            self.version += 1;
             self.settle(text);
         }
         opened
@@ -57,6 +58,7 @@ impl Folds {
 
     pub(crate) fn remove(&mut self, text: &Text, start: usize) {
         self.all.retain(|fold| fold.start != start);
+        self.version += 1;
         self.settle(text);
     }
 
@@ -64,11 +66,13 @@ impl Folds {
         if self.all.is_empty() {
             return;
         }
+        let before = self.all.len();
         self.all.retain_mut(|fold| {
             let kept = !moves.touch(fold);
             *fold = moves.before(fold.start)..moves.after(fold.end);
             kept
         });
+        self.version += u64::from(self.all.len() != before);
         self.settle(text);
     }
 
@@ -96,6 +100,13 @@ impl Folds {
             .get(at)
             .filter(|fold| fold.start <= range.end)
             .cloned()
+    }
+
+    /// The outermost fold that hides a place.
+    pub(crate) fn around(&self, at: usize) -> Option<Range<usize>> {
+        let before = self.all.partition_point(|fold| fold.start < at);
+        let mut folds = self.all[..before].iter();
+        folds.find(|fold| at < fold.end).cloned()
     }
 
     /// How many lines folds hide before a line, and the line that shows it if it is hidden itself.

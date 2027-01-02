@@ -37,6 +37,10 @@ pub struct Splice {
     pub removed: usize,
     /// How many lines after the first one there are now.
     pub added: usize,
+    /// How far into the first line it starts, and how much text was there and is there now.
+    pub column: usize,
+    pub before: usize,
+    pub after: usize,
 }
 
 /// Edits in order that don't touch each other, and lie within the text.
@@ -74,21 +78,30 @@ pub(super) fn make(text: &mut Text, edits: &[Edit]) -> (Vec<Edit>, Vec<Splice>) 
             .iter()
             .zip(&undoing)
             .rev()
-            .map(|(edit, undo)| Splice {
-                line: text.line_at(edit.range.start),
-                removed: breaks(&undo.text),
-                added: breaks(&edit.text),
+            .map(|(edit, undo)| {
+                let line = text.line_at(edit.range.start);
+                Splice {
+                    line,
+                    removed: breaks(&undo.text),
+                    added: breaks(&edit.text),
+                    column: edit.range.start - text.line_start(line),
+                    before: undo.text.len(),
+                    after: edit.text.len(),
+                }
             })
             .collect()
     } else {
-        let line = text.line_at(edits[0].range.start);
-        let last = text.line_at(edits[edits.len() - 1].range.end);
+        let (start, end) = (edits[0].range.start, edits[edits.len() - 1].range.end);
+        let (line, last) = (text.line_at(start), text.line_at(end));
         let more: usize = edits.iter().map(|edit| breaks(&edit.text)).sum();
         let fewer: usize = undoing.iter().map(|edit| breaks(&edit.text)).sum();
         vec![Splice {
             line,
             removed: last - line,
             added: last - line + more - fewer,
+            column: start - text.line_start(line),
+            before: end - start,
+            after: end - start + added - removed,
         }]
     };
     if edits.len() < MANY {

@@ -13,7 +13,6 @@ pub use carets::Caret;
 pub(crate) use carets::Carets;
 pub(crate) use change::Moves;
 pub use change::{Edit, Splice};
-pub(crate) use folds::Folds;
 pub use handle::Document;
 pub(crate) use handle::WeakDocument;
 pub(crate) use history::Kind;

@@ -81,6 +81,11 @@ impl Flow {
         self.row(row).map_or(0.0, |line| line.metrics().advance)
     }
 
+    /// Whether the paragraph as a whole reads from right to left.
+    pub fn reads_left(&self) -> bool {
+        self.0.is_rtl()
+    }
+
     /// Whether some of it reads from right to left.
     pub fn reads_back(&self) -> bool {
         self.0.is_rtl()

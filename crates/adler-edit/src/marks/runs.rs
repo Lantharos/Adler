@@ -107,10 +107,6 @@ impl Runs {
         }
     }
 
-    pub(crate) fn version(&self) -> u64 {
-        self.marks.version
-    }
-
     pub(crate) fn names(&self) -> &[&'static str] {
         &self.names
     }

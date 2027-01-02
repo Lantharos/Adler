@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::fmt;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, Weak};
@@ -52,10 +53,11 @@ impl WeakDocument {
 impl Document {
     pub fn new(text: &str) -> Self {
         let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        let inner = Inner::new(text);
         let document = Self(Arc::new(Shared {
             number,
-            inner: Mutex::new(Inner::new(text)),
-            changed: watch::Sender::new(0),
+            changed: watch::Sender::new(inner.touched),
+            inner: Mutex::new(inner),
             bell: Mutex::default(),
         }));
         OPEN.lock().unwrap().insert(number, document.downgrade());
@@ -78,6 +80,19 @@ impl Document {
 
     /// Does something with the document, and tells everyone if it then shows something else.
     pub(crate) fn act<T>(&self, act: impl FnOnce(&mut Inner) -> T) -> T {
+        let (result, touched) = self.reach(act);
+        if touched && let Some(bell) = &*self.0.bell.lock().unwrap() {
+            bell();
+        }
+        result
+    }
+
+    /// Like [`act`](Self::act), for the window that shows it, which looks at it afterwards anyway.
+    pub(crate) fn quietly<T>(&self, act: impl FnOnce(&mut Inner) -> T) -> T {
+        self.reach(act).0
+    }
+
+    fn reach<T>(&self, act: impl FnOnce(&mut Inner) -> T) -> (T, bool) {
         let mut inner = self.0.inner.lock().unwrap();
         let before = inner.touched;
         let result = act(&mut inner);
@@ -92,11 +107,13 @@ impl Document {
         }
         if touched != before {
             self.0.changed.send_replace(touched);
-            if let Some(bell) = &*self.0.bell.lock().unwrap() {
-                bell();
-            }
         }
-        result
+        (result, touched != before)
+    }
+
+    /// Goes up with everything that happens to the document, like what [`watch`](Self::watch) gives.
+    pub fn touched(&self) -> u64 {
+        *self.0.changed.borrow()
     }
 
     /// Calls this whenever the document shows something else, from whichever thread changed it.
@@ -186,6 +203,22 @@ impl Document {
         self.act(|inner| inner.insert(text));
     }
 
+    /// What is selected, for the clipboard. In code with nothing selected that is the whole lines with
+    /// carets in them.
+    pub fn copy(&self) -> Option<String> {
+        self.act(|inner| inner.copy())
+    }
+
+    /// Like [`copy`](Self::copy), and removes it.
+    pub fn cut(&self) -> Option<String> {
+        self.act(Inner::cut)
+    }
+
+    /// Puts in what was in the clipboard.
+    pub fn paste(&self, text: &str) {
+        self.act(|inner| inner.paste(text));
+    }
+
     /// The carets and what is selected at them, in order.
     pub fn carets(&self) -> Vec<Caret> {
         self.act(|inner| inner.carets.all().to_vec())
@@ -206,6 +239,20 @@ impl Document {
     /// Selects from one place to another, where the caret then is.
     pub fn select(&self, anchor: usize, head: usize) {
         self.set_carets([Caret::new(anchor, head)]);
+    }
+
+    /// Puts the caret in a line and column, which both count from one.
+    pub fn go_to(&self, line: usize, column: usize) {
+        self.act(|inner| {
+            let text = &inner.text;
+            let line = line.clamp(1, text.lines()) - 1;
+            let end = text.line_end(line);
+            let at = std::iter::successors(Some(text.line_start(line)), |&at| Some(text.after(at)))
+                .take_while(|&at| at < end)
+                .nth(column.saturating_sub(1))
+                .unwrap_or(end);
+            inner.place(Carets::one(Caret::at(at)));
+        });
     }
 
     /// What is selected, with each selection on a line of its own.
@@ -272,6 +319,18 @@ impl Document {
             inner.jump += 1;
             inner.touch();
         });
+    }
+}
+
+impl PartialEq for Document {
+    fn eq(&self, other: &Self) -> bool {
+        self.number() == other.number()
+    }
+}
+
+impl fmt::Debug for Document {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Document({})", self.number())
     }
 }
 

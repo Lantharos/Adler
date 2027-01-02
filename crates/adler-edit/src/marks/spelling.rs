@@ -65,10 +65,6 @@ impl Spelling {
         }
     }
 
-    pub(crate) fn version(&self) -> u64 {
-        self.marks.version
-    }
-
     pub(crate) fn within(&self, range: Range<usize>) -> impl Iterator<Item = Range<usize>> {
         self.marks.within(range).map(|(range, ())| range.clone())
     }
@@ -273,7 +269,6 @@ impl Document {
                 .marks
                 .items
                 .retain(|(range, ())| text.slice(range.clone()) != word);
-            inner.spelling.marks.version += 1;
             inner.touch();
         });
     }

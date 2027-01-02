@@ -2,11 +2,15 @@
 
 mod brackets;
 mod command;
+mod composing;
 mod folding;
 mod indent;
 mod lines;
 mod typing;
 mod words;
 
+pub(crate) use brackets::Pair;
 pub use command::Command;
+pub use composing::AroundCaret;
 pub(crate) use indent::found_indent;
+pub(crate) use words::is_word;
