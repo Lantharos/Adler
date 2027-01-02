@@ -152,12 +152,7 @@ pub(super) fn render(app: &Builder) -> Result<String, Error> {
                 .map(|value| (value.kind.export(value.name), value.name)),
         );
     distinct(exports)?;
-    let messages = app
-        .manifest
-        .languages
-        .first()
-        .map_or("", |english| english.source);
-    let messages = declare(messages);
+    let messages = declare(app.manifest.messages);
     let module = types.module.render(PRELUDE, move |names| {
         write(
             &functions,

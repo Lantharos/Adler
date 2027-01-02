@@ -12,6 +12,7 @@ pub(crate) fn write(
     name: &str,
     app: &Known,
     languages: &[Language],
+    declared: &str,
 ) -> Result<(), Error> {
     let file = |extension: &str| out.join(format!("{name}.{extension}"));
     let mut spoken = String::new();
@@ -25,6 +26,7 @@ pub(crate) fn write(
     }
     let map = Some(file("js.map")).filter(|path| path.is_file());
     let bindings = app.bindings.as_ref().filter(|_| development());
+    let declared = bindings.map_or("", |_| declared);
     let Known {
         id,
         title,
@@ -53,6 +55,7 @@ pub(crate) fn write(
     }},
     languages: &[
 {spoken}    ],
+    messages: {declared:?},
     bindings: {bindings:?},
 }}
 ",

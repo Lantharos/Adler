@@ -39,6 +39,15 @@ pub(crate) fn gather(shared: &[PathBuf], own: &[PathBuf]) -> Result<Vec<Language
         .collect()
 }
 
+/// The messages of the folders in English, which everything else is a translation of.
+pub(crate) fn english(folders: &[PathBuf]) -> Result<String, Error> {
+    let mut source = String::new();
+    for folder in folders {
+        append(&folder.join(SOURCE), &mut source)?;
+    }
+    Ok(source)
+}
+
 fn append(folder: &Path, source: &mut String) -> Result<(), Error> {
     let Ok(entries) = fs::read_dir(folder) else {
         return Ok(());
