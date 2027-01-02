@@ -8,6 +8,7 @@ mod languages;
 mod manifest;
 mod written;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::{env, fmt, fs};
 
@@ -35,6 +36,7 @@ pub fn build() {
 #[derive(Default)]
 pub struct Build {
     apps: Vec<(String, App)>,
+    interfaces: Vec<(String, PathBuf)>,
     messages: Vec<PathBuf>,
 }
 
@@ -46,6 +48,13 @@ impl Build {
     /// Adds an app under the name that `adler::app!` asks for.
     pub fn app(mut self, name: impl Into<String>, app: App) -> Self {
         self.apps.push((name.into(), app));
+        self
+    }
+
+    /// Adds an interface for a program that makes its own windows with `adler-shell`. It becomes
+    /// `<name>.js` and `<name>.code` in `OUT_DIR`.
+    pub fn interface(mut self, name: impl Into<String>, entry: impl Into<PathBuf>) -> Self {
+        self.interfaces.push((name.into(), entry.into()));
         self
     }
 
@@ -72,7 +81,14 @@ impl Build {
         for (name, app) in self.apps {
             apps.push((name, app.read(&root)?));
         }
-        let plugins = bundler::bundle(&root, &out, &apps)?;
+        let mut entries: BTreeMap<&str, PathBuf> = apps
+            .iter()
+            .map(|(name, app)| (name.as_str(), app.entry.clone()))
+            .collect();
+        for (name, entry) in &self.interfaces {
+            entries.insert(name, root.join(entry));
+        }
+        let plugins = bundler::bundle(&root, &out, &entries)?;
         let shared: Vec<PathBuf> = plugins
             .into_iter()
             .chain(self.messages.iter().map(|folder| root.join(folder)))

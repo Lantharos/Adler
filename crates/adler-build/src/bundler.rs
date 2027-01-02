@@ -5,7 +5,6 @@ use std::process::{Command, Stdio};
 
 use serde::{Deserialize, Serialize};
 
-use crate::manifest::Known;
 use crate::{Error, development, watch};
 
 /// Leave the interface out when they are set: `adler dev` bundles it itself and has the app load it
@@ -19,7 +18,7 @@ struct Order<'a> {
     version: &'a str,
     root: &'a Path,
     outdir: &'a Path,
-    entries: BTreeMap<&'a str, &'a Path>,
+    entries: &'a BTreeMap<&'a str, PathBuf>,
     development: bool,
 }
 
@@ -34,7 +33,7 @@ struct Report {
 pub(crate) fn bundle(
     root: &Path,
     out: &Path,
-    apps: &[(String, Known)],
+    entries: &BTreeMap<&str, PathBuf>,
 ) -> Result<Vec<PathBuf>, Error> {
     for variable in WITHOUT_INTERFACE {
         println!("cargo::rerun-if-env-changed={variable}");
@@ -47,11 +46,8 @@ pub(crate) fn bundle(
         root,
         outdir: out,
         entries: match without {
-            true => BTreeMap::new(),
-            false => apps
-                .iter()
-                .map(|(name, app)| (name.as_str(), app.entry.as_path()))
-                .collect(),
+            true => &BTreeMap::new(),
+            false => entries,
         },
         development: development(),
     };
@@ -62,7 +58,7 @@ pub(crate) fn bundle(
     for input in &report.inputs {
         watch(input);
     }
-    for (name, _) in apps {
+    for name in entries.keys() {
         if without {
             for file in ["js", "code"] {
                 std::fs::write(out.join(name).with_extension(file), "")?;
