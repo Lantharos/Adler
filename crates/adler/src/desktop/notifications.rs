@@ -152,6 +152,13 @@ impl Notifications {
         self.open.lock().unwrap().retain(|(known, _)| known != id);
     }
 
+    /// Waits until the desktop has every notification sent so far.
+    pub(super) async fn sent(&self) {
+        if let Some(notifier) = self.notifier.get() {
+            notifier.sent().await;
+        }
+    }
+
     fn find<T>(&self, id: &str, find: impl FnOnce(&Answers) -> Option<T>) -> Option<T> {
         let open = self.open.lock().unwrap();
         find(&open.iter().find(|(known, _)| known == id)?.1)

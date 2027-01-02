@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tokio::task::AbortHandle;
+use tokio::time::timeout;
 
 pub use files::{FileDialog, FileFilter};
 pub(crate) use interface::answer;
@@ -32,6 +33,8 @@ use tray::ShownTray;
 
 /// How long after a click its token can bring a window forward.
 const FRESH: Duration = Duration::from_secs(10);
+/// How long an app that ends waits for the desktop to take its last notification.
+const LAST_WORDS: Duration = Duration::from_secs(1);
 
 /// What a click, a key or a menu item does, on the app's own thread.
 type Handler = Arc<dyn Fn(&App) + Send + Sync>;
@@ -55,6 +58,11 @@ impl Desktop {
     pub(crate) fn take_token(&self) -> Option<String> {
         let (token, clicked) = self.clicked.lock().unwrap().take()?;
         (clicked.elapsed() < FRESH).then_some(token)
+    }
+
+    /// Waits for what the app still told the desktop before it ended.
+    pub(crate) async fn finish(&self) {
+        let _ = timeout(LAST_WORDS, self.notifications.sent()).await;
     }
 }
 
