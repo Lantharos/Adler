@@ -20,8 +20,10 @@
   "scripts": {
     "check": "tsc --noEmit -p interface && tsc --noEmit -p examples/counter && tsc --noEmit -p examples/notes && tsc --noEmit -p examples/kettle"
   },
+  "dependencies": {
+    "@types/bun": "latest"
+  },
   "devDependencies": {
-    "@types/bun": "latest",
     "typescript": "latest"
   }
 }

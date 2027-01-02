@@ -4,8 +4,10 @@
   "workspaces": {
     "": {
       "name": "@lantharos/adler",
-      "devDependencies": {
+      "dependencies": {
         "@types/bun": "latest",
+      },
+      "devDependencies": {
         "typescript": "latest",
       },
     },

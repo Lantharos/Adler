@@ -1,4 +1,4 @@
-//! Makes an app with `adler new` and checks it the way its author would, against this checkout.
+//! Makes apps with `adler new` and checks them the way their authors would, against this checkout.
 
 use std::{
     fs,
@@ -92,4 +92,52 @@ fn a_new_app_passes_its_checks() {
     use_checkout(&plain);
     adler(&kontur, &["check"]);
     adler(&plain, &["check"]);
+}
+
+/// Packs a package with only the files it publishes.
+fn pack(package: &Path, name: &str, into: &Path) -> String {
+    let archive = into.join(name);
+    let packed = Command::new("bun")
+        .args(["pm", "pack", "--quiet", "--filename"])
+        .arg(&archive)
+        .current_dir(package)
+        .output()
+        .unwrap();
+    assert!(
+        packed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&packed.stderr)
+    );
+    format!("file:{}", archive.display())
+}
+
+/// The app is outside this checkout, so it has only the types that its packages bring.
+#[test]
+fn a_new_app_has_every_type_it_needs() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = repository();
+    let adler_package = pack(&root, "adler.tgz", folder.path());
+    let kontur = root.parent().unwrap().join("kontur");
+    let kontur_package = pack(&kontur, "kontur.tgz", folder.path());
+    adler(folder.path(), &["new", "--no-install", "app"]);
+    let project = folder.path().join("app");
+    let manifest = project.join("package.json");
+    let text = fs::read_to_string(&manifest)
+        .unwrap()
+        .replace("github:Lantharos/Adler", &adler_package)
+        .replace("github:Lantharos/Kontur", &kontur_package);
+    fs::write(manifest, text).unwrap();
+    for arguments in [&["install"][..], &["x", "tsc", "--noEmit", "-p", "."]] {
+        let output = Command::new("bun")
+            .args(arguments)
+            .current_dir(&project)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "bun {}\n{}",
+            arguments.join(" "),
+            String::from_utf8_lossy(&output.stdout)
+        );
+    }
 }
