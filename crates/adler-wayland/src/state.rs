@@ -19,16 +19,16 @@ use crate::Changes;
 use crate::activation::LostApp;
 use crate::idle::IdleWatches;
 use crate::inhibit::ShortcutInhibit;
-use crate::input::copy::Clipboard;
-use crate::input::drop::Drops;
-use crate::input::give::Given;
 use crate::input::keyboard::Keyboard;
-use crate::input::lock::PointerLock;
+use crate::input::pointing::lock::PointerLock;
+use crate::input::pointing::swipes::Swipes;
+use crate::input::pointing::tablet::Tablets;
+use crate::input::pointing::touch::Touch;
 use crate::input::seat::OwnCursor;
-use crate::input::swipes::Swipes;
-use crate::input::tablet::Tablets;
 use crate::input::text::TextInput;
-use crate::input::touch::Touch;
+use crate::input::transfer::copy::Clipboard;
+use crate::input::transfer::drop::Drops;
+use crate::input::transfer::give::Given;
 use crate::input::{CursorShape, InputEvent};
 use crate::input_mode::InputMode;
 use crate::motion::Motion;
@@ -109,7 +109,7 @@ pub(crate) struct State {
     pub(crate) keyboard: Keyboard,
     pub(crate) keyboard_proxy: Option<wl_keyboard::WlKeyboard>,
     pub(crate) pointer: Option<wl_pointer::WlPointer>,
-    pub(crate) scroll: crate::input::scroll::ScrollAxes,
+    pub(crate) scroll: crate::input::pointing::scroll::ScrollAxes,
     pub(crate) touch: Touch,
     pub(crate) tablets: Option<Tablets>,
     pub(crate) text: Option<TextInput>,

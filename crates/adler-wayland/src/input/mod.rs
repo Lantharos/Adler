@@ -1,17 +1,10 @@
 pub(crate) mod agent;
 mod compose;
-pub(crate) mod copy;
-pub(crate) mod drop;
-pub(crate) mod give;
 pub(crate) mod keyboard;
-pub(crate) mod lock;
-pub(crate) mod scroll;
+pub(crate) mod pointing;
 pub(crate) mod seat;
-pub(crate) mod selection;
-pub(crate) mod swipes;
-pub(crate) mod tablet;
 pub(crate) mod text;
-pub(crate) mod touch;
+pub(crate) mod transfer;
 
 use kbvm::Keysym;
 

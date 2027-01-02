@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use wayland_client::protocol::wl_touch;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
 
-use super::{InputEvent, PointerButton};
+use crate::input::{InputEvent, PointerButton};
 use crate::state::State;
 use crate::surface::pane::SurfaceId;
 

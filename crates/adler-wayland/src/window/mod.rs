@@ -1,7 +1,7 @@
 use crate::Error;
 use crate::input::CursorShape;
-use crate::input::drop::Drops;
 use crate::input::text::TextField;
+use crate::input::transfer::drop::Drops;
 use crate::shortcuts::ShortcutOptions;
 use crate::state::{SCALE_DENOMINATOR, State};
 use crate::surface::glass::{GlassArea, GlassDrop, GlassLens, GlassMaterial};

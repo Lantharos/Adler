@@ -1,7 +1,13 @@
+mod color;
+mod typography;
+
 use adler_text::TextStyle;
 use taffy::Style;
 
-use crate::{Color, Fit, GlassScheme, Image, Picture, Shadow, Source};
+use crate::{Fit, GlassScheme, Image, Picture, Source};
+pub use color::Color;
+pub(crate) use typography::{ResolvedTypography, share_of_room};
+pub use typography::{Shadow, Typography};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Border {

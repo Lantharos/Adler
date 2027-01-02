@@ -2,6 +2,7 @@ mod affine;
 mod animated;
 mod fade;
 mod fluid;
+mod frames;
 mod jump;
 mod morph;
 mod pose;

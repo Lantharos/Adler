@@ -26,9 +26,9 @@ pub(crate) struct Grab {
 impl Scene {
     /// Presses a button, if what is under the pointer takes the mouse for itself.
     pub fn grab_button(&mut self, button: Button) -> Option<PointerEvent> {
-        let node = match &self.grab {
+        let node = match &self.pointer.grab {
             Some(grab) => grab.node,
-            None => self.lineage(self.hovered).into_iter().find(|&id| {
+            None => self.lineage(self.pointer.hovered).into_iter().find(|&id| {
                 [Listen::Pointer, Listen::Click, Listen::Drag, Listen::Menu]
                     .iter()
                     .any(|&listen| self.listens(id, listen))
@@ -38,7 +38,7 @@ impl Scene {
             return None;
         }
         let at = self.local(node)?;
-        let grab = self.grab.get_or_insert(Grab {
+        let grab = self.pointer.grab.get_or_insert(Grab {
             node,
             held: Vec::new(),
         });
@@ -52,12 +52,12 @@ impl Scene {
 
     /// Lets go of a button that was pressed on a view that takes the mouse for itself.
     pub fn release_button(&mut self, button: Button) -> Option<PointerEvent> {
-        let grab = self.grab.as_mut()?;
+        let grab = self.pointer.grab.as_mut()?;
         let index = grab.held.iter().position(|&held| held == button)?;
         grab.held.remove(index);
         let node = grab.node;
         if grab.held.is_empty() {
-            self.grab = None;
+            self.pointer.grab = None;
         }
         Some(PointerEvent::Pointer(
             Node(node),
@@ -67,7 +67,7 @@ impl Scene {
     }
 
     pub(crate) fn pointer_over(&self) -> Option<PointerEvent> {
-        let node = match &self.grab {
+        let node = match &self.pointer.grab {
             Some(grab) => grab.node,
             None => self.listener(Listen::Pointer)?,
         };
@@ -76,7 +76,7 @@ impl Scene {
     }
 
     pub(crate) fn cancel_grab(&mut self) -> Option<PointerEvent> {
-        let node = Node(self.grab.take()?.node);
+        let node = Node(self.pointer.grab.take()?.node);
         Some(PointerEvent::Pointer(
             node,
             PointerAction::Cancelled,

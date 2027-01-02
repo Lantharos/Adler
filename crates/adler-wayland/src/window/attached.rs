@@ -3,7 +3,7 @@ use crate::Error;
 use crate::state::PaneState;
 use crate::surface::glass::GlassRole;
 use crate::surface::pane::{Pane, SurfaceId};
-use crate::surface::popup::{PopupObjects, PopupPosition, positioner};
+use crate::surface::role::popup::{PopupObjects, PopupPosition, positioner};
 use kestrel_protocols::decoration::client::kestrel_decoration_v1::KestrelDecorationV1;
 use wayland_client::protocol::wl_surface::WlSurface;
 

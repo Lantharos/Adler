@@ -11,10 +11,10 @@ pub(crate) struct Devices {
     pub(crate) keyboard: Keyboard,
     pub(crate) focus: Option<SurfaceId>,
     pub(crate) pointer: Option<SurfaceId>,
-    scroll: super::scroll::ScrollAxes,
+    scroll: super::pointing::scroll::ScrollAxes,
     pub(crate) serial: u32,
-    pub(crate) drops: Option<super::drop::Drops>,
-    pub(crate) given: Option<super::give::Given>,
+    pub(crate) drops: Option<super::transfer::drop::Drops>,
+    pub(crate) given: Option<super::transfer::give::Given>,
 }
 
 impl Dispatch<wl_seat::WlSeat, Agent> for State {
@@ -32,8 +32,10 @@ impl Dispatch<wl_seat::WlSeat, Agent> for State {
                 seat.get_keyboard(q, Agent);
                 if let Some(drops) = &state.drops {
                     let device = drops.manager.get_data_device(seat, q, ());
-                    state.agent.drops =
-                        Some(super::drop::Drops::new(drops.manager.clone(), device));
+                    state.agent.drops = Some(super::transfer::drop::Drops::new(
+                        drops.manager.clone(),
+                        device,
+                    ));
                 }
             } else if seat.version() >= 5 {
                 seat.release()

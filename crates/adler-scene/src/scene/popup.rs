@@ -66,7 +66,7 @@ impl Scene {
 
     pub fn anchor_popup(&mut self, root: Node, anchor: Node, [x, y, w, h]: [f32; 4]) {
         let parent = self.root_of(anchor);
-        let pointer = [self.pointer_at, self.other.pointer_at]
+        let pointer = [self.pointer.at, self.other.at]
             .into_iter()
             .flatten()
             .find(|&(root, [px, py])| {

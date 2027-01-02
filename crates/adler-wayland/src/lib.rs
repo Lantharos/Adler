@@ -15,9 +15,9 @@ mod toplevels;
 mod window;
 
 pub use activation::LostApp;
-pub use input::give::DRAG_ICON_PIXELS;
-pub use input::swipes::{SwipeEvent, SwipePhase};
+pub use input::pointing::swipes::{SwipeEvent, SwipePhase};
 pub use input::text::{Composed, TextField};
+pub use input::transfer::give::DRAG_ICON_PIXELS;
 pub use input::{CursorShape, InputEvent, Key, Modifiers, Pen, PointerButton};
 pub use input_mode::InputMode;
 pub use kbvm::{Keysym, syms};
@@ -30,9 +30,9 @@ pub use surface::glass::{
 };
 pub use surface::pane::{Frame, SurfaceId};
 pub use surface::picture::PointerPicture;
-pub use surface::popup::{Direction, PopupPosition};
 pub use surface::present::Dmabuf;
 pub use surface::previews::PreviewArea;
+pub use surface::role::popup::{Direction, PopupPosition};
 pub use surface::role::{Edges, KeyboardMode, Layer, LayerOptions, Placement, Role};
 pub use toplevels::{IconImage, Peek, Place, Toplevel, WindowIcon, WindowState};
 pub use window::{Changes, Wake, Window, WindowOptions};

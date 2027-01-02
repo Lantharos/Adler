@@ -11,7 +11,8 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::fs::{SeekFrom, seek};
 use rustix::ioctl::{Opcode, Updater, ioctl, opcode};
 
-use super::{Look, Source, Texture, Textures, copy_into, mip_range};
+use super::upload::{copy_into, mip_range};
+use super::{Look, Source, Texture, Textures};
 use crate::Error;
 use crate::buffer::HostBuffer;
 use crate::frame::Frame;

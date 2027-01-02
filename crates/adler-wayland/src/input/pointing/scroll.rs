@@ -3,7 +3,7 @@ use wayland_client::{
     protocol::wl_pointer::{Axis, AxisSource, Event},
 };
 
-use super::InputEvent;
+use crate::input::InputEvent;
 
 #[derive(Default)]
 pub(crate) struct ScrollAxes {

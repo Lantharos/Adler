@@ -16,10 +16,10 @@ use wayland_protocols::xdg::shell::client::xdg_wm_base;
 
 use crate::state::State;
 use crate::surface::glass::{Glass, GlassArea, GlassDrop, GlassLens, GlassRole};
-use crate::surface::layer::{OwnLayer, RoleSurface};
-use crate::surface::popup::PopupObjects;
 use crate::surface::present::Buffers;
 use crate::surface::previews::Previews;
+use crate::surface::role::layer::{OwnLayer, RoleSurface};
+use crate::surface::role::popup::PopupObjects;
 use wayland_protocols::wp::linux_drm_syncobj::v1::client::wp_linux_drm_syncobj_surface_v1::WpLinuxDrmSyncobjSurfaceV1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

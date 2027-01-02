@@ -1,3 +1,9 @@
+pub(crate) mod decoration;
+pub(crate) mod dialog;
+pub(crate) mod layer;
+pub(crate) mod popup;
+pub(crate) mod sheet;
+
 use wayland_client::protocol::{wl_output, wl_surface};
 use wayland_client::{Connection, Dispatch, QueueHandle};
 use wayland_protocols::ext::session_lock::v1::client::{
@@ -10,9 +16,9 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1;
 use crate::Error;
 use crate::state::{SessionLock, State};
 use crate::surface::glass::GlassRole;
-use crate::surface::layer::{RoleSurface, layer_surface, place_layer};
 use crate::surface::pane::SurfaceId;
 use crate::surface::ready::announce_locked;
+use crate::surface::role::layer::{RoleSurface, layer_surface, place_layer};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layer {
@@ -142,7 +148,7 @@ impl RoleObjects {
                     manager.destroy();
                 }
                 if let Role::Dialog { parent, .. } = role {
-                    super::dialog::attach(&parent, surface, &toplevel, globals, qh);
+                    dialog::attach(&parent, surface, &toplevel, globals, qh);
                 }
                 Self::Toplevel {
                     toplevel,

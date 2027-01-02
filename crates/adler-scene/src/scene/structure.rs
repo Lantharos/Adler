@@ -7,7 +7,7 @@ use crate::pictures::Shown;
 use crate::scene::{NodeData, Text};
 use adler_text::TextSpan;
 
-use crate::{Color, Element, Motion, Node, Picture, Pictures, Scene, Source, Typography, Visual};
+use crate::{Color, Element, Node, Picture, Pictures, Scene, Source, Typography, Visual};
 
 impl Scene {
     pub fn create(&mut self, element: Element) -> Node {
@@ -51,14 +51,7 @@ impl Scene {
                     typography,
                     text,
                     image: element.image,
-                    motion: Motion::default(),
-                    preview: None,
-                    accessibility: None,
-                    ink: None,
-                    grid: None,
-                    screen: None,
-                    graph: None,
-                    spills: false,
+                    ..NodeData::default()
                 },
             )
             .expect("taffy accepts new leaves");
@@ -125,7 +118,7 @@ impl Scene {
                 .into_iter()
                 .find(|id| !gone_set.contains(id))
         };
-        let hovered = outlasting(self.hovered);
+        let hovered = outlasting(self.pointer.hovered);
         let other_hovered = outlasting(self.other.hovered);
         self.roots.retain(|id, _| !gone_set.contains(id));
         for &id in doomed.iter().rev() {
@@ -143,39 +136,11 @@ impl Scene {
         self.grid_nodes.retain(|id| !gone_set.contains(id));
         self.grid_fits.retain(|id, _| !gone_set.contains(id));
         self.screen_nodes.retain(|id| !gone_set.contains(id));
-        self.other.file_target = gone(self.other.file_target, &gone_set);
-        self.other.inking = gone(self.other.inking, &gone_set);
-        self.other.pressed = gone(self.other.pressed, &gone_set);
-        self.other.hovered = other_hovered;
-        if self
-            .other
-            .drag
-            .as_ref()
-            .is_some_and(|drag| gone_set.contains(&drag.node))
-        {
-            self.other.drag = None;
-        }
-        self.other
-            .grab
-            .take_if(|grab| gone_set.contains(&grab.node));
-        self.other.pointer_at = self
-            .other
-            .pointer_at
-            .filter(|(root, _)| !gone_set.contains(&root.0));
-        self.inking = gone(self.inking, &gone_set);
-        self.file_target = gone(self.file_target, &gone_set);
-        if self
-            .drag
-            .as_ref()
-            .is_some_and(|drag| gone_set.contains(&drag.node))
-        {
-            self.drag = None;
-        }
-        self.grab.take_if(|grab| gone_set.contains(&grab.node));
-        self.focus = gone(self.focus, &gone_set);
-        self.ring = self.ring.filter(|(id, _)| !gone_set.contains(id));
-        self.hovered = hovered;
-        self.pressed = gone(self.pressed, &gone_set);
+        let gone = |id| gone_set.contains(&id);
+        self.pointer.forget(gone, hovered);
+        self.other.forget(gone, other_hovered);
+        self.focus.take_if(|id| gone(*id));
+        self.ring.take_if(|(id, _)| gone(*id));
         doomed.into_iter().map(Node).collect()
     }
 
@@ -314,8 +279,4 @@ impl Scene {
             self.touch_layout(node.0);
         }
     }
-}
-
-fn gone(slot: Option<NodeId>, doomed: &HashSet<NodeId>) -> Option<NodeId> {
-    slot.filter(|id| !doomed.contains(id))
 }

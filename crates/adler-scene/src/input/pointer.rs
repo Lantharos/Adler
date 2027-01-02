@@ -3,8 +3,9 @@ use std::time::{Duration, Instant};
 
 use taffy::NodeId;
 
+use super::buttons::Grab;
 use crate::motion::Affine;
-use crate::{Button, Listen, Node, PointerAction, Scene};
+use crate::{Button, Listen, Node, Pen, PointerAction, Scene};
 
 const TAP_DURATION: Duration = Duration::from_millis(65);
 const DRAG_THRESHOLD: f32 = 10.0;
@@ -85,7 +86,40 @@ impl Drag {
     }
 }
 
+/// What one pointer is over and doing.
+#[derive(Default)]
+pub(crate) struct PointerState {
+    pub(crate) at: Option<(Node, [f32; 2])>,
+    pub(crate) hovered: Option<NodeId>,
+    pub(crate) pressed: Option<NodeId>,
+    pub(crate) drag: Option<Drag>,
+    pub(crate) grab: Option<Grab>,
+    pub(crate) files_at: Option<(Node, [f32; 2])>,
+    pub(crate) file_target: Option<NodeId>,
+    pub(crate) inking: Option<NodeId>,
+    pub(crate) pen: Option<Pen>,
+}
+
+impl PointerState {
+    /// Lets go of nodes that go away. `hovered` is what is under it instead.
+    pub(crate) fn forget(&mut self, gone: impl Fn(NodeId) -> bool, hovered: Option<NodeId>) {
+        self.hovered = hovered;
+        for slot in [&mut self.pressed, &mut self.file_target, &mut self.inking] {
+            slot.take_if(|id| gone(*id));
+        }
+        self.at.take_if(|(root, _)| gone(root.0));
+        self.files_at.take_if(|(root, _)| gone(root.0));
+        self.drag.take_if(|drag| gone(drag.node));
+        self.grab.take_if(|grab| gone(grab.node));
+    }
+}
+
 impl Scene {
+    /// Makes the other pointer the one that everything about pointers is about.
+    pub fn swap_pointers(&mut self) {
+        std::mem::swap(&mut self.pointer, &mut self.other);
+    }
+
     pub(crate) fn content_point(&self, root: Node, [x, y]: [f32; 2]) -> [f32; 2] {
         let Some(frame) = self
             .roots
@@ -118,38 +152,38 @@ impl Scene {
     }
 
     pub fn refresh_pointer_target(&mut self) -> Vec<PointerEvent> {
-        match self.pointer_at {
+        match self.pointer.at {
             Some((root, at)) => self.set_hovered(self.hit_at(root, at)),
             None => Vec::new(),
         }
     }
 
     pub fn hover_position(&self, root: Node) -> Option<[f32; 2]> {
-        if self.pressed.is_some()
-            || self.drag.is_some()
-            || self.inking.is_some()
-            || self.grab.is_some()
+        if self.pointer.pressed.is_some()
+            || self.pointer.drag.is_some()
+            || self.pointer.inking.is_some()
+            || self.pointer.grab.is_some()
         {
             return None;
         }
-        let (surface, point) = self.pointer_at?;
+        let (surface, point) = self.pointer.at?;
         (surface == root).then_some(point)
     }
 
     pub fn pointer_root(&self) -> Option<Node> {
-        self.pointer_at.map(|(root, _)| root)
+        self.pointer.at.map(|(root, _)| root)
     }
 
     pub fn inking(&self) -> bool {
-        self.inking.is_some()
+        self.pointer.inking.is_some()
     }
 
     pub fn pointer_moved(&mut self, root: Node, x: f32, y: f32) -> Vec<PointerEvent> {
-        self.pointer_at = Some((root, [x, y]));
+        self.pointer.at = Some((root, [x, y]));
         self.hover_popup(root, [x, y]);
         let target = self.hit_at(root, [x, y]);
         let mut events = self.set_hovered(target);
-        if let Some(id) = self.inking {
+        if let Some(id) = self.pointer.inking {
             self.extend_ink(id);
             return events;
         }
@@ -161,7 +195,7 @@ impl Scene {
         events.extend(self.pointer_over());
         events.extend(self.hover_span());
         let position = self.content_point(root, [x, y]);
-        let Some(drag) = &mut self.drag else {
+        let Some(drag) = &mut self.pointer.drag else {
             return events;
         };
         let offset = drag.follow(position);
@@ -178,7 +212,8 @@ impl Scene {
     }
 
     pub(crate) fn selects(&self) -> bool {
-        self.drag
+        self.pointer
+            .drag
             .as_ref()
             .is_some_and(|drag| drag.kind == DragKind::Selects)
     }
@@ -218,22 +253,23 @@ impl Scene {
     }
 
     pub fn cancel_pointer_press(&mut self) {
-        self.drag = None;
+        self.pointer.drag = None;
         self.release_press();
     }
 
     pub fn pointer_left(&mut self) -> Vec<PointerEvent> {
-        self.pointer_at = None;
+        self.pointer.at = None;
         self.hovered_span = None;
         let mut events = self.set_hovered(None);
         if let Some(drag) = self
+            .pointer
             .drag
             .take()
             .filter(|drag| drag.kind == DragKind::Reports)
         {
             events.push(PointerEvent::DragCancel(Node(drag.node)));
         }
-        if let Some(id) = self.inking.take() {
+        if let Some(id) = self.pointer.inking.take() {
             self.end_ink(id);
         }
         events.extend(self.cancel_grab());
@@ -248,12 +284,12 @@ impl Scene {
     }
 
     pub fn press_hovered(&mut self) -> Option<Node> {
-        self.pressed = self.hovered;
-        if let Some(id) = self.pressed
+        self.pointer.pressed = self.pointer.hovered;
+        if let Some(id) = self.pointer.pressed
             && self.tree.get_node_context(id).is_some_and(|node| {
                 node.states.variants.group || node.states.variants.pressed.is_some()
             })
-            && let Some((root, _)) = self.pointer_at
+            && let Some((root, _)) = self.pointer.at
             && let Some(surface) = self.roots.get_mut(&root.0)
         {
             surface.tap = Some(Tap {
@@ -261,17 +297,17 @@ impl Scene {
                 until: None,
             });
         }
-        self.restyle(self.pressed);
-        self.click_target(self.pressed).map(Node)
+        self.restyle(self.pointer.pressed);
+        self.click_target(self.pointer.pressed).map(Node)
     }
 
     pub fn pointer_button(&mut self, pressed: bool) -> Vec<PointerEvent> {
         if pressed && let Some(id) = self.inking_under() {
-            self.inking = Some(id);
+            self.pointer.inking = Some(id);
             self.begin_ink(id);
             return Vec::new();
         }
-        if let Some(id) = self.inking.take() {
+        if let Some(id) = self.pointer.inking.take() {
             self.end_ink(id);
             return Vec::new();
         }
@@ -288,13 +324,13 @@ impl Scene {
         if let Some(event) = self.release_button(Button::Left) {
             return vec![event];
         }
-        let released = self.pressed.take();
+        let released = self.pointer.pressed.take();
         self.restyle(released);
-        let drag = self.drag.take();
+        let drag = self.pointer.drag.take();
         let clicked = self
             .click_target(released)
             .filter(|_| !drag.as_ref().is_some_and(|drag| drag.moved))
-            .filter(|&id| self.click_target(self.hovered) == Some(id))
+            .filter(|&id| self.click_target(self.pointer.hovered) == Some(id))
             .map(|id| match self.span_under(id) {
                 Some(span) => PointerEvent::ClickSpan(Node(id), span),
                 None => PointerEvent::Click(Node(id)),
@@ -312,7 +348,7 @@ impl Scene {
 
     /// Whether something under the pointer moves sideways.
     pub fn scrolls_sideways(&self) -> bool {
-        self.lineage(self.hovered)
+        self.lineage(self.pointer.hovered)
             .into_iter()
             .any(|id| self.listens(id, Listen::Sideways))
     }
@@ -320,7 +356,7 @@ impl Scene {
     pub fn pointer_scroll(&self, delta: [f32; 2], wheel: bool) -> Option<PointerEvent> {
         let sideways = delta[0].abs() > delta[1].abs();
         let takers: Vec<_> = self
-            .lineage(self.hovered)
+            .lineage(self.pointer.hovered)
             .into_iter()
             .filter(|&id| self.listens(id, Listen::Scroll))
             .collect();
@@ -347,7 +383,7 @@ impl Scene {
             return None;
         }
         let id = self
-            .lineage(self.hovered)
+            .lineage(self.pointer.hovered)
             .into_iter()
             .find(|&id| self.listens(id, Listen::Menu) || self.listens(id, Listen::Drag))
             .filter(|&id| self.listens(id, Listen::Menu))?;
@@ -355,59 +391,20 @@ impl Scene {
     }
 
     pub fn dragged(&self) -> bool {
-        self.drag.as_ref().is_some_and(|drag| drag.moved)
+        self.pointer.drag.as_ref().is_some_and(|drag| drag.moved)
     }
 
     pub fn release_press(&mut self) {
-        let released = self.pressed.take();
+        let released = self.pointer.pressed.take();
         self.restyle(released);
     }
 
     pub fn pointer_on_listener(&self) -> bool {
-        self.lineage(self.hovered).into_iter().any(|id| {
+        self.lineage(self.pointer.hovered).into_iter().any(|id| {
             self.tree
                 .get_node_context(id)
                 .is_some_and(|data| data.states.hit_testable())
         })
-    }
-
-    pub fn files_moved(&mut self, root: Node, x: f32, y: f32) -> Vec<PointerEvent> {
-        self.files_at = Some((root, [x, y]));
-        self.refresh_file_target()
-    }
-
-    pub fn refresh_file_target(&mut self) -> Vec<PointerEvent> {
-        let under = self.files_at.and_then(|(root, at)| self.hit_at(root, at));
-        self.set_file_target(self.listener_above(under, Listen::Files))
-    }
-
-    pub fn files_left(&mut self) -> Vec<PointerEvent> {
-        self.files_at = None;
-        self.set_file_target(None)
-    }
-
-    pub fn files_root(&self) -> Option<Node> {
-        self.files_at.map(|(root, _)| root)
-    }
-
-    pub fn takes_files(&self) -> bool {
-        self.file_target.is_some()
-    }
-
-    pub fn files_dropped(&mut self) -> Option<(Node, [f32; 2])> {
-        let (root, at) = self.files_at.take()?;
-        let node = Node(self.file_target.take()?);
-        Some((node, self.point_in(node.0, root, at)?))
-    }
-
-    fn set_file_target(&mut self, target: Option<NodeId>) -> Vec<PointerEvent> {
-        let previous = std::mem::replace(&mut self.file_target, target);
-        if previous == target {
-            return Vec::new();
-        }
-        let left = previous.map(|id| PointerEvent::FileHover(Node(id), false));
-        let entered = target.map(|id| PointerEvent::FileHover(Node(id), true));
-        left.into_iter().chain(entered).collect()
     }
 
     fn click_target(&self, id: Option<NodeId>) -> Option<NodeId> {
@@ -424,22 +421,22 @@ impl Scene {
     }
 
     pub(crate) fn listener(&self, listen: Listen) -> Option<NodeId> {
-        self.listener_above(self.hovered, listen)
+        self.listener_above(self.pointer.hovered, listen)
     }
 
-    fn listener_above(&self, id: Option<NodeId>, listen: Listen) -> Option<NodeId> {
+    pub(super) fn listener_above(&self, id: Option<NodeId>, listen: Listen) -> Option<NodeId> {
         self.lineage(id)
             .into_iter()
             .find(|&id| self.listens(id, listen))
     }
 
     pub(crate) fn local(&self, id: NodeId) -> Option<[f32; 2]> {
-        let (root, point) = self.pointer_at?;
+        let (root, point) = self.pointer.at?;
         self.point_in(id, root, point)
     }
 
     fn start_drag(&mut self) -> Option<PointerEvent> {
-        let id = self.lineage(self.hovered).into_iter().find(|&id| {
+        let id = self.lineage(self.pointer.hovered).into_iter().find(|&id| {
             self.listens(id, Listen::Drag)
                 || self.listens(id, Listen::GiveFiles)
                 || (self.listens(id, Listen::Select) && !self.touching)
@@ -451,11 +448,11 @@ impl Scene {
         } else {
             DragKind::Selects
         };
-        let (root, point) = self.pointer_at?;
+        let (root, point) = self.pointer.at?;
         let start = self.content_point(root, point);
         let [x, y] = self.local(id)?;
         let [_, _, width, height] = self.rect(Node(id))?;
-        self.drag = Some(Drag {
+        self.pointer.drag = Some(Drag {
             node: id,
             start,
             samples: VecDeque::from([(Instant::now(), start)]),
@@ -472,12 +469,12 @@ impl Scene {
     }
 
     fn set_hovered(&mut self, target: Option<NodeId>) -> Vec<PointerEvent> {
-        if self.hovered == target {
+        if self.pointer.hovered == target {
             return Vec::new();
         }
-        let before = self.lineage(self.hovered);
+        let before = self.lineage(self.pointer.hovered);
         let after = self.lineage(target);
-        let previous = std::mem::replace(&mut self.hovered, target);
+        let previous = std::mem::replace(&mut self.pointer.hovered, target);
         self.restyle(previous);
         self.restyle(target);
         let other = self.lineage(self.other.hovered);

@@ -4,7 +4,7 @@ use std::time::Instant;
 use smallvec::SmallVec;
 
 use crate::input::InputEvent;
-use crate::input::swipes::SwipeEvent;
+use crate::input::pointing::swipes::SwipeEvent;
 use crate::shortcuts::{LockKeys, ShortcutEvent};
 use crate::surface::pane::SurfaceId;
 

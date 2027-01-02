@@ -1,7 +1,7 @@
 use taffy::{NodeId, TraversePartialTree};
 
 use crate::motion::{Affine, Motions, Phase};
-use crate::paint::{clips, pose::pose_of};
+use crate::paint::{clips, pose_of};
 use crate::{Listen, Motion, Node, Scene, Variants, Visual};
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -10,13 +10,13 @@ pub(crate) struct Group {
     pressed: bool,
 }
 
-pub(crate) struct Pointer {
+pub(crate) struct Pointed {
     pub(crate) tap: Option<NodeId>,
     hovered: Vec<NodeId>,
     pressed: Vec<NodeId>,
 }
 
-impl Pointer {
+impl Pointed {
     pub(crate) fn group(&self, id: NodeId, inherited: Group) -> Group {
         Group {
             hovered: self.hovered.contains(&id),
@@ -74,9 +74,12 @@ impl Scene {
         }
     }
 
-    pub(crate) fn pointer(&self, tap: Option<NodeId>) -> Pointer {
-        let pressed = self.pressed.filter(|_| self.pressed == self.hovered);
-        let mut hovered = self.lineage(self.hovered);
+    pub(crate) fn pointed(&self, tap: Option<NodeId>) -> Pointed {
+        let pressed = self
+            .pointer
+            .pressed
+            .filter(|_| self.pointer.pressed == self.pointer.hovered);
+        let mut hovered = self.lineage(self.pointer.hovered);
         let mut pressed = self.lineage(pressed.or(tap));
         if self.other.hovered.is_some() {
             hovered.extend(self.lineage(self.other.hovered));
@@ -84,7 +87,7 @@ impl Scene {
                 pressed.extend(self.lineage(self.other.pressed));
             }
         }
-        Pointer {
+        Pointed {
             tap,
             hovered,
             pressed,
@@ -102,9 +105,9 @@ impl Scene {
             .get_node_context(id)
             .expect("every node carries its data");
         let variants = &data.states.variants;
-        let hovered = self.hovered == Some(id) || self.other.hovered == Some(id);
+        let hovered = self.pointer.hovered == Some(id) || self.other.hovered == Some(id);
         let pressed = tap == Some(id)
-            || (self.hovered == Some(id) && self.pressed == Some(id))
+            || (self.pointer.hovered == Some(id) && self.pointer.pressed == Some(id))
             || (self.other.hovered == Some(id) && self.other.pressed == Some(id));
         let own = if pressed {
             variants.pressed.or(variants.hover)

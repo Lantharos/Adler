@@ -1,4 +1,5 @@
 mod canvas;
+mod paint;
 mod stroke;
 
 use taffy::NodeId;
@@ -203,7 +204,7 @@ impl Scene {
     }
 
     pub fn set_pen(&mut self, pen: Option<Pen>) {
-        self.pen = pen;
+        self.pointer.pen = pen;
     }
 
     pub fn take_inked(&mut self) -> Vec<(Node, Inked)> {
@@ -211,7 +212,7 @@ impl Scene {
     }
 
     pub(crate) fn inking_under(&self) -> Option<NodeId> {
-        self.lineage(self.hovered)
+        self.lineage(self.pointer.hovered)
             .into_iter()
             .find(|&id| self.inks_at(id))
     }
@@ -224,7 +225,7 @@ impl Scene {
     }
 
     pub(crate) fn ink(&mut self, id: NodeId, step: impl FnOnce(&mut Ink, (f32, f32), Option<Pen>)) {
-        let (Some(at), pen) = (self.local(id), self.pen) else {
+        let (Some(at), pen) = (self.local(id), self.pointer.pen) else {
             return;
         };
         if let Some(ink) = &mut self.data_mut(Node(id)).ink {

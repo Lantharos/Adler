@@ -1,7 +1,7 @@
 use crate::state::PaneState;
 use crate::surface::glass::GlassRole;
-use crate::surface::layer::{AskedSize, OwnLayer, layer_surface, take_keyboard};
 use crate::surface::pane::{Pane, SurfaceId};
+use crate::surface::role::layer::{AskedSize, OwnLayer, layer_surface, take_keyboard};
 use crate::surface::role::{Edges, KeyboardMode, Layer, LayerOptions, Placement};
 use crate::window::Window;
 

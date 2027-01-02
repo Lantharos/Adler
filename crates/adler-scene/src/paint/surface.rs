@@ -7,7 +7,12 @@ impl Painter<'_> {
     pub(super) fn children(&mut self, id: NodeId, inner: Placement, panel: bool) {
         let tree = &self.scene.tree;
         if panel {
-            let dragged = self.scene.drag.as_ref().or(self.scene.other.drag.as_ref());
+            let dragged = self
+                .scene
+                .pointer
+                .drag
+                .as_ref()
+                .or(self.scene.other.drag.as_ref());
             if let Some(drag) = dragged
                 && tree.get_node_context(drag.node).is_some_and(|data| {
                     data.motion.settle == crate::Spring::FOLLOW && data.motion.layout_id.is_some()

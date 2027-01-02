@@ -1,8 +1,8 @@
-use crate::input::give::Giving;
+use crate::input::transfer::give::Giving;
 use crate::surface::picture::PointerPicture;
 
 use super::Window;
-use crate::input::selection::Selection;
+use crate::input::transfer::selection::Selection;
 
 impl Window {
     pub fn give_files(&mut self, agent: bool, uris: &[String], icon: Option<PointerPicture<'_>>) {

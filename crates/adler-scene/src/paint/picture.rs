@@ -1,12 +1,37 @@
 use taffy::NodeId;
 
 use super::{Drawn, Painter, UNTINTED, grown, pixels, reach};
-use crate::{Color, Fit, Image, ImageQuad, Picture, Shadow, Source};
+use crate::motion::{Affine, bounds};
+use crate::{Color, Fit, GlassMaterial, Image, ImageQuad, Picture, Shadow, Source};
 
+const GLASS_ICON_CORNER: f32 = 0.225;
 const UNNOTICED_STRETCH: f32 = 1.1;
 
 impl Painter<'_> {
     pub(super) fn picture(
+        &mut self,
+        id: NodeId,
+        picture: &Picture,
+        (tint, radius, shadow): (Option<Color>, f32, Option<Shadow>),
+        rect: [f32; 4],
+        affine: Affine,
+        drawn: &Drawn,
+    ) {
+        let Some(image) = self.pixels_of(id, picture, rect, drawn) else {
+            return;
+        };
+        let natural = [image.width as f32, image.height as f32];
+        let (shown, uv) = fitted(natural, picture.fit, rect);
+        if self.glass_material == GlassMaterial::Rina && picture.is_glass() {
+            let (shape, turn) = affine.fold(shown);
+            let radius = shape[2] * GLASS_ICON_CORNER;
+            self.lens(bounds(shape, turn), radius, drawn.opacity);
+        }
+        let look = (tint, picture.pixelated);
+        self.image(&image, (shown, uv), look, radius, shadow, drawn);
+    }
+
+    fn pixels_of(
         &mut self,
         id: NodeId,
         Picture { source, fit, .. }: &Picture,
@@ -28,7 +53,7 @@ impl Painter<'_> {
         self.pictures.show(shown, source, *fit, size)
     }
 
-    pub(super) fn image(
+    fn image(
         &mut self,
         image: &Image,
         (rect, uv): ([f32; 4], [f32; 4]),
