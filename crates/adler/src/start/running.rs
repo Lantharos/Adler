@@ -266,6 +266,7 @@ async fn life(
                     if let Some(kept) = kept {
                         kept.finish(closed);
                     }
+                    app.shared().desktop.finish().await;
                     return;
                 }
                 None => return,
