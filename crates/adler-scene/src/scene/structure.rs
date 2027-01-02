@@ -134,6 +134,7 @@ impl Scene {
         self.reported.retain(|id, _| !gone_set.contains(id));
         self.ink_nodes.retain(|id| !gone_set.contains(id));
         self.grid_nodes.retain(|id| !gone_set.contains(id));
+        self.drawings.retain(|id, _| !gone_set.contains(id));
         self.grid_fits.retain(|id, _| !gone_set.contains(id));
         self.screen_nodes.retain(|id| !gone_set.contains(id));
         let gone = |id| gone_set.contains(&id);

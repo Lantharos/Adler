@@ -5,11 +5,14 @@ mod popup;
 mod roots;
 mod structure;
 
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use adler_text::{TextLayout, TextSpan};
 use taffy::{NodeId, Style, TaffyTree};
 
+use crate::drawing::Drawing;
 use crate::element::States;
 use crate::graph::GraphView;
 use crate::grid::{Grid, GridFit, GridView};
@@ -66,6 +69,7 @@ pub struct Scene {
     pub(crate) ink_nodes: Vec<NodeId>,
     pub(crate) grid_nodes: Vec<NodeId>,
     pub(crate) grids: HashMap<u32, Grid>,
+    pub(crate) drawings: HashMap<NodeId, Rc<RefCell<dyn Drawing>>>,
     pub(crate) grid_fits: HashMap<NodeId, GridFit>,
     pub(crate) new_grid_fits: Vec<(Node, GridFit)>,
     pub(crate) screen_nodes: Vec<NodeId>,
@@ -110,6 +114,7 @@ impl Scene {
             ink_nodes: Vec::new(),
             grid_nodes: Vec::new(),
             grids: HashMap::new(),
+            drawings: HashMap::new(),
             grid_fits: HashMap::new(),
             new_grid_fits: Vec::new(),
             screen_nodes: Vec::new(),

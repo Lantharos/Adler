@@ -19,6 +19,7 @@ impl Scene {
         self.surface_mut(root).changed = false;
         atlas.maintain();
         self.prepare_grids(root.0, atlas);
+        self.prepare_drawings(root.0, atlas);
         let mut list = self.paint_once(root, scale, atlas, pictures, popup);
         let finished = pictures.wait();
         let arrived = self.pictures_finished(&finished);
@@ -30,11 +31,13 @@ impl Scene {
             let missed = std::mem::take(&mut list.damage);
             atlas.maintain();
             self.prepare_grids(root.0, atlas);
+            self.prepare_drawings(root.0, atlas);
             list = self.paint_once(root, scale, atlas, pictures, popup);
             list.damage.extend(missed);
         }
         self.settle_inks(root.0);
         self.settle_grids(root.0);
+        self.settle_drawings(root.0);
         self.settle_screens(root);
         list
     }

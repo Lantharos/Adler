@@ -262,7 +262,8 @@ impl Scene {
         }
     }
 
-    /// Where text typed into a view shows up, which in a grid is the cell its cursor is in.
+    /// Where text typed into a view shows up, which in a grid is the cell its cursor is in
+    /// and in a drawing where it says.
     pub fn caret_rect(&self, node: Node) -> Option<[f32; 4]> {
         let rect = self.visible_rect(node)?;
         let cell = || {
@@ -276,7 +277,11 @@ impl Scene {
                 height,
             ])
         };
-        Some(cell().unwrap_or(rect))
+        let drawn = || {
+            let [x, y, width, height] = self.drawn_caret(node.0)?;
+            Some([rect[0] + x, rect[1] + y, width, height])
+        };
+        Some(cell().or_else(drawn).unwrap_or(rect))
     }
 
     /// The grids whose room changed since the last call.

@@ -16,6 +16,7 @@ impl Scene {
             || surface.tap.is_some()
             || surface.motions.moving()
             || surface.frame.as_ref().is_some_and(Resize::moving)
+            || self.drawings_move(root.0)
     }
 
     pub fn resizing(&self, root: Node) -> bool {

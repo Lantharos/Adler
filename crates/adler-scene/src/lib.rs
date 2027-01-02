@@ -1,6 +1,7 @@
 //! What Adler draws: a tree of nodes with their layout, looks, motion and input, and the display
 //! lists they turn into.
 
+mod drawing;
 mod element;
 mod graph;
 mod grid;
@@ -12,9 +13,12 @@ mod pictures;
 mod scene;
 mod screen;
 
+pub use accesskit;
 pub use adler_text::{
-    CellLook, Decoration, FontFamily, Fonts, Ink, TextAlign, TextSpan, TextSystem, Truncate, family,
+    AtlasGlyph, CellLook, ColorGlyph, Decoration, Flow, FlowMetrics, FlowPlace, FontFamily, Fonts,
+    GlyphAtlas, Ink, Rasterized, TextAlign, TextSpan, TextStyle, TextSystem, Truncate, family,
 };
+pub use drawing::{Drawing, Read, ReadSelection, Room, Sketch};
 pub use element::{
     Border, Color, Element, Listen, Shadow, Transform, Typography, Variants, Visual,
 };

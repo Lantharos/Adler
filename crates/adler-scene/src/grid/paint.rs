@@ -17,7 +17,7 @@ pub(crate) struct Placed {
 }
 
 impl Placed {
-    pub(super) fn fold(&self, [x, y, width, height]: [f32; 4]) -> ([f32; 4], [f32; 2]) {
+    pub(crate) fn fold(&self, [x, y, width, height]: [f32; 4]) -> ([f32; 4], [f32; 2]) {
         let [left, top, ..] = self.rect;
         self.affine
             .fold([left.round() + x, top.round() + y, width, height])

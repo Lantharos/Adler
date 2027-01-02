@@ -1,6 +1,7 @@
 use taffy::{Layout, NodeId};
 
 use super::{Drawn, Painter, Placement, area, clips, grown, pixels, spread_of};
+use crate::drawing;
 use crate::element::ResolvedTypography;
 use crate::grid::Placed;
 use crate::motion::{Affine, DropFrame, Tint, bounds};
@@ -139,19 +140,23 @@ impl Painter<'_> {
             }
         }
         let grid = data.grid.and_then(|view| scene.grids.get(&view.grid));
+        let drawing = scene.drawings.get(&id);
         let placed = Placed {
             rect: pixels(rect, scale),
             affine: drawn.affine,
             opacity: drawn.opacity,
             scale,
         };
-        let covered = grid.is_some().then(|| {
+        let covered = (grid.is_some() || drawing.is_some()).then(|| {
             let (rect, turn) = placed.affine.fold(placed.rect);
             (bounds(rect, turn), placed.opacity)
         });
         self.damage.record(id, mark, covered, &mut self.list);
         if visible && let Some(grid) = grid {
             grid.paint(&mut self.list, placed);
+        }
+        if visible && let Some(drawing) = drawing {
+            drawing::paint(&*drawing.borrow(), &mut self.list, placed);
         }
 
         if popup.is_some_and(|frame| frame.opacity == 0.0) {

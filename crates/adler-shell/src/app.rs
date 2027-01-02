@@ -486,6 +486,8 @@ impl App {
         let computed = self.scene.compute(root, size, &mut fonts);
         self.scene
             .shape_grids(root, self.window.scale(id), &mut fonts);
+        self.scene
+            .show_drawings(root, self.window.scale(id), &mut fonts);
         computed
     }
 }

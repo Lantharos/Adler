@@ -1,6 +1,7 @@
 mod atlas;
 mod cells;
 mod color;
+mod flow;
 mod fonts;
 mod ink;
 mod layout;
@@ -9,6 +10,7 @@ mod system;
 
 pub use atlas::{AtlasGlyph, ColorGlyph, DirtyRect, GlyphAtlas, Rasterized};
 pub use cells::{CellFont, CellGlyph, CellLook, CellMetrics, CellPart, Decoration};
+pub use flow::{Flow, FlowGlyph, FlowMetrics, FlowPlace};
 pub use fonts::Fonts;
 pub use ink::Ink;
 pub use layout::{PlacedGlyph, TextLayout};
