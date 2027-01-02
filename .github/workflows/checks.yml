@@ -61,7 +61,7 @@ jobs:
         with:
           bun-version: 1.5.0
 
-      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libfontconfig-dev fonts-noto-core
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libfontconfig-dev libx11-data fonts-noto-core
         working-directory: .
 
       - run: |
