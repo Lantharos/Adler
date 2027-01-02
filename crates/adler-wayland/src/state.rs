@@ -29,6 +29,7 @@ use crate::input::text::TextInput;
 use crate::input::transfer::copy::Clipboard;
 use crate::input::transfer::drop::Drops;
 use crate::input::transfer::give::Given;
+use crate::input::transfer::primary::Primary;
 use crate::input::{CursorShape, InputEvent};
 use crate::input_mode::InputMode;
 use crate::motion::Motion;
@@ -143,6 +144,7 @@ pub(crate) struct State {
     pub(crate) session_lock: SessionLock,
     pub(crate) drops: Option<Drops>,
     pub(crate) given: Option<Given>,
+    pub(crate) primary: Option<Primary>,
     pub(crate) clipboard: Option<Clipboard>,
     pub(crate) launching: Vec<(String, String)>,
     pub(crate) launches: Option<KestrelActivationV1>,
@@ -207,6 +209,7 @@ impl State {
             session_lock: SessionLock::Pending,
             drops: None,
             given: None,
+            primary: None,
             clipboard: None,
             launching: Vec::new(),
             launches: None,

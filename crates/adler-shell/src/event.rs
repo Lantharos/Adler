@@ -1,13 +1,19 @@
-use adler_scene::{Inked, Node, PointerEvent};
-use adler_wayland::{Composed, Key, LockKeys, Modifiers, Motion, Role, ShortcutEvent, SwipeEvent};
+use adler_scene::{Inked, Node, PointerEvent, ReadPlace};
+use adler_wayland::{
+    Asker, Composed, Key, LockKeys, Modifiers, Motion, Role, ShortcutEvent, SwipeEvent,
+};
 
 pub enum Event {
     Pointer(PointerEvent),
     Inked(Node, Inked),
     FileSelection(bool),
-    Pasted(u32, String, String),
+    Pasted(Asker, String, String),
+    TextDropped(Node, String, [f32; 2], bool),
     Composed(Composed),
     Files(Node, Vec<String>, [f32; 2], bool),
+    /// A screen reader selects text, and puts other text in its place.
+    SelectText(Node, [ReadPlace; 2]),
+    ReplaceText(Node, String),
     Dismissed(Node),
     ParentPress(Node, Option<Node>),
     SheetColor(Node, [u32; 3]),

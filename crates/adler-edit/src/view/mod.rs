@@ -25,6 +25,7 @@ use layout::scroll::Anchor;
 pub use layout::scroll::Scrolled;
 pub use look::{EditorColors, Look, RunLook};
 use paint::scenery::Scenery;
+pub use read::{field_units, read_field};
 
 /// How long the caret shows before it is gone for as long.
 const BLINK: Duration = Duration::from_millis(530);

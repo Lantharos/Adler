@@ -377,9 +377,9 @@ impl App {
                 self.hover_stale = animating;
                 self.hovers.extend(self.scene.refresh_pointer_target());
             }
-            if self.scene.files_root() == Some(root) {
-                self.hovers.extend(self.scene.refresh_file_target());
-                self.window.accept_drop(self.scene.takes_files(), false);
+            if self.scene.drop_root() == Some(root) {
+                self.hovers.extend(self.scene.refresh_drop_target());
+                self.window.accept_drop(self.drop_taken(), false);
             }
             let shown = self.surfaces.get_mut(&id).expect("listed above");
             shown.presented |= presented;

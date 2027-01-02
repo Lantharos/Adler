@@ -54,7 +54,7 @@ pub struct ReadRun {
 }
 
 /// The place in front of a character of a run, or behind its last one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ReadPlace {
     pub run: usize,
     pub character: usize,

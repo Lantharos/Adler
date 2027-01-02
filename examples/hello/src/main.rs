@@ -231,6 +231,9 @@ fn main() -> Result<(), adler_shell::Error> {
         | Event::Swipe(_)
         | Event::BoardNote(..)
         | Event::Focus(_)
+        | Event::TextDropped(..)
+        | Event::SelectText(..)
+        | Event::ReplaceText(..)
         | Event::WorkspacePointed(..) => {}
     })
 }

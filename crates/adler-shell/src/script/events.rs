@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use adler_script::{ListedProperty, ListedSource, ScriptKey};
-use adler_wayland::{Keysym, Motion, ShortcutPhase, SwipePhase, syms};
+use adler_wayland::{Asker, Keysym, Motion, ShortcutPhase, SwipePhase, syms};
 
 use super::Running;
 use super::listed::{outputs, relist};
@@ -42,7 +42,23 @@ impl Running {
                 "adler.clipboard.files",
                 if available { "true" } else { "false" },
             )?,
-            Event::Pasted(id, mime, data) => self.script.pasted(id, &mime, &data)?,
+            Event::Pasted(Asker::Script(id), mime, data) => self.script.pasted(id, &mime, &data)?,
+            Event::Pasted(Asker::Document(id), _, text) => self.script.pasted_text(id, &text),
+            Event::TextDropped(node, text, at, own) => {
+                self.script.text_dropped(node, &text, at, own)
+            }
+            Event::SelectText(node, places) => {
+                if !self.script.select_read(node, places)
+                    && let Some(edited) = &self.edited
+                {
+                    self.script.select_field(&edited.text, places)?;
+                }
+            }
+            Event::ReplaceText(node, text) => {
+                if !self.script.replace_read(node, &text) && self.edited.is_some() {
+                    self.script.composed([0, 0], &text, "", None)?;
+                }
+            }
             Event::Composed(composed) => self.script.composed(
                 [composed.before, composed.after],
                 &composed.commit,

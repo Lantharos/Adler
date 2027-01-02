@@ -26,6 +26,9 @@ export { highContrast, scheme, setHighContrast, setPalette, setScheme, tone, wit
 export type { Color, Scheme, Toned } from "./nodes/scheme.ts";
 export { measureText, setTextScale, textScale, type Measured } from "./nodes/text.ts";
 
+export { createDocument, type DocumentCommand, type DocumentManners, type DocumentState, type FindOptions, type TextDocument } from "./edit/document.ts";
+export { scrollEditor, scrollEditorBy, type EditorColors, type EditorScroll, type TextEditorProps, type TextLook } from "./edit/textEditor.ts";
+
 export { keyboardFocus } from "./input/focus.ts";
 export { inhibitShortcuts, lockKeys, onKey, onKeyRelease, onModifiers, onScroll, shortcutKey, type LockKeys, type Modifiers } from "./input/keys.ts";
 export { canPasteFiles, copyFile, copyFiles, copyText, pasteFiles, pasteText } from "./input/clipboard.ts";

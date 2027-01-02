@@ -1,3 +1,4 @@
+import type { DocumentState } from "../edit/document.ts";
 import type { Style } from "../nodes/style.ts";
 import type { InputSource, ListedProperty } from "../shell/inputSources.ts";
 
@@ -191,6 +192,11 @@ interface Native {
   copyFiles(uris: string[], cut: boolean): void;
   paste(id: number, files: boolean): void;
   editText(caretNode: number, text?: string, caret?: number, anchor?: number, secret?: boolean): void;
+  /** Does what a key is for in an editor, and says whether that was anything. */
+  editorKey(node: number, key: string, text: string | null, shift: boolean, ctrl: boolean, alt: boolean): boolean;
+  scrollEditor(node: number, left: number | undefined, top: number | undefined, further: boolean): void;
+  openDocument(text: string): number;
+  document(id: number, act: string): unknown;
   copyFile(path: string, mime: string): void;
   forgetImage(source: string): void;
   revealSession(): void;
@@ -256,6 +262,9 @@ declare global {
     pasted(id: number, mime: string, data: string): void;
     selected(text: string): void;
     composed(before: number, after: number, commit: string, preedit: string, start?: number, end?: number): void;
+    selectField(anchor: number, caret: number): void;
+    documentState(document: number, state: DocumentState): void;
+    suggested(question: number, words: string[]): void;
     emit(topic: string, value: unknown): void;
     fire(timers: number[]): void;
     shortcutEvent(id: number, phase: "pressed" | "released" | "cancelled", output: string | undefined, serial: number): void;

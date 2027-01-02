@@ -3,7 +3,7 @@ use adler_scene::{MOST_READ, Read, ReadPlace, ReadRun};
 use super::View;
 use super::layout::line::SwapKind;
 use super::paint::scenery::Block;
-use crate::document::{Caret, Carets, Inner};
+use crate::document::{Caret, Carets, Inner, Text};
 use crate::writing::is_word;
 
 /// A character that takes more bytes than this is read in pieces.
@@ -23,6 +23,69 @@ impl Run {
         self.read.lengths.push(text.len() as u8);
         self.read.places.push(place);
     }
+}
+
+/// What a field with this text tells a screen reader. Places in it count the units JavaScript counts
+/// text in.
+pub fn read_field(text: &str, caret: usize, anchor: usize) -> Read {
+    let text = Text::from(text);
+    let places = [anchor, caret].map(|at| text.at_units(at));
+    let mut selection = places.map(|_| ReadPlace::default());
+    let mut runs = vec![ReadRun::default()];
+    let (mut at, mut in_word) = (0, false);
+    loop {
+        let run = runs.len() - 1;
+        let here = &mut runs[run];
+        for (place, found) in places.iter().zip(&mut selection) {
+            if *place == at {
+                *found = ReadPlace {
+                    run,
+                    character: here.lengths.len(),
+                };
+            }
+        }
+        if at == text.len() {
+            break;
+        }
+        let next = text.after(at);
+        let next = if next - at > LONGEST {
+            text.floor(at + LONGEST)
+        } else {
+            next
+        };
+        let character = text.slice(at..next);
+        let word = character.chars().next().is_some_and(is_word);
+        if word && !in_word {
+            here.words.push(here.lengths.len() as u8);
+        }
+        in_word = word;
+        here.text.push_str(&character);
+        here.lengths.push(character.len() as u8);
+        here.goes_on = character != "\n" && here.lengths.len() == MOST_READ && next < text.len();
+        if here.goes_on || character == "\n" {
+            runs.push(ReadRun::default());
+        }
+        at = next;
+    }
+    Read {
+        several_lines: runs.iter().any(|run| run.text.ends_with('\n')),
+        selection: Some(selection),
+        runs,
+        read_only: false,
+    }
+}
+
+/// How many units are in front of a place that a screen reader knows from [`read_field`].
+pub fn field_units(text: &str, place: ReadPlace) -> usize {
+    let runs = read_field(text, 0, 0).runs;
+    let before: usize = runs.iter().take(place.run).map(|run| run.text.len()).sum();
+    let lengths = runs.get(place.run).map_or(&[][..], |run| &run.lengths);
+    let inside: usize = lengths
+        .iter()
+        .take(place.character)
+        .map(|&length| usize::from(length))
+        .sum();
+    Text::from(text).units(before + inside)
 }
 
 impl View {

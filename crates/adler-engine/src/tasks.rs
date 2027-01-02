@@ -39,6 +39,12 @@ impl IsolateTasks {
         (isolate, Self { key, tasks })
     }
 
+    /// Wakes what waits for these tasks, from any thread.
+    pub fn waker(&self) -> impl Fn() + Send + Sync + 'static {
+        let tasks = self.tasks.clone();
+        move || tasks.wake()
+    }
+
     pub fn queue(&self) -> &Tasks {
         &self.tasks
     }
@@ -81,6 +87,10 @@ impl Tasks {
         self.waiting().first().map(|&(due, _)| due)
     }
 
+    fn wake(&self) {
+        rustix::io::write(&self.wake, &1u64.to_ne_bytes()).expect("an open eventfd");
+    }
+
     pub fn clear_wake(&self) -> rustix::io::Result<()> {
         rustix::io::read(&self.wake, &mut [0u8; 8])?;
         Ok(())
@@ -115,7 +125,7 @@ impl Tasks {
             index
         };
         if index == 0 && self.thread.get() != Some(&thread::current().id()) {
-            rustix::io::write(&self.wake, &1u64.to_ne_bytes()).expect("an open eventfd");
+            self.wake();
         }
     }
 }

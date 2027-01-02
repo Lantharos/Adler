@@ -141,6 +141,7 @@ impl Scene {
         self.pointer.forget(gone, hovered);
         self.other.forget(gone, other_hovered);
         self.focus.take_if(|id| gone(*id));
+        self.field.take_if(|(node, _)| gone(node.0));
         self.ring.take_if(|(id, _)| gone(*id));
         doomed.into_iter().map(Node).collect()
     }

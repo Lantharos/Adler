@@ -75,7 +75,8 @@ impl Scene {
         Some(PointerEvent::Pointer(Node(node), PointerAction::Moved, at))
     }
 
-    pub(crate) fn cancel_grab(&mut self) -> Option<PointerEvent> {
+    /// Takes the mouse from the view that has it for itself.
+    pub fn cancel_grab(&mut self) -> Option<PointerEvent> {
         let node = Node(self.pointer.grab.take()?.node);
         Some(PointerEvent::Pointer(
             node,

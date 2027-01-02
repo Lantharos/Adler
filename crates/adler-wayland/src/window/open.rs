@@ -8,6 +8,7 @@ use crate::input::pointing::tablet::Tablets;
 use crate::input::text::TextInput;
 use crate::input::transfer::copy::Clipboard;
 use crate::input::transfer::drop::Drops;
+use crate::input::transfer::primary::Primary;
 use crate::output::{NEWEST_OUTPUT, OLDEST_OUTPUT, Outputs};
 use crate::overlap::OverlapWatches;
 use crate::shortcuts::Shortcuts;
@@ -180,6 +181,10 @@ impl Window {
                 let device = manager.get_data_device(&shared.seat, &qh, ());
                 Drops::new(manager, device)
             });
+        state.primary = globals
+            .bind(&qh, 1..=1, ())
+            .ok()
+            .map(|manager| Primary::new(manager, &shared.seat, &qh));
         let mut placed = false;
         while !(state.panes[&SurfaceId::MAIN].configured
             || state.session_lock == SessionLock::Refused)

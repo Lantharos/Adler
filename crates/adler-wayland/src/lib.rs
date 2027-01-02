@@ -17,8 +17,10 @@ mod window;
 pub use activation::LostApp;
 pub use input::pointing::swipes::{SwipeEvent, SwipePhase};
 pub use input::text::{Composed, TextField};
-pub use input::transfer::give::DRAG_ICON_PIXELS;
-pub use input::{CursorShape, InputEvent, Key, Modifiers, Pen, PointerButton};
+pub use input::transfer::give::{DRAG_ICON_PIXELS, ReadText};
+pub use input::{
+    Asker, CursorShape, DropKind, InputEvent, Key, Modifiers, Offered, Pen, PointerButton,
+};
 pub use input_mode::InputMode;
 pub use kbvm::{Keysym, syms};
 pub use motion::Motion;

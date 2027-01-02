@@ -24,15 +24,27 @@ export interface Composition {
 
 let owner: object | null = null;
 let receive: ((composition: Composition) => void) | undefined;
+let select: ((anchor: number, caret: number) => void) | undefined;
 
 adler.composed = (before, after, commit, preedit, start, end) =>
   receive?.({ before, after, commit, preedit, marked: start === undefined ? null : [start, end!] });
 
-/** Lets input methods type into a field for as long as it has the keyboard. Their window follows `caret`. */
-export function textInput(caret: AdlerNode, edited: () => EditedText, onCompose: (composition: Composition) => void): void {
+adler.selectField = (anchor, caret) => select?.(anchor, caret);
+
+/**
+ * Lets input methods type into a field for as long as it has the keyboard. Their window follows `caret`.
+ * Screen readers read the text then too, if `caret` is in something with the role `textbox`, and select in it with `onSelect`.
+ */
+export function textInput(
+  caret: AdlerNode,
+  edited: () => EditedText,
+  onCompose: (composition: Composition) => void,
+  onSelect?: (anchor: number, caret: number) => void,
+): void {
   const self = {};
   owner = self;
   receive = onCompose;
+  select = onSelect;
   createEffect(() => {
     const { text, caret: at, anchor, secret = false } = edited();
     if (owner === self) adler.editText(caret.id, secret ? "" : text, secret ? 0 : at, secret ? 0 : anchor, secret);
@@ -41,6 +53,7 @@ export function textInput(caret: AdlerNode, edited: () => EditedText, onCompose:
     if (owner !== self) return;
     owner = null;
     receive = undefined;
+    select = undefined;
     adler.editText(0);
   });
 }

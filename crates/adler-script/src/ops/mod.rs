@@ -8,6 +8,7 @@ use adler_scene::{
     ScreenView,
 };
 
+use crate::editor::EditorProps;
 use crate::props::{Props, RichText};
 
 pub(crate) use decode::decode;
@@ -38,6 +39,9 @@ pub(crate) enum Op {
     Grid(u32, GridView),
     Graph(u32, GraphView),
     Screen(u32, ScreenView),
+    Editor(u32, Box<EditorProps>),
+    /// Whether an editor gets what is typed, and whether its caret may blink.
+    FocusEditor(u32, bool, bool),
     Focus(u32, u32, Option<Color>),
     Square(bool),
     Reshape,

@@ -72,6 +72,29 @@ pub struct Pen {
     pub eraser: bool,
 }
 
+/// Who wants to have what was copied.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asker {
+    /// A script, by the number of its question.
+    Script(u32),
+    /// A document, by its number.
+    Document(u32),
+}
+
+/// What someone drags.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Offered {
+    pub files: bool,
+    pub text: bool,
+}
+
+/// What of that is taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DropKind {
+    Files,
+    Text,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum InputEvent {
     Pen(Option<Pen>),
@@ -111,15 +134,19 @@ pub enum InputEvent {
         y: f32,
     },
     DropMoved {
+        offered: Offered,
         surface: SurfaceId,
         x: f32,
         y: f32,
     },
     DropLeft,
     FileSelection(bool),
-    Pasted(u32, String, String),
+    /// What was asked for, as which kind of data. Nothing if that didn't work.
+    Pasted(Asker, String, String),
     Composed(text::Composed),
     FilesDropped(Vec<String>, bool),
+    /// Text, and whether it was dragged out of this program.
+    TextDropped(String, bool),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

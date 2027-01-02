@@ -64,6 +64,7 @@ impl Scene {
         let mut focus = root;
         let defaults = Accessibility::default();
         let mut names = HashMap::<usize, String>::new();
+        let field = self.field_box();
         let mut pending = vec![(self.root, 0usize, None)];
         while let Some((id, mut parent, mut control)) = pending.pop() {
             let Some(data) = self.tree.get_node_context(id) else {
@@ -136,6 +137,13 @@ impl Scene {
                 nodes[parent].1.push_child(key);
                 parent = nodes.len();
                 nodes.push((key, node));
+                let drawn = self.drawings.get(&id).map(|drawn| drawn.borrow().read());
+                let typed = field.and_then(|(node, read)| (node.0 == id).then_some(read));
+                if let Some(read) = drawn.as_ref().or(typed) {
+                    actions.insert(key, Node(id));
+                    self.read_text(&mut nodes, read, [x, y, w, h]);
+                    continue;
+                }
             }
             for index in (0..self.tree.child_count(id)).rev() {
                 pending.push((self.tree.get_child_id(id, index), parent, control));

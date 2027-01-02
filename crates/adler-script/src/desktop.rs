@@ -1,3 +1,5 @@
+use adler_edit::{Selection, read_field};
+use adler_scene::Read;
 use std::sync::Arc;
 
 use crate::deliveries::Call;
@@ -101,6 +103,14 @@ pub enum Request {
     CopyFiles(Vec<String>, bool),
     Paste(u32, bool),
     EditText(Option<EditedText>),
+    /// Puts text from the clipboard in a document, by its number.
+    PasteText(u32),
+    /// Puts the text in a document that was selected last, in whichever app.
+    PasteSelected(u32),
+    /// Makes this what a middle click pastes.
+    OfferSelected(Selection),
+    /// Lets someone drag text to where they want it.
+    GiveText(Selection),
     ForgetImage(String),
     Cursor(Cursor),
     RefreshHover,
@@ -117,6 +127,13 @@ pub struct EditedText {
     pub caret: usize,
     pub anchor: usize,
     pub secret: bool,
+}
+
+impl EditedText {
+    /// What it tells a screen reader.
+    pub fn read(&self) -> Read {
+        read_field(&self.text, self.caret, self.anchor)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

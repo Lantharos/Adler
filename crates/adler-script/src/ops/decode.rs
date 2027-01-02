@@ -3,6 +3,7 @@ use adler_scene::{
     LayerKeyboard, LayerPlacement, Level, Listen, PopupPlacement, ScreenView, Side, family,
 };
 
+use crate::editor::EditorProps;
 use crate::props::{Props, RichText, parse_color};
 
 use super::Op;
@@ -85,6 +86,7 @@ pub(crate) fn decode<'s>(
                         "givefiles" => Listen::GiveFiles,
                         "place" => Listen::Place,
                         "pointer" => Listen::Pointer,
+                        "text" => Listen::Text,
                         _ => Listen::Click,
                     },
                 )
@@ -501,6 +503,24 @@ pub(crate) fn decode<'s>(
                         fits: fits.boolean_value(scope),
                     },
                 )
+            }
+            27 => {
+                let Some(json) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(props) = EditorProps::read(&json.to_rust_string_lossy(scope)) else {
+                    continue;
+                };
+                Op::Editor(first, Box::new(props))
+            }
+            28 => {
+                let Some(focused) = next(scope, &mut index) else {
+                    break;
+                };
+                let Some(blinking) = next(scope, &mut index) else {
+                    break;
+                };
+                Op::FocusEditor(first, focused.is_true(), blinking.is_true())
             }
             _ => break,
         };

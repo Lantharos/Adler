@@ -10,6 +10,7 @@ use std::time::Instant;
 
 use crate::Error;
 use crate::desktop::{Request, Requests, Toplevel};
+use crate::editor::{Documents, Editors};
 use crate::failures::{Failures, Rejections, failed, noticed};
 use crate::natives;
 use crate::ops::{Detached, Pending};
@@ -63,6 +64,8 @@ impl Script {
         isolate.set_slot(Apps::default());
         isolate.set_slot(Watched::default());
         isolate.set_slot(Timers::default());
+        isolate.set_slot(Editors::default());
+        isolate.set_slot(Documents::new(tasks.waker()));
         isolate.set_slot(Failures::default());
         isolate.set_slot(Rejections::default());
         isolate.set_slot(natives::Quit::default());
@@ -278,6 +281,7 @@ impl Script {
             .next_deadline()
             .into_iter()
             .chain(self.tasks.queue().next_deadline())
+            .chain(self.caret_blinks_at())
             .min()
     }
 
@@ -294,11 +298,13 @@ impl Script {
     }
 
     pub fn fire_due(&mut self) -> Result<(), Error> {
+        let now = Instant::now();
+        self.blink_caret(now);
         let due = self
             .isolate
             .get_slot_mut::<Timers>()
             .expect("set at startup")
-            .take_due(Instant::now());
+            .take_due(now);
         if due.is_empty() {
             return Ok(());
         }

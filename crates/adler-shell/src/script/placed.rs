@@ -42,6 +42,13 @@ pub(super) fn place_text(app: &mut App, script: &Script, edited: Option<&EditedT
     app.window_mut().set_text_field(field);
 }
 
+/// Lets screen readers read the field that has the keyboard, if its texts are the interface's own.
+pub(super) fn tell_field(app: &mut App, script: &Script, edited: Option<&EditedText>) {
+    let edited = edited.filter(|edited| !edited.secret);
+    let read = edited.and_then(|edited| Some((script.node(edited.node)?, edited.read())));
+    app.scene().set_field(read);
+}
+
 fn rounded(rect: [f32; 4]) -> [i32; 4] {
     rect.map(|value| value.round() as i32)
 }

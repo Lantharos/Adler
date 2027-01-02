@@ -131,7 +131,8 @@ impl Dispatch<ExtDataControlSourceV1, ()> for State {
             ext_data_control_source_v1::Event::Send { mime_type, fd }
                 if mime_type == copied.mime =>
             {
-                send(fd, &copied.bytes);
+                let bytes = copied.bytes.clone();
+                send(fd, || bytes);
             }
             ext_data_control_source_v1::Event::Cancelled => clipboard.copied = None,
             _ => {}
@@ -139,12 +140,15 @@ impl Dispatch<ExtDataControlSourceV1, ()> for State {
     }
 }
 
-pub(super) fn send(fd: std::os::fd::OwnedFd, bytes: &Arc<[u8]>) {
+/// Writes bytes for another program on a thread of their own, where they may take a while to get.
+pub(super) fn send<B: AsRef<[u8]>>(
+    fd: std::os::fd::OwnedFd,
+    bytes: impl FnOnce() -> B + Send + 'static,
+) {
     let prev = ACTIVE_WRITERS.fetch_add(1, Ordering::AcqRel);
     if prev < MAX_CLIPBOARD_WRITERS {
-        let bytes = bytes.clone();
         std::thread::spawn(move || {
-            let _ = std::fs::File::from(fd).write_all(&bytes);
+            let _ = std::fs::File::from(fd).write_all(bytes().as_ref());
             ACTIVE_WRITERS.fetch_sub(1, Ordering::Release);
         });
     } else {

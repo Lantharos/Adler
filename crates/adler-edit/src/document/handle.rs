@@ -13,7 +13,7 @@ use super::history::Kind;
 use super::inner::Inner;
 use super::state::{DocumentState, Indent, Manners};
 use super::text::Text;
-use crate::writing::Command;
+use crate::writing::{Command, Selection};
 
 static NEXT: AtomicU32 = AtomicU32::new(1);
 static OPEN: LazyLock<Mutex<HashMap<u32, WeakDocument>>> = LazyLock::new(Mutex::default);
@@ -28,14 +28,15 @@ pub struct Document(Arc<Shared>);
 
 pub(crate) struct WeakDocument(Weak<Shared>);
 
-type Bell = Box<dyn Fn() + Send>;
+/// Wakes a window.
+pub type Bell = Arc<dyn Fn() + Send + Sync>;
 
 struct Shared {
     number: u32,
     inner: Mutex<Inner>,
     changed: watch::Sender<u64>,
-    /// Wakes the window that shows it.
-    bell: Mutex<Option<Bell>>,
+    /// Wakes the windows that show it, for as long as there are those.
+    bells: Mutex<Vec<Weak<dyn Fn() + Send + Sync>>>,
 }
 
 impl Drop for Shared {
@@ -58,7 +59,7 @@ impl Document {
             number,
             changed: watch::Sender::new(inner.touched),
             inner: Mutex::new(inner),
-            bell: Mutex::default(),
+            bells: Mutex::default(),
         }));
         OPEN.lock().unwrap().insert(number, document.downgrade());
         document
@@ -81,8 +82,12 @@ impl Document {
     /// Does something with the document, and tells everyone if it then shows something else.
     pub(crate) fn act<T>(&self, act: impl FnOnce(&mut Inner) -> T) -> T {
         let (result, touched) = self.reach(act);
-        if touched && let Some(bell) = &*self.0.bell.lock().unwrap() {
-            bell();
+        if touched {
+            for bell in &*self.0.bells.lock().unwrap() {
+                if let Some(bell) = bell.upgrade() {
+                    bell();
+                }
+            }
         }
         result
     }
@@ -116,9 +121,15 @@ impl Document {
         *self.0.changed.borrow()
     }
 
-    /// Calls this whenever the document shows something else, from whichever thread changed it.
-    pub fn ring(&self, bell: impl Fn() + Send + 'static) {
-        *self.0.bell.lock().unwrap() = Some(Box::new(bell));
+    /// Calls this whenever the document shows something else, from whichever thread changed it, until
+    /// nobody keeps the bell any more.
+    pub fn ring(&self, bell: &Bell) {
+        let mut bells = self.0.bells.lock().unwrap();
+        bells.retain(|bell| bell.strong_count() > 0);
+        let bell = Arc::downgrade(bell);
+        if !bells.iter().any(|known| known.ptr_eq(&bell)) {
+            bells.push(bell);
+        }
     }
 
     /// Changes with everything that happens to the document: edits, carets and what was found in it.
@@ -258,6 +269,11 @@ impl Document {
     /// What is selected, with each selection on a line of its own.
     pub fn selected_text(&self) -> String {
         self.act(|inner| inner.selected_text())
+    }
+
+    /// What is selected now, to read later and on any thread.
+    pub fn selection(&self) -> Selection {
+        self.act(|inner| inner.selection())
     }
 
     pub fn undo(&self) {

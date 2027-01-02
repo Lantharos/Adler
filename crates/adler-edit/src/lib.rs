@@ -6,10 +6,11 @@ mod marks;
 mod view;
 mod writing;
 
-pub use document::{Caret, Document, DocumentState, Edit, Indent, Manners, Splice, Text};
+pub use document::{Bell, Caret, Document, DocumentState, Edit, Indent, Manners, Splice, Text};
 pub use find::Query;
 pub use marks::{Found, Highlighter};
 pub use view::{
     EditorColors, Hand, Look, Modifiers, Press, Pressed, RunLook, Scrolled, Shape, View,
+    field_units, read_field,
 };
-pub use writing::{AroundCaret, Command};
+pub use writing::{AroundCaret, Command, Selection};

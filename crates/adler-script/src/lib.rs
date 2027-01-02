@@ -2,6 +2,7 @@ mod deliveries;
 mod desktop;
 #[cfg(debug_assertions)]
 mod draft;
+mod editor;
 mod events;
 mod failures;
 mod frames;

@@ -1,7 +1,7 @@
 use crate::Error;
-use crate::input::CursorShape;
 use crate::input::text::TextField;
 use crate::input::transfer::drop::Drops;
+use crate::input::{CursorShape, DropKind};
 use crate::shortcuts::ShortcutOptions;
 use crate::state::{SCALE_DENOMINATOR, State};
 use crate::surface::glass::{GlassArea, GlassDrop, GlassLens, GlassMaterial};
@@ -193,10 +193,11 @@ impl Window {
                     }
                 }
                 if other_receiving && let Some(drops) = self.state.agent.drops.as_mut() {
-                    drops.read(&mut self.state.changes.agent_input);
+                    let given = self.state.agent.given.is_some();
+                    drops.read(given, &mut self.state.changes.agent_input);
                 }
                 if receiving && let Some(drops) = self.state.drops.as_mut() {
-                    drops.read(&mut self.state.input);
+                    drops.read(self.state.given.is_some(), &mut self.state.input);
                 }
             }
             self.queue.dispatch_pending(&mut self.state)?;
@@ -216,14 +217,15 @@ impl Window {
         Ok(changes)
     }
 
-    pub fn accept_drop(&mut self, accept: bool, agent: bool) {
+    /// Says what of what is dragged would be taken where it is now.
+    pub fn accept_drop(&mut self, accepted: Option<DropKind>, agent: bool) {
         let drops = if agent {
             &mut self.state.agent.drops
         } else {
             &mut self.state.drops
         };
         if let Some(drops) = drops.as_mut() {
-            drops.accept(accept);
+            drops.accept(accepted);
         }
     }
 

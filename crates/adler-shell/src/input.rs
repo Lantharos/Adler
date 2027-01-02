@@ -1,5 +1,5 @@
-use adler_scene::{Button, Pen, PointerEvent};
-use adler_wayland::{InputEvent, Key, PointerButton, SurfaceId, syms};
+use adler_scene::{Button, Dragged, Pen, PointerEvent};
+use adler_wayland::{DropKind, InputEvent, Key, PointerButton, SurfaceId, syms};
 
 use crate::Event;
 use crate::app::App;
@@ -39,6 +39,14 @@ impl Held {
 }
 
 impl App {
+    /// What would be taken of what is dragged, where it is now.
+    pub(crate) fn drop_taken(&self) -> Option<DropKind> {
+        self.scene.drop_taken().map(|dragged| match dragged {
+            Dragged::Files => DropKind::Files,
+            Dragged::Text => DropKind::Text,
+        })
+    }
+
     pub(crate) fn hold_or_input(&mut self, input: InputEvent, events: &mut Vec<Event>) {
         if self.held.as_mut().is_some_and(|held| held.joins(&input)) {
             return;
@@ -264,26 +272,42 @@ impl App {
             InputEvent::Scroll { dx, dy, wheel } => {
                 return self.scroll_input([dx, dy], wheel, agent, events);
             }
-            InputEvent::DropMoved { surface, x, y } => {
+            InputEvent::DropMoved {
+                offered,
+                surface,
+                x,
+                y,
+            } => {
                 let Some(shown) = self.surfaces.get(&surface) else {
                     return;
                 };
-                let events = self.scene.files_moved(shown.root, x, y);
-                self.window.accept_drop(self.scene.takes_files(), agent);
+                let kinds = [
+                    offered.files.then_some(Dragged::Files),
+                    offered.text.then_some(Dragged::Text),
+                ];
+                let offered: Vec<Dragged> = kinds.into_iter().flatten().collect();
+                let events = self.scene.drop_moved(shown.root, [x, y], &offered);
+                self.window.accept_drop(self.drop_taken(), agent);
                 events
             }
-            InputEvent::DropLeft => self.scene.files_left(),
+            InputEvent::DropLeft => self.scene.drop_left(),
             InputEvent::FileSelection(available) => {
                 return events.push(Event::FileSelection(available));
             }
-            InputEvent::Pasted(id, mime, text) => {
-                return events.push(Event::Pasted(id, mime, text));
+            InputEvent::Pasted(asker, mime, text) => {
+                return events.push(Event::Pasted(asker, mime, text));
             }
             InputEvent::Composed(composed) => return events.push(Event::Composed(composed)),
             InputEvent::FilesDropped(uris, internal) => {
-                if let Some((node, position)) = self.scene.files_dropped() {
+                if let Some((node, position)) = self.scene.dropped() {
                     events.push(Event::Pointer(PointerEvent::FileHover(node, false)));
                     events.push(Event::Files(node, uris, position, internal));
+                }
+                return;
+            }
+            InputEvent::TextDropped(text, own) => {
+                if let Some((node, place)) = self.scene.dropped() {
+                    events.push(Event::TextDropped(node, text, place, own));
                 }
                 return;
             }
@@ -293,7 +317,7 @@ impl App {
         };
         if pointer
             .iter()
-            .any(|p| matches!(p, PointerEvent::GiveFiles(_)))
+            .any(|p| matches!(p, PointerEvent::GiveFiles(_) | PointerEvent::Pointer(..)))
         {
             self.agent_giving = agent;
         }

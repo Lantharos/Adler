@@ -16,6 +16,9 @@ fn number(button: Button) -> f32 {
 
 impl Script {
     pub fn pointer(&mut self, event: PointerEvent) -> Result<(), Error> {
+        let Some(event) = self.point_editor(event)? else {
+            return Ok(());
+        };
         match event {
             PointerEvent::Click(node) => self.dispatch(node, "click", &[]),
             PointerEvent::Hover(node, entered) => {
@@ -46,6 +49,7 @@ impl Script {
             PointerEvent::FileHover(node, over) => {
                 self.dispatch(node, "filehover", &[f32::from(u8::from(over))])
             }
+            PointerEvent::TextHover(..) => Ok(()),
             PointerEvent::ClickSpan(node, span) => self.dispatch(node, "click", &[span as f32]),
             PointerEvent::HoverSpan(node, span) => {
                 self.dispatch(node, "spanhover", &[span.map_or(-1.0, |span| span as f32)])

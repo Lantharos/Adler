@@ -2,6 +2,7 @@ mod accessibility;
 mod layer;
 mod layout;
 mod popup;
+mod reading;
 mod roots;
 mod structure;
 
@@ -12,7 +13,7 @@ use std::rc::Rc;
 use adler_text::{TextLayout, TextSpan};
 use taffy::{NodeId, Style, TaffyTree};
 
-use crate::drawing::Drawing;
+use crate::drawing::{Drawing, Read};
 use crate::element::States;
 use crate::graph::GraphView;
 use crate::grid::{Grid, GridFit, GridView};
@@ -24,6 +25,7 @@ use crate::{Color, Motion, Picture, Typography, Visual};
 pub use accessibility::{Accessibility, AccessibleTree};
 pub use layer::{LayerKeyboard, LayerPlacement, Level};
 pub use popup::{Align, FluidTarget, Popup, PopupPlacement, Side};
+pub use reading::read_place;
 pub(crate) use roots::Root;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -69,6 +71,8 @@ pub struct Scene {
     pub(crate) ink_nodes: Vec<NodeId>,
     pub(crate) grid_nodes: Vec<NodeId>,
     pub(crate) grids: HashMap<u32, Grid>,
+    /// What is written in the field that has the keyboard, and the node its caret is in.
+    field: Option<(Node, Read)>,
     pub(crate) drawings: HashMap<NodeId, Rc<RefCell<dyn Drawing>>>,
     pub(crate) grid_fits: HashMap<NodeId, GridFit>,
     pub(crate) new_grid_fits: Vec<(Node, GridFit)>,
@@ -114,6 +118,7 @@ impl Scene {
             ink_nodes: Vec::new(),
             grid_nodes: Vec::new(),
             grids: HashMap::new(),
+            field: None,
             drawings: HashMap::new(),
             grid_fits: HashMap::new(),
             new_grid_fits: Vec::new(),

@@ -73,7 +73,11 @@ pub(crate) fn install<'s>(
         ("measureText", v8::Function::new(scope, text::measure)),
         ("places", v8::Function::new(scope, places)),
     ];
-    for (name, function) in natives.into_iter().chain(desktop::natives(scope)) {
+    for (name, function) in natives
+        .into_iter()
+        .chain(desktop::natives(scope))
+        .chain(crate::editor::natives(scope))
+    {
         let name = v8::String::new(scope, name).expect("short");
         adler.set(
             scope,

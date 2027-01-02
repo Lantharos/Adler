@@ -1,3 +1,5 @@
+use adler_edit::field_units;
+use adler_scene::ReadPlace;
 use smallvec::{SmallVec, smallvec};
 
 use crate::{Error, Script};
@@ -66,6 +68,8 @@ impl Script {
     }
 
     pub fn modifiers(&mut self, held: [bool; 4]) -> Result<(), Error> {
+        let [shift, ctrl, alt, _] = held;
+        self.hold_modifiers([shift, ctrl, alt]);
         self.call("modifiersEvent", |scope| {
             held.iter()
                 .map(|&held| v8::Boolean::new(scope, held).into())
@@ -97,6 +101,17 @@ impl Script {
         })
     }
 
+    /// Selects what a screen reader asked for in the text someone writes.
+    pub fn select_field(&mut self, text: &str, places: [ReadPlace; 2]) -> Result<(), Error> {
+        let [anchor, caret] = places.map(|place| field_units(text, place) as u32);
+        self.call("selectField", |scope| {
+            smallvec![
+                v8::Integer::new_from_unsigned(scope, anchor).into(),
+                v8::Integer::new_from_unsigned(scope, caret).into(),
+            ]
+        })
+    }
+
     pub fn composed(
         &mut self,
         [before, after]: [usize; 2],
@@ -104,6 +119,9 @@ impl Script {
         preedit: &str,
         marked: Option<std::ops::Range<usize>>,
     ) -> Result<(), Error> {
+        if self.compose_document([before, after], commit, preedit, marked.clone()) {
+            return Ok(());
+        }
         self.call("composed", |scope| {
             let mut arguments: SmallVec<[v8::Local<v8::Value>; 8]> = smallvec![
                 v8::Integer::new_from_unsigned(scope, before as u32).into(),

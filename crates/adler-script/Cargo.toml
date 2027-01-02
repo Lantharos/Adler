@@ -11,8 +11,11 @@ repository.workspace = true
 bytemuck.workspace = true
 smallvec.workspace = true
 adler-apps.workspace = true
+adler-edit.workspace = true
 adler-engine.workspace = true
 adler-scene.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 v8.workspace = true
 
 [lints]

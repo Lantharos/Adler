@@ -1,9 +1,10 @@
 use std::fs::File;
 use std::io::Read;
+use std::sync::Arc;
 
 use adler_script::{Call, Cursor, Delivery, Request};
 use adler_wayland::{
-    CursorShape, DRAG_ICON_PIXELS, Peek, Placement, PointerPicture, ShortcutOptions,
+    Asker, CursorShape, DRAG_ICON_PIXELS, Peek, Placement, PointerPicture, ShortcutOptions,
 };
 
 use super::Running;
@@ -96,9 +97,30 @@ impl Running {
                 .copy("text/plain;charset=utf-8", text.into_bytes()),
             Request::CopyFiles(uris, cut) => self.app.window_mut().copy_files(&uris, cut),
             Request::Paste(id, files) => {
-                if !self.app.window_mut().paste(id, files) {
+                if !self.app.window_mut().paste(Asker::Script(id), files) {
                     self.script.pasted(id, "", "")?;
                 }
+            }
+            Request::PasteText(document) => {
+                self.app
+                    .window_mut()
+                    .paste(Asker::Document(document), false);
+            }
+            Request::PasteSelected(document) => {
+                self.app
+                    .window_mut()
+                    .paste_selected(Asker::Document(document));
+            }
+            Request::OfferSelected(selection) => self
+                .app
+                .window_mut()
+                .offer_selected(Arc::new(move || selection.text())),
+            Request::GiveText(selection) => {
+                let agent = std::mem::take(&mut self.app.agent_giving);
+                self.app.scene().cancel_grab();
+                self.app
+                    .window_mut()
+                    .give_text(agent, Arc::new(move || selection.text()));
             }
             Request::CopyFile(path, mime) => {
                 if let Some(bytes) = read_copy_file(&path) {
@@ -150,7 +172,10 @@ impl Running {
                 vertical,
             } => self.app.window_mut().hold_swipe(id, fingers, vertical),
             Request::ReleaseSwipe(id) => self.app.window_mut().release_swipe(id),
-            Request::EditText(next) => self.edited = next,
+            Request::EditText(next) => {
+                self.edited = next;
+                self.field_changed = true;
+            }
             Request::Layer(size) => self.app.set_layer(size.map(|size| Placement {
                 size: (size.width, size.height),
                 exclusive_zone: size.exclusive_zone,

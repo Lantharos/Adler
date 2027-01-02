@@ -125,16 +125,17 @@ pub enum Listen {
     Visibility,
     Select,
     Pointer,
+    Text,
 }
 
 impl Listen {
-    const fn bit(self) -> u16 {
-        1 << self as u16
+    const fn bit(self) -> u32 {
+        1 << self as u32
     }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Listens(u16);
+pub(crate) struct Listens(u32);
 
 impl Listens {
     pub(crate) fn add(&mut self, listen: Listen) {

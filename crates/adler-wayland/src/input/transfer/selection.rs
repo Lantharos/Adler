@@ -9,6 +9,13 @@ pub(super) const FILES: &str = "x-special/gnome-copied-files";
 pub(super) const URIS: &str = "text/uri-list";
 pub(super) const TEXT: &[&str] = &["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"];
 
+/// The best of the kinds of text among what a program offers.
+pub(super) fn text_among(mimes: &[String]) -> Option<&'static str> {
+    TEXT.iter()
+        .copied()
+        .find(|text| mimes.iter().any(|mime| mime == text))
+}
+
 pub(crate) struct Selection(Vec<(String, Arc<[u8]>)>);
 
 impl Selection {
@@ -63,7 +70,8 @@ impl Dispatch<WlDataSource, Selection> for State {
                 let Some((_, bytes)) = selection.0.iter().find(|(key, _)| key == &mime_type) else {
                     return;
                 };
-                super::copy::send(fd, bytes);
+                let bytes = bytes.clone();
+                super::copy::send(fd, || bytes);
             }
             wl_data_source::Event::Cancelled => source.destroy(),
             _ => {}

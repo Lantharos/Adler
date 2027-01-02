@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use taffy::NodeId;
 
 use super::buttons::Grab;
+use super::drops::{Dragged, Over};
 use crate::motion::Affine;
 use crate::{Button, Listen, Node, Pen, PointerAction, Scene};
 
@@ -25,6 +26,8 @@ pub enum PointerEvent {
     Move(Node, [f32; 2]),
     Pointer(Node, PointerAction, [f32; 2]),
     FileHover(Node, bool),
+    /// Text is held over a place in a node, or no longer over it.
+    TextHover(Node, Option<[f32; 2]>),
     GiveFiles(Node),
     ClickSpan(Node, u32),
     HoverSpan(Node, Option<u32>),
@@ -94,8 +97,8 @@ pub(crate) struct PointerState {
     pub(crate) pressed: Option<NodeId>,
     pub(crate) drag: Option<Drag>,
     pub(crate) grab: Option<Grab>,
-    pub(crate) files_at: Option<(Node, [f32; 2])>,
-    pub(crate) file_target: Option<NodeId>,
+    pub(crate) over: Option<Over>,
+    pub(crate) drop_target: Option<(NodeId, Dragged)>,
     pub(crate) inking: Option<NodeId>,
     pub(crate) pen: Option<Pen>,
 }
@@ -104,11 +107,12 @@ impl PointerState {
     /// Lets go of nodes that go away. `hovered` is what is under it instead.
     pub(crate) fn forget(&mut self, gone: impl Fn(NodeId) -> bool, hovered: Option<NodeId>) {
         self.hovered = hovered;
-        for slot in [&mut self.pressed, &mut self.file_target, &mut self.inking] {
+        for slot in [&mut self.pressed, &mut self.inking] {
             slot.take_if(|id| gone(*id));
         }
         self.at.take_if(|(root, _)| gone(root.0));
-        self.files_at.take_if(|(root, _)| gone(root.0));
+        self.over.take_if(|over| gone(over.root().0));
+        self.drop_target.take_if(|(id, _)| gone(*id));
         self.drag.take_if(|drag| gone(drag.node));
         self.grab.take_if(|grab| gone(grab.node));
     }

@@ -27,13 +27,14 @@ pub use grid::{
     GridRow, GridUpdate, GridView,
 };
 pub use ink::{Canvas, InkStyle, InkTool, Inked, Pen, Sample, Stroke, WeakCanvas};
-pub use input::{Button, PointerAction, PointerEvent};
+pub use input::{Button, Dragged, PointerAction, PointerEvent};
 pub use motion::{Jump, MorphEdge, Motion, Spring};
 pub use paint::{
     Batch, BatchKind, Curve, DisplayList, GlassArea, GlassDrop, GlassMaterial, GlassScheme,
     GlyphQuad, ImageQuad, LensArea, PopupJoin, PreviewArea, Quad, Region, Rounding,
 };
 pub use pictures::{Fit, Image, Picture, Pictures, Source};
+pub use scene::read_place;
 pub use scene::{
     Accessibility, AccessibleTree, Align, FluidTarget, LayerKeyboard, LayerPlacement, Level, Node,
     Popup, PopupPlacement, Scene, Side,

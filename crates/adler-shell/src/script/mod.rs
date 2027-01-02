@@ -8,7 +8,7 @@ use adler_wayland::{Motion, Wake};
 
 use crate::feed::{Ask, Feed, Update};
 use crate::{App, AppOptions, Error, Event, Role};
-use placed::{place, place_text};
+use placed::{place, place_text, tell_field};
 
 #[cfg(debug_assertions)]
 mod draft;
@@ -45,6 +45,8 @@ struct Running {
     changes: AppChanges,
     refresh: Option<Instant>,
     edited: Option<EditedText>,
+    /// Whether screen readers don't know that yet.
+    field_changed: bool,
     /// The layer that gets the keyboard once it is on screen.
     focusing: Option<u32>,
     quitting: bool,
@@ -124,6 +126,7 @@ impl Running {
             changes: AppChanges::default(),
             refresh: None,
             edited: None,
+            field_changed: false,
             focusing: None,
             quitting: false,
             #[cfg(debug_assertions)]
@@ -190,7 +193,11 @@ impl Running {
     }
 
     fn show(&mut self) -> Result<(), Error> {
+        self.script.report_documents()?;
         self.script.apply(self.app.scene());
+        if std::mem::take(&mut self.field_changed) {
+            tell_field(&mut self.app, &self.script, self.edited.as_ref());
+        }
         if let Some(text) = self.app.scene().take_selected() {
             self.script.selected(&text)?;
             self.script.apply(self.app.scene());
@@ -201,7 +208,12 @@ impl Running {
             self.app.focus_root(node);
         }
         place(&mut self.app, &self.script);
-        place_text(&mut self.app, &self.script, self.edited.as_ref());
+        let typed = self.script.edited_document();
+        place_text(
+            &mut self.app,
+            &self.script,
+            typed.as_ref().or(self.edited.as_ref()),
+        );
         Ok(())
     }
 
@@ -232,7 +244,8 @@ impl Running {
         let layouts = scene.take_layouts();
         let visibility = scene.take_visibility();
         let fits = scene.take_grid_fits();
-        if layouts.is_empty() && visibility.is_empty() && fits.is_empty() {
+        let scrolled = self.script.report_scrolled()?;
+        if layouts.is_empty() && visibility.is_empty() && fits.is_empty() && !scrolled {
             return Ok(false);
         }
         for (node, visible) in visibility {

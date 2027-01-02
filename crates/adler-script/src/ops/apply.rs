@@ -131,6 +131,7 @@ impl Script {
                         if let Some(id) = self.ids.remove(&node) {
                             self.nodes.remove(&id);
                             self.frames.remove(node);
+                            self.editors().remove(id);
                             self.popups.remove(&id);
                             self.detached.remove(&id);
                         }
@@ -210,6 +211,8 @@ impl Script {
                         scene.set_screen(node, view);
                     }
                 }
+                Op::Editor(id, props) => self.set_editor(scene, id, *props),
+                Op::FocusEditor(id, focused, blinking) => self.focus_editor(id, focused, blinking),
                 Op::Reshape => scene.reshape(),
                 Op::Represent(id, toplevel) => {
                     if let Some(&node) = self.nodes.get(&id) {
@@ -218,5 +221,6 @@ impl Script {
                 }
             }
         }
+        self.redraw_editors(scene);
     }
 }

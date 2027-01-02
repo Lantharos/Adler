@@ -33,13 +33,15 @@ const enum Op {
   Grid = 24,
   Graph = 25,
   Screen = 26,
+  Editor = 27,
+  FocusEditor = 28,
 }
 
 let ops: unknown[] = [];
 let scheduled = false;
 let nextId = 1;
 type Handler = (...args: number[]) => void;
-export type Listener = "click" | "middleclick" | "drag" | "scroll" | "smoothScroll" | "sideways" | "menu" | "move" | "hover" | "files" | "givefiles" | "layout" | "visibility" | "place" | "pointer";
+export type Listener = "click" | "middleclick" | "drag" | "scroll" | "smoothScroll" | "sideways" | "menu" | "move" | "hover" | "files" | "givefiles" | "layout" | "visibility" | "place" | "pointer" | "text";
 
 const popupTargets = new Map<number, string>();
 const handlers = new Map<number, Map<string, Handler>>();
@@ -141,6 +143,14 @@ export const host = {
   },
   screen(id: number, source: number, fits: boolean) {
     ops.push(Op.Screen, id, source, fits);
+    scheduleFlush();
+  },
+  editor(id: number, options: string) {
+    ops.push(Op.Editor, id, options);
+    scheduleFlush();
+  },
+  focusEditor(id: number, focused: boolean, blinking: boolean) {
+    ops.push(Op.FocusEditor, id, focused, blinking);
     scheduleFlush();
   },
   graph(id: number, view: GraphView) {

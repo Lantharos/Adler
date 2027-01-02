@@ -1,6 +1,4 @@
-use std::io::Write;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use wayland_client::protocol::wl_data_device_manager::DndAction;
 use wayland_client::protocol::{
@@ -8,28 +6,59 @@ use wayland_client::protocol::{
 };
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
 
+use super::copy::send;
+use super::selection::{TEXT, URIS};
 use crate::state::State;
 use crate::surface::pane::Globals;
 use crate::surface::picture::{PictureSurface, PointerPicture};
 
-const URI_LIST: &str = "text/uri-list";
 const ICON_SIZE: i32 = 48;
-const MAX_SEND_THREADS: usize = 8;
-
-static ACTIVE_SENDS: AtomicUsize = AtomicUsize::new(0);
 
 /// How many pixels a side of the icon under the pointer needs.
 pub const DRAG_ICON_PIXELS: f32 = 2.0 * ICON_SIZE as f32;
 
+/// Reads a text that another program wants, on any thread.
+pub type ReadText = Arc<dyn Fn() -> String + Send + Sync>;
+
+/// What someone drags out of a window.
+pub(crate) enum Goods {
+    /// A list of files, as other programs read it.
+    Files(Arc<[u8]>),
+    Text(ReadText),
+}
+
+impl Goods {
+    pub(crate) fn files(uris: &[String]) -> Self {
+        let lines = uris.iter().flat_map(|uri| [uri.as_bytes(), b"\r\n"]);
+        Self::Files(lines.flatten().copied().collect())
+    }
+
+    fn mimes(&self) -> &'static [&'static str] {
+        match self {
+            Self::Files(_) => &[URIS],
+            Self::Text(_) => TEXT,
+        }
+    }
+}
+
 pub(crate) struct Given {
     source: wl_data_source::WlDataSource,
-    pub(super) uris: Arc<[u8]>,
+    goods: Goods,
     _icon: Option<PictureSurface>,
 }
 
 impl Drop for Given {
     fn drop(&mut self) {
         self.source.destroy();
+    }
+}
+
+impl Given {
+    pub(super) fn files(&self) -> Option<Arc<[u8]>> {
+        match &self.goods {
+            Goods::Files(uris) => Some(uris.clone()),
+            Goods::Text(_) => None,
+        }
     }
 }
 
@@ -45,12 +74,14 @@ pub(crate) struct Giving<'a> {
 impl Giving<'_> {
     pub(crate) fn start(
         &self,
-        uris: &[String],
+        goods: Goods,
         icon: Option<PointerPicture<'_>>,
         qh: &QueueHandle<State>,
     ) -> Given {
         let source = self.manager.create_data_source(qh, ());
-        source.offer(URI_LIST.to_owned());
+        for mime in goods.mimes() {
+            source.offer((*mime).to_owned());
+        }
         source.set_actions(DndAction::Copy);
         let icon = icon.and_then(|icon| self.icon(&icon, qh));
         self.device.start_drag(
@@ -61,13 +92,7 @@ impl Giving<'_> {
         );
         Given {
             source,
-            uris: uris
-                .iter()
-                .flat_map(|uri| [uri.as_bytes(), b"\r\n"])
-                .flatten()
-                .copied()
-                .collect::<Vec<_>>()
-                .into(),
+            goods,
             _icon: icon,
         }
     }
@@ -111,18 +136,18 @@ impl Dispatch<wl_data_source::WlDataSource, ()> for State {
             return;
         }
         match event {
-            wl_data_source::Event::Send { mime_type, fd } if mime_type == URI_LIST => {
-                if let Some(given) = pending.as_ref() {
-                    let prev = ACTIVE_SENDS.fetch_add(1, Ordering::AcqRel);
-                    if prev < MAX_SEND_THREADS {
-                        let uris = given.uris.clone();
-                        std::thread::spawn(move || {
-                            let _ = std::fs::File::from(fd).write_all(&uris);
-                            ACTIVE_SENDS.fetch_sub(1, Ordering::Release);
-                        });
-                    } else {
-                        ACTIVE_SENDS.fetch_sub(1, Ordering::Release);
+            wl_data_source::Event::Send { mime_type, fd } => {
+                match pending.as_ref().map(|given| &given.goods) {
+                    Some(goods) if !goods.mimes().contains(&&*mime_type) => {}
+                    Some(Goods::Files(uris)) => {
+                        let uris = uris.clone();
+                        send(fd, || uris);
                     }
+                    Some(Goods::Text(read)) => {
+                        let read = read.clone();
+                        send(fd, move || read());
+                    }
+                    None => {}
                 }
             }
             wl_data_source::Event::Cancelled | wl_data_source::Event::DndFinished => {

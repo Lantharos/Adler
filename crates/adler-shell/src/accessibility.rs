@@ -1,49 +1,84 @@
-use crate::{Event, PointerEvent, Scene, SurfaceId, Window};
-use accesskit::{Action, ActionRequest, NodeId, TreeUpdate};
+use std::collections::HashMap;
+use std::io;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
+
+use accesskit::{Action, ActionData, ActionRequest, NodeId, TreeUpdate};
 use accesskit_unix::Adapter;
-use std::{
-    collections::HashMap,
-    io,
-    os::{
-        fd::{AsFd, BorrowedFd},
-        unix::net::UnixDatagram,
-    },
-};
+use adler_scene::{ReadPlace, read_place};
+use rustix::event::{EventfdFlags, eventfd};
 
-const CLICK: u8 = 0;
-const FOCUS: u8 = 1;
+use crate::{Event, PointerEvent, Scene, SurfaceId, Window};
 
-struct Handler(UnixDatagram);
+/// What a screen reader wants.
+enum Wanted {
+    Everything,
+    Nothing,
+    Click(NodeId),
+    Focus(NodeId),
+    Select(NodeId, [ReadPlace; 2]),
+    Replace(NodeId, Box<str>),
+}
+
+impl Wanted {
+    fn from(request: ActionRequest) -> Option<Self> {
+        let node = request.target_node;
+        match (request.action, request.data) {
+            _ if request.target_tree != accesskit::TreeId::ROOT => None,
+            (Action::Click, _) => Some(Self::Click(node)),
+            (Action::Focus, _) => Some(Self::Focus(node)),
+            (Action::SetTextSelection, Some(ActionData::SetTextSelection(selection))) => {
+                let places = [selection.anchor, selection.focus];
+                Some(Self::Select(node, places.map(|place| read_place(&place))))
+            }
+            (Action::ReplaceSelectedText, Some(ActionData::Value(text))) => {
+                Some(Self::Replace(node, text))
+            }
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct Handler {
+    wanted: Sender<Wanted>,
+    wake: Arc<OwnedFd>,
+}
+
+impl Handler {
+    fn want(&self, wanted: Wanted) {
+        if self.wanted.send(wanted).is_ok() {
+            let _ = rustix::io::write(&self.wake, &1u64.to_ne_bytes());
+        }
+    }
+}
+
 impl accesskit::ActivationHandler for Handler {
     fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
-        let _ = self.0.send(&[]);
+        self.want(Wanted::Everything);
         None
     }
 }
+
 impl accesskit::ActionHandler for Handler {
     fn do_action(&mut self, request: ActionRequest) {
-        if request.target_tree != accesskit::TreeId::ROOT {
-            return;
+        if let Some(wanted) = Wanted::from(request) {
+            self.want(wanted);
         }
-        let kind = match request.action {
-            Action::Click => CLICK,
-            Action::Focus => FOCUS,
-            _ => return,
-        };
-        let mut message = [kind; 9];
-        message[..8].copy_from_slice(&request.target_node.0.to_ne_bytes());
-        let _ = self.0.send(&message);
     }
 }
+
 impl accesskit::DeactivationHandler for Handler {
     fn deactivate_accessibility(&mut self) {
-        let _ = self.0.send(&[0]);
+        self.want(Wanted::Nothing);
     }
 }
 
 pub(crate) struct Bridge {
     adapter: Adapter,
-    incoming: UnixDatagram,
+    wanted: Receiver<Wanted>,
+    wake: Arc<OwnedFd>,
     pub(crate) title: String,
     previous: HashMap<NodeId, accesskit::Node>,
     focused: bool,
@@ -51,17 +86,17 @@ pub(crate) struct Bridge {
 
 impl Bridge {
     pub(crate) fn new(title: String) -> io::Result<Self> {
-        let (incoming, tx) = UnixDatagram::pair()?;
-        incoming.set_nonblocking(true)?;
-        tx.set_nonblocking(true)?;
-        let adapter = Adapter::new(
-            Handler(tx.try_clone()?),
-            Handler(tx.try_clone()?),
-            Handler(tx),
-        );
+        let (sender, wanted) = channel();
+        let wake = Arc::new(eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)?);
+        let handler = Handler {
+            wanted: sender,
+            wake: wake.clone(),
+        };
+        let adapter = Adapter::new(handler.clone(), handler.clone(), handler);
         Ok(Self {
             adapter,
-            incoming,
+            wanted,
+            wake,
             title,
             previous: HashMap::new(),
             focused: false,
@@ -69,7 +104,7 @@ impl Bridge {
     }
 
     pub(crate) fn requests(&self) -> BorrowedFd<'_> {
-        self.incoming.as_fd()
+        self.wake.as_fd()
     }
 
     pub(crate) fn dispatch(
@@ -78,32 +113,36 @@ impl Bridge {
         window: &Window,
         events: &mut Vec<Event>,
     ) -> io::Result<()> {
-        let mut bytes = [0; 9];
-        loop {
-            match self.incoming.recv(&mut bytes) {
-                Ok(0) => {
+        rustix::io::read(&self.wake, &mut [0u8; 8])?;
+        while let Ok(wanted) = self.wanted.try_recv() {
+            let node = match &wanted {
+                Wanted::Everything => {
                     self.previous.clear();
                     self.update(scene, window);
+                    continue;
                 }
-                Ok(1) => self.previous.clear(),
-                Ok(9) => {
-                    let [id @ .., kind] = bytes;
-                    let id = NodeId(u64::from_ne_bytes(id));
-                    let tree =
-                        scene.accessible_tree(&self.title, window.logical_size(SurfaceId::MAIN));
-                    match tree.actions.get(&id) {
-                        Some(&node) if kind == FOCUS => events.push(Event::Focus(node)),
-                        Some(&node) if scene.clickable_at_center(node) => {
-                            events.push(Event::Pointer(PointerEvent::Click(node)));
-                        }
-                        _ => {}
-                    }
+                Wanted::Nothing => {
+                    self.previous.clear();
+                    continue;
                 }
-                Ok(_) => unreachable!(),
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(()),
-                Err(e) => return Err(e),
-            }
+                Wanted::Click(node)
+                | Wanted::Focus(node)
+                | Wanted::Select(node, _)
+                | Wanted::Replace(node, _) => node,
+            };
+            let tree = scene.accessible_tree(&self.title, window.logical_size(SurfaceId::MAIN));
+            let Some(&node) = tree.actions.get(node) else {
+                continue;
+            };
+            events.push(match wanted {
+                Wanted::Focus(_) => Event::Focus(node),
+                Wanted::Select(_, places) => Event::SelectText(node, places),
+                Wanted::Replace(_, text) => Event::ReplaceText(node, text.into()),
+                _ if scene.clickable_at_center(node) => Event::Pointer(PointerEvent::Click(node)),
+                _ => continue,
+            });
         }
+        Ok(())
     }
 
     pub(crate) fn focus(&mut self, window: &Window) {

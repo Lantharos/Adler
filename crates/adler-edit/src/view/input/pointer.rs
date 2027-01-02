@@ -56,11 +56,7 @@ enum Drag {
         others: Vec<Caret>,
     },
     /// Takes what is selected to another place, once it has moved away from where it was pressed.
-    Carry {
-        from: [f32; 2],
-        to: Option<Caret>,
-        copy: bool,
-    },
+    Carry { from: [f32; 2] },
 }
 
 #[derive(Default)]
@@ -68,10 +64,14 @@ pub(crate) struct Pointing {
     over: Option<[f32; 2]>,
     at_gutter: bool,
     drag: Option<Drag>,
+    /// Whether what was selected here is on its way to another place.
+    pub(super) carried: bool,
+    /// Where text that is held over the view would go.
+    pub(super) drop: Option<Caret>,
     clicks: Option<(Instant, [f32; 2], u32)>,
-    hand: Option<Hand>,
+    pub(super) hand: Option<Hand>,
     /// When a drag past an edge scrolled last.
-    scrolled: Option<Instant>,
+    pub(super) scrolled: Option<Instant>,
 }
 
 impl Pointing {
@@ -85,10 +85,7 @@ impl Pointing {
 
     /// Where carried text would go.
     pub(crate) fn drop_place(&self) -> Option<Caret> {
-        match &self.drag {
-            Some(Drag::Carry { to, .. }) => *to,
-            _ => None,
-        }
+        self.drop
     }
 }
 
@@ -113,7 +110,6 @@ impl View {
         });
         match (&self.pointing.drag, block) {
             (Some(Drag::Columns { .. }), _) => Shape::Cross,
-            (Some(Drag::Carry { .. }), _) => Shape::Arrow,
             (None, Some(block)) if x < self.metrics.gutter => {
                 if x >= self.arrows_left() && block.fold.is_some() {
                     Shape::Finger
@@ -155,7 +151,7 @@ impl View {
         x + (self.left - self.metrics.left()) / self.metrics.scale
     }
 
-    fn place_under(&mut self, desk: &mut Desk, [x, y]: [f32; 2]) -> Caret {
+    pub(super) fn place_under(&mut self, desk: &mut Desk, [x, y]: [f32; 2]) -> Caret {
         let row = self.row_under(desk, y);
         let x = self.text_x(x);
         self.place_in_row(desk, row, x)
@@ -218,6 +214,7 @@ impl View {
             Button::Left => self.clicks(hand.at, Instant::now()),
             _ => 1,
         };
+        self.pointing.carried = false;
         self.with(system, |view, desk| {
             desk.inner.composing = None;
             if hand.at[0] * view.metrics.scale < view.metrics.gutter {
@@ -282,11 +279,7 @@ impl View {
             return self.drag_to(desk, hand);
         }
         if inside && clicks == 1 && !shift && !ctrl {
-            self.pointing.drag = Some(Drag::Carry {
-                from: hand.at,
-                to: None,
-                copy: false,
-            });
+            self.pointing.drag = Some(Drag::Carry { from: hand.at });
             return;
         }
         if ctrl && clicks == 1 {
@@ -319,17 +312,31 @@ impl View {
         self.drag_to(desk, hand);
     }
 
-    /// Follows the mouse with the left button down.
-    pub fn drag(&mut self, system: &mut TextSystem, hand: Hand) {
+    /// Follows the mouse with the left button down. Says whether it takes what is selected away, which
+    /// is then up to whoever asked, and comes back with [`drop_text`](Self::drop_text) if at all.
+    pub fn drag(&mut self, system: &mut TextSystem, hand: Hand) -> bool {
         self.pointing.over = Some(hand.at);
-        if self.pointing.drag.is_none() {
-            return;
+        match self.pointing.drag {
+            None => return false,
+            Some(Drag::Carry { from: [x, y] }) => {
+                let away = (hand.at[0] - x).hypot(hand.at[1] - y) > SAME_PLACE;
+                self.pointing.carried = away;
+                self.pointing.drag.take_if(|_| away);
+                return away;
+            }
+            Some(_) => {}
         }
+        self.hold(hand);
+        self.with(system, |view, desk| view.drag_to(desk, hand));
+        self.dirty = true;
+        false
+    }
+
+    /// Remembers where the mouse is, and when it came close to an edge.
+    pub(super) fn hold(&mut self, hand: Hand) {
         self.pointing.hand = Some(hand);
         let away = self.past_edges(hand).is_some();
         self.pointing.scrolled = away.then(|| self.pointing.scrolled.unwrap_or_else(Instant::now));
-        self.with(system, |view, desk| view.drag_to(desk, hand));
-        self.dirty = true;
     }
 
     fn drag_to(&mut self, desk: &mut Desk, hand: Hand) {
@@ -356,15 +363,7 @@ impl View {
                 all.extend(self.columns_between(desk.inner, between));
                 all
             }
-            Some(Drag::Carry { from, to, copy }) => {
-                let [x, y] = hand.at;
-                if to.is_some() || (x - from[0]).hypot(y - from[1]) > SAME_PLACE {
-                    *to = Some(under).filter(|_| !desk.inner.manners.read_only);
-                    *copy = hand.held.ctrl;
-                }
-                return;
-            }
-            None => return,
+            Some(Drag::Carry { .. }) | None => return,
         };
         let main = carets.len() - 1;
         desk.inner.place(Carets::new(carets, main));
@@ -391,16 +390,12 @@ impl View {
         let Some(drag) = self.pointing.drag.take() else {
             return false;
         };
-        if let Drag::Carry { from, to, copy } = drag
+        if let Drag::Carry { from } = drag
             && !cancelled
         {
-            self.dirty = true;
-            self.with(system, |view, desk| match to {
-                Some(to) => desk.inner.drop_selected(to.head, copy),
-                None => {
-                    let caret = view.place_under(desk, from);
-                    desk.inner.place(Carets::one(caret));
-                }
+            self.with(system, |view, desk| {
+                let caret = view.place_under(desk, from);
+                desk.inner.place(Carets::one(caret));
             });
         }
         !cancelled
@@ -434,7 +429,10 @@ impl View {
         self.anchor.offset += down * share;
         self.stay_inside(desk);
         self.left = (self.left + aside * share).clamp(0.0, self.most_left());
-        self.drag_to(desk, hand);
+        match self.pointing.drop {
+            Some(_) => self.pointing.drop = Some(self.place_under(desk, hand.at)),
+            None => self.drag_to(desk, hand),
+        }
         self.dirty = true;
     }
 

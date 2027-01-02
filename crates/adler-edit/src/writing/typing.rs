@@ -1,8 +1,4 @@
-use std::hash::BuildHasher;
 use std::ops::Range;
-use std::sync::Mutex;
-
-use foldhash::fast::FixedState;
 
 use super::words::is_word;
 use crate::document::{Caret, Carets, Edit, Inner, Kind, Text};
@@ -16,13 +12,6 @@ const PAIRS: [(char, char); 6] = [
     ('\'', '\''),
     ('`', '`'),
 ];
-
-/// A number for the text that was copied last, if that was whole lines.
-static WHOLE_LINES: Mutex<Option<u64>> = Mutex::new(None);
-
-fn print(text: &str) -> u64 {
-    FixedState::default().hash_one(text)
-}
 
 /// What happens at one caret: a range gets other text, and then this much of that is selected.
 pub(super) struct Change {
@@ -96,7 +85,7 @@ impl Inner {
     }
 
     /// Puts lines that were copied whole above those with carets in them.
-    fn insert_lines(&mut self, text: &str) {
+    pub(super) fn insert_lines(&mut self, text: &str) {
         self.change(Kind::Replace, |now, caret| {
             let start = now.line_start(now.line_at(caret.head));
             Change {
@@ -227,82 +216,5 @@ impl Inner {
             }
             text.before(at)..at
         });
-    }
-
-    /// What to copy: what is selected, or whole lines when nothing is and this is code. Says which.
-    fn copied(&self) -> Option<(String, bool)> {
-        if self.carets.all().iter().any(|caret| !caret.is_empty()) {
-            return Some((self.selected_text(), false));
-        }
-        self.manners.indent?;
-        let text = &self.text;
-        let lines = self.touched_lines();
-        let copied = lines.iter().map(|&line| text.line(line) + "\n").collect();
-        Some((copied, true))
-    }
-
-    pub(crate) fn selected_text(&self) -> String {
-        let selected: Vec<String> = self
-            .carets
-            .all()
-            .iter()
-            .filter(|caret| !caret.is_empty())
-            .map(|caret| self.text.slice(caret.range()))
-            .collect();
-        selected.join("\n")
-    }
-
-    /// What goes to the clipboard, if there is something to copy.
-    pub(crate) fn copy(&self) -> Option<String> {
-        let (text, whole_lines) = self.copied()?;
-        *WHOLE_LINES.lock().unwrap() = whole_lines.then(|| print(&text));
-        Some(text)
-    }
-
-    /// Like [`copy`](Self::copy), and removes it.
-    pub(crate) fn cut(&mut self) -> Option<String> {
-        let text = self.copy()?;
-        self.remove_copied();
-        Some(text)
-    }
-
-    /// Puts in what was in the clipboard. Lines that were copied whole here go above those with carets.
-    pub(crate) fn paste(&mut self, text: &str) {
-        let whole_lines = *WHOLE_LINES.lock().unwrap() == Some(print(text));
-        if whole_lines && self.carets.all().iter().all(Caret::is_empty) {
-            self.insert_lines(text);
-        } else {
-            self.insert(text);
-        }
-    }
-
-    fn remove_copied(&mut self) {
-        if self.carets.all().iter().any(|caret| !caret.is_empty()) {
-            self.change(Kind::Replace, |_, caret| Change::put(caret.range(), ""));
-        } else if self.manners.indent.is_some() {
-            self.delete_lines();
-        }
-    }
-
-    /// Moves what is selected, or copies it, to a place outside of it.
-    pub(crate) fn drop_selected(&mut self, to: usize, copy: bool) {
-        let moved = self.selected_text();
-        let inside = |caret: &Caret| caret.start() <= to && to <= caret.end();
-        if moved.is_empty() || self.carets.all().iter().any(inside) {
-            return;
-        }
-        let mut edits = vec![Edit::new(to..to, moved.clone())];
-        let mut before = 0;
-        if !copy {
-            for caret in self.carets.all() {
-                if caret.end() <= to {
-                    before += caret.range().len();
-                }
-                edits.push(Edit::new(caret.range(), ""));
-            }
-        }
-        let start = to - before;
-        let carets = Carets::one(Caret::new(start, start + moved.len()));
-        self.edit(Kind::Replace, edits, Some(carets));
     }
 }

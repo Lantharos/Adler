@@ -1,7 +1,7 @@
 use adler_scene::taffy::prelude::*;
 use adler_scene::{
-    Button, Element, Listen, Node, Pictures, PointerAction, PointerEvent, Scene, TextSystem,
-    Transform, Visual,
+    Button, Dragged, Element, Listen, Node, Pictures, PointerAction, PointerEvent, Scene,
+    TextSystem, Transform, Visual,
 };
 use adler_text::GlyphAtlas;
 
@@ -69,15 +69,15 @@ fn files_held_still_land_on_what_appears_under_them() {
     let folder = scene.add(root, sized(100.0).listening(Listen::Files));
     let mut text = TextSystem::default();
     scene.compute(root, Some((200.0, 200.0)), &mut text);
-    scene.files_moved(root, 10.0, 10.0);
+    scene.drop_moved(root, [10.0, 10.0], &[Dragged::Files]);
     scene.remove(folder);
     let opened = scene.add(root, sized(100.0).listening(Listen::Files));
     scene.compute(root, Some((200.0, 200.0)), &mut text);
     assert_eq!(
-        scene.refresh_file_target(),
+        scene.refresh_drop_target(),
         [PointerEvent::FileHover(opened, true)]
     );
-    assert_eq!(scene.files_dropped(), Some((opened, [10.0, 10.0])));
+    assert_eq!(scene.dropped(), Some((opened, [10.0, 10.0])));
 }
 
 #[test]
