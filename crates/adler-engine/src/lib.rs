@@ -25,7 +25,7 @@ pub enum Workers {
 pub fn start(workers: Workers) -> &'static Tasks {
     static ENGINE: Once = Once::new();
     ENGINE.call_once(|| {
-        icu::use_system_data();
+        icu::use_every_language();
         let platform =
             v8::new_custom_platform(workers as u32, false, false, Foreground::on(&TASKS));
         v8::V8::initialize_platform(platform.make_shared());
