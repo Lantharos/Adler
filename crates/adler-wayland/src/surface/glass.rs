@@ -229,6 +229,26 @@ fn shaded(outlines: &[GlassArea]) -> Vec<u8> {
         .collect()
 }
 
+impl Dispatch<ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1, ()> for State {
+    fn event(
+        state: &mut Self,
+        _: &ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1,
+        event: ext_background_effect_manager_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let ext_background_effect_manager_v1::Event::Capabilities {
+            flags: WEnum::Value(flags),
+        } = event
+        else {
+            return;
+        };
+        state.blurs = flags.contains(ext_background_effect_manager_v1::Capability::Blur);
+        state.changes.blurs = true;
+    }
+}
+
 impl Dispatch<kestrel_glass_v1::KestrelGlassV1, SurfaceId> for State {
     fn event(
         state: &mut Self,
@@ -255,7 +275,6 @@ impl Dispatch<kestrel_glass_v1::KestrelGlassV1, SurfaceId> for State {
     }
 }
 
-delegate_noop!(State: ignore ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1);
 delegate_noop!(State: ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1);
 delegate_noop!(State: kestrel_glass_manager_v1::KestrelGlassManagerV1);
 delegate_noop!(State: wayland_client::protocol::wl_region::WlRegion);

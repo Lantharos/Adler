@@ -130,6 +130,7 @@ pub struct Scene {
     still: bool,
     pub(crate) reduced: bool,
     square: bool,
+    blurs: bool,
 }
 
 impl Scene {
@@ -192,6 +193,7 @@ impl Scene {
             still: false,
             reduced: false,
             square: false,
+            blurs: true,
         }
     }
 
@@ -226,6 +228,25 @@ impl Scene {
             for surface in self.roots.values_mut() {
                 surface.changed = true;
             }
+        }
+    }
+
+    /// Whether the compositor blurs what is behind glass. Where it doesn't, glass is solid.
+    pub fn set_blurs(&mut self, blurs: bool) {
+        if self.blurs != blurs {
+            self.blurs = blurs;
+            for surface in self.roots.values_mut() {
+                surface.changed = true;
+            }
+        }
+    }
+
+    pub(crate) fn backed(&self, visual: &Visual) -> Color {
+        let see_through = self.blurs || !visual.glass || visual.glass_shade.is_some();
+        if see_through || visual.background.a == 0.0 {
+            visual.background
+        } else {
+            visual.background.with_alpha(1.0)
         }
     }
 

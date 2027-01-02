@@ -105,6 +105,7 @@ impl Painter<'_> {
 
         let (mut visual, phase) = scene.effective_visual(id, placement.group, self.pointer.tap);
         visual.radius = scene.rounded(&visual, visual.radius);
+        visual.background = scene.backed(&visual);
         let (pose, nudged) = self.pose(id, &visual, phase, rect, placement.nudged);
         let [origin_x, origin_y] = data.motion.origin;
         let local = Affine::around((x + rect[2] * origin_x, y + rect[3] * origin_y), pose);

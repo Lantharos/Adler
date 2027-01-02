@@ -355,6 +355,11 @@ impl Window {
         self.state.outputs.size()
     }
 
+    /// Whether the compositor blurs what is behind glass.
+    pub fn blurs(&self) -> bool {
+        self.state.blurs
+    }
+
     pub fn glass_material(&self, id: SurfaceId) -> GlassMaterial {
         self.state
             .glass_materials

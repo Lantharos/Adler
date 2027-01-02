@@ -217,3 +217,18 @@ fn glass_blurs_what_is_behind_it_only_while_it_can_be_seen() {
     assert_eq!(areas(1.0), 1);
     assert_eq!(areas(0.0), 0);
 }
+
+#[test]
+fn glass_is_solid_where_nothing_blurs_behind_it() {
+    let mut page = Page::new(128);
+    let label = page.label("Clock");
+    let visual = Visual {
+        glass: true,
+        background: Color::hex(0).with_alpha(0.5),
+        ..Visual::default()
+    };
+    page.scene.set_visual(label, visual);
+    assert_eq!(page.settle().quads[0].color[3], 0.5);
+    page.scene.set_blurs(false);
+    assert_eq!(page.settle().quads[0].color[3], 1.0);
+}

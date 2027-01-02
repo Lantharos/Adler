@@ -71,7 +71,8 @@ impl App {
             let prepared = prepare();
             (renderer.join(), prepared)
         });
-        let (scene, rest) = prepared?;
+        let (mut scene, rest) = prepared?;
+        scene.set_blurs(window.blurs());
         let mut renderer = renderer.expect("starting the renderer doesn't panic")?;
         renderer.add_surface(SurfaceId::MAIN.0, window.physical_size(SurfaceId::MAIN));
         let root = scene.root();
@@ -181,6 +182,9 @@ impl App {
                 let screens = std::mem::take(&mut shown.screens);
                 self.screens_presented(screens);
             }
+        }
+        if changes.blurs {
+            self.scene.set_blurs(self.window.blurs());
         }
         for id in changes.materials {
             if let Some(shown) = self.surfaces.get(&id) {

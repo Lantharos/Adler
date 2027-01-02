@@ -19,6 +19,7 @@ pub struct Changes {
     pub lost: Vec<SurfaceId>,
     pub blurred: Option<SurfaceId>,
     pub focus: bool,
+    pub blurs: bool,
     pub materials: Vec<SurfaceId>,
     pub toplevels: bool,
     pub input: Vec<InputEvent>,
@@ -64,6 +65,7 @@ impl Changes {
             && self.lost.is_empty()
             && self.blurred.is_none()
             && !self.focus
+            && !self.blurs
             && self.materials.is_empty()
             && !self.toplevels
             && self.input.is_empty()
