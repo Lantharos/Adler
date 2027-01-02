@@ -56,8 +56,8 @@ pub mod grid {
 /// Screens of other systems, such as a virtual machine's, for [`App::screen`].
 pub mod screen {
     pub use adler_shell::{
-        Region, ScreenBuffer, ScreenChange, ScreenCursor, ScreenEvent, ScreenMemory, ScreenPlane,
-        ScreenUpdate,
+        Region, ScreenBuffer, ScreenChange, ScreenCursor, ScreenEvent, ScreenMemory, ScreenPicture,
+        ScreenPlane, ScreenUpdate,
     };
 }
 

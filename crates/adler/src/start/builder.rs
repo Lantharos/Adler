@@ -80,6 +80,11 @@ impl Builder {
         }
     }
 
+    /// What the system knows the app as, such as `org.example.Notes`.
+    pub fn id(&self) -> &str {
+        &self.app_id
+    }
+
     /// The functions the interface can call, as [`commands!`](crate::commands!) lists them.
     pub fn commands(mut self, commands: impl IntoIterator<Item = CommandInfo>) -> Self {
         self.commands.extend(commands);
