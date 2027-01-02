@@ -1,0 +1,98 @@
+name: Release Adler app
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: Folder of the app inside the repository
+        required: false
+        type: string
+        default: "."
+      targets:
+        description: Packages to make, separated by commas, out of appimage, deb, rpm and tar
+        required: false
+        type: string
+        default: appimage
+      linux_packages:
+        description: More Ubuntu packages the app needs to build, separated by spaces
+        required: false
+        type: string
+        default: ""
+      rust_toolchain:
+        description: Rust toolchain used to build the app
+        required: false
+        type: string
+        default: stable
+      artifact:
+        description: Name the builds' artifacts start with, followed by the processor, so several apps can build in one run
+        required: false
+        type: string
+        default: release
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build for ${{ matrix.machine }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            machine: x86_64
+          - os: ubuntu-24.04-arm
+            machine: aarch64
+    defaults:
+      run:
+        working-directory: ${{ inputs.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+
+      - name: Install what building needs
+        env:
+          RUST_TOOLCHAIN: ${{ inputs.rust_toolchain }}
+          LINUX_PACKAGES: ${{ inputs.linux_packages }}
+        run: |
+          sudo apt-get update
+          # shellcheck disable=SC2086
+          sudo apt-get install --yes --no-install-recommends libfontconfig1-dev dpkg-dev rpm $LINUX_PACKAGES
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: ${{ inputs.app }}
+
+      - name: Install the adler command of the version the app uses
+        run: |
+          lock=$(cargo locate-project --workspace --message-format plain | xargs dirname)/Cargo.lock
+          revision=$(sed -n 's|^source = "git+https://github.com/Lantharos/Adler.*#\([0-9a-f]*\)"$|\1|p' "$lock" | head -n 1)
+          if [ -z "$revision" ]; then
+            echo "::error::Cargo.lock has no Adler from https://github.com/Lantharos/Adler. Commit it after building the app once."
+            exit 1
+          fi
+          cargo install --locked --git https://github.com/Lantharos/Adler --rev "$revision" adler-cli
+
+      - run: bun install --frozen-lockfile
+
+      - run: adler check
+
+      - name: Build and pack the app
+        env:
+          TARGETS: ${{ inputs.targets }}
+        run: adler bundle --target "$TARGETS" --out "$RUNNER_TEMP/packages"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.artifact }}-${{ matrix.machine }}
+          path: ${{ runner.temp }}/packages
+          if-no-files-found: error

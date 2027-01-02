@@ -89,13 +89,16 @@ impl Build {
             entries.insert(name, root.join(entry));
         }
         let plugins = bundler::bundle(&root, &out, &entries)?;
-        let shared: Vec<PathBuf> = plugins
-            .into_iter()
-            .chain(self.messages.iter().map(|folder| root.join(folder)))
+        let shared: Vec<PathBuf> = self
+            .messages
+            .iter()
+            .map(|folder| root.join(folder))
             .collect();
+        let before: Vec<PathBuf> = plugins.iter().chain(&shared).cloned().collect();
         for (name, app) in &apps {
-            let languages = languages::gather(&shared, &app.messages)?;
-            written::write(&out, name, app, &languages)?;
+            let languages = languages::gather(&before, &app.messages)?;
+            let declared = languages::english(&[&shared[..], &app.messages].concat())?;
+            written::write(&out, name, app, &languages, &declared)?;
         }
         Ok(())
     }

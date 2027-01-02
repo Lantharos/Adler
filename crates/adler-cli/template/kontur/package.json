@@ -1,0 +1,12 @@
+{
+  "name": "todo",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@lantharos/adler": "github:Lantharos/Adler",
+    "@lantharos/kontur": "github:Lantharos/Kontur"
+  },
+  "devDependencies": {
+    "typescript": "latest"
+  }
+}

@@ -71,7 +71,7 @@ export async function bundle({ root, outdir, entries, development }: Request, { 
   const extensions = [...plugins.flatMap((plugin) => plugin.bun ?? []).map((plugin) => reporting(plugin, report)), tailwind(theme, report)];
   const tsconfig = join(root, "tsconfig.json");
   const paths = (await Bun.file(tsconfig).exists()) ? tsconfig : undefined;
-  const seen = new Set(inputs);
+  const seen = new Set([...inputs, ...Object.values(entries).map((entry) => resolve(root, entry))]);
   if (paths) seen.add(paths);
 
   await Promise.all(
@@ -98,6 +98,7 @@ export async function bundle({ root, outdir, entries, development }: Request, { 
       await write(join(outdir, `${name}.js`), await script.text());
     }),
   );
+  for (const { file } of problems) if (file) seen.add(resolve(file));
   return { problems, inputs: [...seen], messages: plugins.flatMap((plugin) => plugin.messages ?? []) };
 }
 

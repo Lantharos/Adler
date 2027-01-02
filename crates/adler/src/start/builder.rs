@@ -21,6 +21,8 @@ pub struct Manifest {
     pub interface: Interface,
     /// The app's messages, the English ones first.
     pub languages: &'static [Language],
+    /// The English messages that the bindings declare, which leaves out the ones of plugins.
+    pub messages: &'static str,
     /// The TypeScript module that development builds can write.
     pub bindings: Option<&'static str>,
 }
@@ -197,7 +199,13 @@ impl Builder {
 
     /// Opens the window and runs the app until it closes. Returns right away when the app already
     /// runs, which then got the launch.
-    pub fn run(self) -> Result<(), Error> {
+    #[cfg_attr(not(debug_assertions), expect(unused_mut))]
+    pub fn run(mut self) -> Result<(), Error> {
+        #[cfg(debug_assertions)]
+        if let Some(languages) = super::draft::languages() {
+            self.manifest.languages = languages;
+            self.manifest.messages = languages[0].source;
+        }
         #[cfg(debug_assertions)]
         if let Some(wanted) = crate::bindings::wanted() {
             return crate::bindings::run(&self, wanted);
