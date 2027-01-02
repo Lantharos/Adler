@@ -2,6 +2,17 @@
 
 Adler is a framework for native desktop apps and shells. The program is Rust, the interface is TSX with signals, laid out with flexbox and grid, drawn on the GPU with Vulkan, and run as an ordinary Wayland client.
 
+```sh
+cargo install --git https://github.com/Lantharos/Adler adler-cli
+adler new notes
+cd notes
+adler dev
+```
+
+The window shows what you save while it's open, and `adler bundle` packs the app for people to install. [The adler command](https://docs.luft.computer/build/adler/command-line/) has the rest.
+
+Building needs Rust, [Bun](https://bun.sh) and Fontconfig's headers, and running a Vulkan 1.4 driver and a compositor with `linux-dmabuf` 4 and `linux-drm-syncobj`.
+
 ## An app
 
 ```rust
@@ -45,23 +56,7 @@ render(() => (
 ));
 ```
 
-`App.toml` has the app's id, name and window, and `build.rs` is one line. [`examples/counter`](examples/counter) is the smallest app there is, and [`examples/notes`](examples/notes) shows commands, topics, state, tasks and files. [`examples/kettle`](examples/kettle) lives in the tray, goes on while its window is closed and sends notifications. Each is a package to copy:
-
-```toml
-[dependencies]
-adler = { git = "https://github.com/Lantharos/Adler" }
-
-[build-dependencies]
-adler-build = { git = "https://github.com/Lantharos/Adler" }
-```
-
-```sh
-bun add github:Lantharos/Adler
-```
-
-Building needs Rust, Bun and Fontconfig's headers, and running a Vulkan 1.4 driver and a compositor with `linux-dmabuf` 4 and `linux-drm-syncobj`. [Building with Adler](https://docs.luft.computer/build/adler/) covers writing interfaces.
-
-`ADLER_BINDINGS=write cargo run` writes `commands.ts` after the Rust side changed, and `ADLER_BINDINGS=check cargo run` fails when it is out of date.
+`App.toml` has the app's id, name and window, and `build.rs` is one line. [`examples/counter`](examples/counter) is the smallest app there is, and [`examples/notes`](examples/notes) shows commands, topics, state, tasks and files. [`examples/kettle`](examples/kettle) lives in the tray, goes on while its window is closed and sends notifications. [Building with Adler](https://docs.luft.computer/build/adler/) covers writing interfaces.
 
 ## Working on Adler
 
@@ -74,11 +69,14 @@ bun install
 cargo run -p counter
 ```
 
+The test of what `adler new` makes needs [Kontur](https://github.com/Lantharos/Kontur) there too, with its packages installed by `bun install`.
+
 | Path | Holds |
 | --- | --- |
 | `crates/adler` | What apps are written with: commands, topics, state, launches, windows that come back and what the desktop offers |
 | `crates/adler-macros` | `#[command]` and `#[data]` |
 | `crates/adler-build` | Building an app's interface and messages from its build script |
+| `crates/adler-cli` | The `adler` command, which makes, runs, checks and packs apps |
 | `crates/adler-shell` | A window or desktop surface, its scene and the loop that draws it, for desktop shells |
 | `crates/adler-scene` | The node tree, its style and layout |
 | `crates/adler-text` | Text shaping, layout and the glyph atlas |

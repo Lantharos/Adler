@@ -1,0 +1,36 @@
+[package]
+name = "adler-cli"
+description = "The adler command: make, run, check and package Adler apps"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "adler"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.6", features = ["derive"] }
+console = { version = "0.16", default-features = false, features = ["ansi-parsing", "std"] }
+fluent-syntax = "0.12"
+libc.workspace = true
+notify = "9.0"
+object = { version = "0.41", default-features = false, features = ["elf", "read_core", "std"] }
+rustix = { workspace = true, features = ["process"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11"
+signal-hook = "0.4"
+thermal-apps.workspace = true
+thermal-package.workspace = true
+toml = "1.2"
+ureq = "3.6"
+zip = { version = "9.10", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile = "3.27"
+
+[lints]
+workspace = true

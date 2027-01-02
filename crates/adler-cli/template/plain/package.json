@@ -1,0 +1,11 @@
+{
+  "name": "todo",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@lantharos/adler": "github:Lantharos/Adler"
+  },
+  "devDependencies": {
+    "typescript": "latest"
+  }
+}
