@@ -1,5 +1,9 @@
+mod rejections;
+
 use std::collections::HashSet;
 use std::sync::OnceLock;
+
+pub(crate) use rejections::{Rejections, noticed};
 
 static REPORT: OnceLock<fn(&str)> = OnceLock::new();
 

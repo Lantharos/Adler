@@ -1,24 +1,85 @@
 # Adler
 
-Adler is a framework for native desktop shells and apps. Interfaces are written in TSX with signals, laid out with flexbox and grid, drawn on the GPU with Vulkan, and run as ordinary Wayland clients.
+Adler is a framework for native desktop apps and shells. The program is Rust, the interface is TSX with signals, laid out with flexbox and grid, drawn on the GPU with Vulkan, and run as an ordinary Wayland client.
 
-## Try it
+## An app
 
-Building needs Rust, Bun and a Vulkan 1.4 driver, and a compositor with `linux-dmabuf` 4 and `linux-drm-syncobj`. Adler takes its Wayland protocols from a checkout of [Kestrel](https://github.com/Lantharos/Kestrel) next to it.
+```rust
+use adler::{App, State, Topic, command};
+
+/// Every note, newest first.
+static NOTES: Topic<[Note]> = Topic::new("notes");
+
+#[command]
+fn add(app: App, notes: State<Notes>, text: String) -> adler::Result<Note> {
+    let note = notes.add(text)?;
+    app.send(&NOTES, &notes.all());
+    Ok(note)
+}
+
+fn main() -> adler::Result {
+    adler::app!()
+        .commands(adler::commands![add])
+        .topics(adler::topics![NOTES])
+        .setup(|app| {
+            app.manage(Notes::open(app.data_folder()?)?);
+            Ok(())
+        })
+        .run()
+}
+```
+
+Adler writes `app/commands.ts` from that, with the types and doc comments, so the interface calls it like any other function:
+
+```tsx
+import { For, render } from "@lantharos/adler";
+import { add, notes } from "./commands.ts";
+
+render(() => (
+  <view class="flex-col gap-2 p-4">
+    <view onClick={() => add("Buy oat milk")}>Add</view>
+    <For each={() => notes() ?? []} by={(note) => note.id}>
+      {(note) => <view>{() => note().text}</view>}
+    </For>
+  </view>
+));
+```
+
+`App.toml` has the app's id, name and window, and `build.rs` is one line. [`examples/counter`](examples/counter) is the smallest app there is, and [`examples/notes`](examples/notes) shows commands, topics, state, tasks and files. Both are packages to copy:
+
+```toml
+[dependencies]
+adler = { git = "https://github.com/Lantharos/Adler" }
+
+[build-dependencies]
+adler-build = { git = "https://github.com/Lantharos/Adler" }
+```
+
+```sh
+bun add github:Lantharos/Adler
+```
+
+Building needs Rust, Bun and Fontconfig's headers, and running a Vulkan 1.4 driver and a compositor with `linux-dmabuf` 4 and `linux-drm-syncobj`. [Building with Adler](https://docs.luft.computer/build/adler/) covers writing interfaces.
+
+`ADLER_BINDINGS=write cargo run` writes `commands.ts` after the Rust side changed, and `ADLER_BINDINGS=check cargo run` fails when it is out of date.
+
+## Working on Adler
+
+Adler shares crates with [Kestrel](https://github.com/Lantharos/Kestrel) and [Sabine](https://github.com/Lantharos/Sabine), and takes them from checkouts next to it.
 
 ```sh
 git clone https://github.com/Lantharos/Kestrel ../kestrel
-cargo run -p hello
-bun install && cargo run -p counter
+git clone https://github.com/Lantharos/Sabine ../sabine
+bun install
+cargo run -p counter
 ```
-
-[Building with Adler](https://docs.luft.computer/build/adler/) covers writing interfaces with it.
-
-## Layout
 
 | Path | Holds |
 | --- | --- |
-| `crates/adler` | Apps: a window, a scene and the loop that draws it when something changes |
+| `crates/adler` | What apps are written with: commands, topics, state, launches and windows that come back |
+| `crates/adler-macros` | `#[command]` and `#[data]` |
+| `crates/adler-build` | Building an app's interface and messages from its build script |
+| `crates/adler-shell` | A window or desktop surface, its scene and the loop that draws it, for desktop shells |
 | `crates/adler-scene` | The node tree, its style and layout |
 | `crates/adler-text` | Text shaping, layout and the glyph atlas |
 | `crates/adler-engine` | Starts V8 and runs its tasks on a program's own loop |
@@ -27,8 +88,8 @@ bun install && cargo run -p counter
 | `crates/adler-scopes` | Starting and stopping systemd scopes, one for each launched app |
 | `crates/adler-render` | The Vulkan renderer |
 | `crates/adler-wayland` | Wayland windows, layer-shell surfaces, input and buffer sharing |
-| `packages/adler` | `@lantharos/adler`, the TSX side |
-| `examples` | `hello` in Rust and `counter` in TSX |
+| `interface` | `@lantharos/adler`, the TSX side |
+| `examples` | `counter` and `notes` as apps, and `hello` without an interface in TSX |
 
 ## License
 

@@ -10,10 +10,9 @@ use std::time::Instant;
 
 use crate::Error;
 use crate::desktop::{Request, Requests, Toplevel};
-use crate::failures::{Failures, failed};
+use crate::failures::{Failures, Rejections, failed, noticed};
 use crate::natives;
 use crate::ops::{Detached, Pending};
-use crate::rejections::{self, Rejections};
 use crate::timers::Timers;
 use crate::watched::Watched;
 use crate::windows::Windows;
@@ -56,7 +55,7 @@ impl Script {
         let (mut isolate, tasks) =
             IsolateTasks::create(v8::CreateParams::default().heap_limits(0, MAX_HEAP_BYTES));
         isolate.set_microtasks_policy(v8::MicrotasksPolicy::Explicit);
-        isolate.set_promise_reject_callback(rejections::noticed);
+        isolate.set_promise_reject_callback(noticed);
         isolate.set_slot(Pending::default());
         isolate.set_slot(Requests::default());
         isolate.set_slot(Apps::default());
@@ -97,6 +96,9 @@ impl Script {
 
     /// Runs the script, which finds the first value of every topic in `topics`.
     pub fn start(&mut self, interface: Interface, topics: &[(&str, &str)]) -> Result<(), Error> {
+        if interface.source.is_empty() {
+            return Err("this build left the interface out. Build it again without ADLER_DEV or ADLER_BINDINGS".into());
+        }
         #[cfg(debug_assertions)]
         if let Some(map) = interface.map {
             self.isolate.set_slot(crate::draft::Origins::File(map));

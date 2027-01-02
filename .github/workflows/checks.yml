@@ -1,0 +1,78 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+
+defaults:
+  run:
+    working-directory: adler
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Lint
+            run: |
+              bun run check
+              cargo fmt --check
+              cargo clippy --locked --workspace --all-targets -- -D warnings
+          - name: Test
+            run: cargo test --locked --workspace --no-fail-fast
+          - name: Examples
+            run: |
+              cargo build --locked --release -p counter -p notes -p hello
+              ADLER_BINDINGS=check cargo run --locked -p notes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: adler
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Lantharos/Kestrel
+          path: kestrel
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Lantharos/Sabine
+          path: sabine
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libfontconfig-dev fonts-noto-core
+        working-directory: .
+
+      - run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: adler
+          shared-key: ${{ matrix.name }}
+
+      - run: bun install --frozen-lockfile
+
+      - run: ${{ matrix.run }}

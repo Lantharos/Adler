@@ -13,7 +13,7 @@ export const takeIn = (files: string[], progress: (value: number) => void) => co
 /** Every note, newest first. */
 export const notes = topicFromSetup<Note[]>("notes");
 
-/**  Something worth keeping. */
+/** Something worth keeping. */
 export type Note = {
   id: number,
   text: string,

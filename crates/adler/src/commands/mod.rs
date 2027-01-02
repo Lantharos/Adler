@@ -34,6 +34,7 @@ pub trait Command {
 }
 
 #[derive(Clone, Copy)]
+#[cfg_attr(not(debug_assertions), expect(dead_code, reason = "for the bindings"))]
 pub struct CommandInfo {
     pub(crate) name: &'static str,
     run: fn(App, Arguments) -> Working,

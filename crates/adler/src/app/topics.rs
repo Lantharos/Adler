@@ -61,6 +61,7 @@ impl<T: Type + ?Sized> Topic<T> {
 }
 
 #[derive(Clone, Copy)]
+#[cfg_attr(not(debug_assertions), expect(dead_code, reason = "for the bindings"))]
 pub struct TopicInfo {
     pub(crate) name: &'static str,
     pub(crate) from_setup: bool,
@@ -103,6 +104,7 @@ impl<T: Reply> Event<T> {
 }
 
 #[derive(Clone, Copy)]
+#[cfg_attr(not(debug_assertions), expect(dead_code, reason = "for the bindings"))]
 pub struct EventInfo {
     pub(crate) name: &'static str,
     pub(crate) place: &'static Location<'static>,
