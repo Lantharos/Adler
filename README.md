@@ -45,7 +45,7 @@ render(() => (
 ));
 ```
 
-`App.toml` has the app's id, name and window, and `build.rs` is one line. [`examples/counter`](examples/counter) is the smallest app there is, and [`examples/notes`](examples/notes) shows commands, topics, state, tasks and files. Both are packages to copy:
+`App.toml` has the app's id, name and window, and `build.rs` is one line. [`examples/counter`](examples/counter) is the smallest app there is, and [`examples/notes`](examples/notes) shows commands, topics, state, tasks and files. [`examples/kettle`](examples/kettle) lives in the tray, goes on while its window is closed and sends notifications. Each is a package to copy:
 
 ```toml
 [dependencies]
@@ -76,7 +76,7 @@ cargo run -p counter
 
 | Path | Holds |
 | --- | --- |
-| `crates/adler` | What apps are written with: commands, topics, state, launches and windows that come back |
+| `crates/adler` | What apps are written with: commands, topics, state, launches, windows that come back and what the desktop offers |
 | `crates/adler-macros` | `#[command]` and `#[data]` |
 | `crates/adler-build` | Building an app's interface and messages from its build script |
 | `crates/adler-shell` | A window or desktop surface, its scene and the loop that draws it, for desktop shells |
@@ -89,7 +89,7 @@ cargo run -p counter
 | `crates/adler-render` | The Vulkan renderer |
 | `crates/adler-wayland` | Wayland windows, layer-shell surfaces, input and buffer sharing |
 | `interface` | `@lantharos/adler`, the TSX side |
-| `examples` | `counter` and `notes` as apps, and `hello` without an interface in TSX |
+| `examples` | `counter`, `notes` and `kettle` as apps, and `hello` without an interface in TSX |
 
 ## License
 

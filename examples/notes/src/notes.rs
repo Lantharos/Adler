@@ -34,6 +34,13 @@ impl Notes {
         Ref::map(self.all.borrow(), Vec::as_slice)
     }
 
+    pub fn as_text(&self) -> String {
+        self.all()
+            .iter()
+            .map(|note| format!("{}\n", note.text))
+            .collect()
+    }
+
     pub fn add(&self, text: String) -> adler::Result<Note> {
         let text = text.trim().to_owned();
         if text.is_empty() {

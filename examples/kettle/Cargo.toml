@@ -1,0 +1,15 @@
+[package]
+name = "kettle"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+adler.workspace = true
+tokio = { version = "1.55", features = ["time"] }
+
+[build-dependencies]
+adler-build.workspace = true
+
+[lints]
+workspace = true

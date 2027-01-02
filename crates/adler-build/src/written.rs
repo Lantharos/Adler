@@ -31,6 +31,7 @@ pub(crate) fn write(
         size: [width, height],
         min_size: [min_width, min_height],
         single_instance,
+        sign_in_arguments,
         ..
     } = app;
     let manifest = format!(
@@ -44,6 +45,7 @@ pub(crate) fn write(
         min_height: {min_height},
     }},
     single_instance: {single_instance},
+    sign_in_arguments: &{sign_in_arguments:?},
     interface: ::adler::interop::Interface {{
         source: include_str!({:?}),
         code: include_bytes!({:?}),

@@ -160,9 +160,40 @@ pub(super) fn render(app: &Builder) -> Result<String, Error> {
     Ok(tidy(&module))
 }
 
+/// Words of TypeScript that are plain names in Rust.
+const RESERVED: [&str; 24] = [
+    "arguments",
+    "case",
+    "catch",
+    "class",
+    "debugger",
+    "default",
+    "delete",
+    "eval",
+    "export",
+    "extends",
+    "finally",
+    "function",
+    "import",
+    "instanceof",
+    "interface",
+    "new",
+    "null",
+    "package",
+    "private",
+    "protected",
+    "public",
+    "switch",
+    "this",
+    "void",
+];
+
 fn distinct<'a>(exports: impl Iterator<Item = (String, &'a str)>) -> Result<(), Error> {
     let mut known = BTreeMap::new();
     for (export, name) in exports {
+        if RESERVED.contains(&export.as_str()) {
+            return Err(format!("nothing can be named `{export}` in TypeScript").into());
+        }
         if let Some(other) = known.insert(export.clone(), name) {
             return Err(
                 format!("`{other}` and `{name}` are both named `{export}` in TypeScript").into(),

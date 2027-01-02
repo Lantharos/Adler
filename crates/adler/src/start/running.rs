@@ -16,6 +16,7 @@ use super::window::Window;
 use super::{Instance, Languages, Launch, MESSAGES, look};
 use crate::app::{Mailbox, Shared, TopicInfo, json};
 use crate::commands::{Answer, Arguments, CommandInfo, Working};
+use crate::desktop::{self, Desktop};
 use crate::{App, Result};
 
 /// How long the other copy of an app gets to take a launch.
@@ -129,6 +130,7 @@ fn live(
             return;
         }
     };
+    thermal_desktop::use_async_runtime(tokio.handle().clone());
     let entered = tokio.enter();
     let tasks = LocalSet::new();
     let life = life(builder, opening, ready, incoming);
@@ -148,11 +150,12 @@ fn live(
     tokio.shutdown_background();
 }
 
-/// Ends the window too when the app's thread stops with an error.
+/// Ends the window too when the app's thread stops with an error, and leaves nothing unsaved.
 struct Together(App);
 
 impl Drop for Together {
     fn drop(&mut self) {
+        self.0.finish_saving();
         if std::thread::panicking() {
             self.0.quit();
         }
@@ -198,9 +201,13 @@ async fn life(
     let (work, mut started) = mpsc::unbounded_channel();
     let app = App::new(Shared {
         id: builder.app_id,
+        title: builder.title,
+        sign_in_arguments: builder.manifest.sign_in_arguments,
+        runtime: tokio::runtime::Handle::current(),
+        desktop: Desktop::default(),
         mailbox,
         bus: bus.map_or_else(OnceLock::new, OnceLock::from),
-        portal_parent: OnceLock::new(),
+        portal_parent: Mutex::default(),
         restored,
         launch: Mutex::new(launch.clone()),
         languages: Languages::new(builder.manifest.languages, builder.language),
@@ -227,6 +234,11 @@ async fn life(
     }
     if launch.token.is_some() {
         app.present_with(launch.token);
+    }
+    for topic in &builder.topics {
+        if let Some(load) = topic.load {
+            load(&app, topic.name);
+        }
     }
     let prepared = prepare(&app, builder.setups, &builder.topics).await;
     let failed = prepared.is_err();
@@ -326,11 +338,17 @@ async fn prepare(app: &App, setups: Vec<Setup>, topics: &[TopicInfo]) -> Result<
 
 fn answer(app: &App, commands: &HashMap<&str, CommandInfo>, call: Call) {
     let id = call.id;
-    let Some(command) = commands.get(call.name.as_str()) else {
-        let reason = format!("the app has no command named {}", call.name);
-        return app.shared().mailbox.deliver(Delivery::Refusal(id, reason));
+    let working = match commands.get(call.name.as_str()) {
+        Some(command) => command.run(app.clone(), Arguments::new(call)),
+        None => match desktop::answer(app, call) {
+            Ok(working) => working,
+            Err(name) => {
+                let reason = format!("the app has no command named {name}");
+                return app.shared().mailbox.deliver(Delivery::Refusal(id, reason));
+            }
+        },
     };
-    match command.run(app.clone(), Arguments::new(call)) {
+    match working {
         Working::Done(answer) => reply(app, id, answer),
         Working::Waiting(work) => {
             let app = app.clone();

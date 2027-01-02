@@ -32,6 +32,7 @@ mod app;
 #[cfg(debug_assertions)]
 mod bindings;
 mod commands;
+mod desktop;
 mod start;
 
 pub use adler_macros::{command, data};
@@ -39,6 +40,10 @@ pub use adler_shell as shell;
 pub use adler_shell::{Error, Image};
 pub use app::{App, Channel, Event, State, Topic, blocking, spawn};
 pub use commands::Bytes;
+pub use desktop::{
+    FileDialog, FileFilter, IdleWatch, Notification, PowerEvent, PowerSource, Print, Saved,
+    Secrets, Shortcut, SleepBlocker, Tray, TrayItem, Urgency,
+};
 pub use specta::Type;
 pub use start::{AppFuture, Builder, Instance, Language, Launch, Manifest, WindowSize};
 pub use zbus;

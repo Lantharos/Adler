@@ -1,0 +1,10 @@
+[app]
+id = "com.lantharos.AdlerKettle"
+name = "Kettle"
+autostart_arguments = "--background"
+
+[window]
+width = 320
+height = 300
+min_width = 280
+min_height = 260

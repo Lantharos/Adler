@@ -25,6 +25,7 @@ pub(crate) struct Known {
     pub(crate) size: [u32; 2],
     pub(crate) min_size: [u32; 2],
     pub(crate) single_instance: bool,
+    pub(crate) sign_in_arguments: Vec<String>,
     pub(crate) entry: PathBuf,
     pub(crate) bindings: Option<PathBuf>,
     pub(crate) messages: Vec<PathBuf>,
@@ -96,6 +97,7 @@ impl App {
                 size: [window.width, window.height],
                 min_size: [window.min_width, window.min_height],
                 single_instance: window.single_instance,
+                sign_in_arguments: Vec::new(),
                 entry: ENTRY.into(),
                 bindings: None,
                 messages: Vec::new(),
@@ -122,6 +124,15 @@ impl App {
     /// Lets it run more than once.
     pub fn many_instances(mut self) -> Self {
         self.known.single_instance = false;
+        self
+    }
+
+    /// What starts it at sign-in passes it these, such as `--background`.
+    pub fn sign_in_arguments(
+        mut self,
+        arguments: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        self.known.sign_in_arguments = arguments.into_iter().map(Into::into).collect();
         self
     }
 
@@ -181,6 +192,13 @@ fn describe(toml: &str) -> Result<Known, Error> {
         size: [window.width, window.height],
         min_size: [window.min_width, window.min_height],
         single_instance: window.single_instance,
+        sign_in_arguments: file
+            .app
+            .autostart_arguments
+            .unwrap_or_default()
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect(),
         entry: sections.interface.entry,
         bindings: Some(
             file.bindings

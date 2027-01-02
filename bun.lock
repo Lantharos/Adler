@@ -15,6 +15,12 @@
         "@lantharos/adler": "workspace:*",
       },
     },
+    "examples/kettle": {
+      "name": "adler-kettle",
+      "dependencies": {
+        "@lantharos/adler": "workspace:*",
+      },
+    },
     "examples/notes": {
       "name": "adler-notes",
       "dependencies": {
@@ -72,6 +78,8 @@
     "@typescript/typescript-win32-x64": ["@typescript/typescript-win32-x64@7.1.2", "", { "os": "win32", "cpu": "x64" }, "sha512-SNVdGaIOq1Ju3DwgbFp6ZgO3mLjR2Glav8VZkTVcfl3yrVVnU5XXKHLHzSNuuQzh/eB72A/+ekqeJ3vr8ofvgQ=="],
 
     "adler-counter": ["adler-counter@workspace:examples/counter"],
+
+    "adler-kettle": ["adler-kettle@workspace:examples/kettle"],
 
     "adler-notes": ["adler-notes@workspace:examples/notes"],
 

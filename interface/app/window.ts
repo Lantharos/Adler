@@ -1,5 +1,6 @@
 import { createSignal, onCleanup } from "../core/signals.ts";
 import type { Screen } from "../core/native.ts";
+import { command } from "./commands.ts";
 
 const [screenSize, setScreenSize] = createSignal<Screen>({ width: 0, height: 0 });
 const [keyboardHere, setKeyboardHere] = createSignal(false);
@@ -14,7 +15,7 @@ adler.windowShownEvent = setInSight;
 export const screen = screenSize;
 /** Whether one of the app’s own windows is the one being typed in. */
 export const windowFocused = keyboardHere;
-/** Whether the window can be seen, which it can’t while it’s minimized, on another workspace or the displays are off. */
+/** Whether the window can be seen, which it can’t while it’s hidden, minimized or on another workspace, or while the displays are off. */
 export const windowShown = inSight;
 
 /** Does to the window what its title bar would. `move` lets the pointer drag it. */
@@ -38,6 +39,16 @@ export function requestClose(): void {
 }
 
 adler.requestClose = requestClose;
+
+/** Takes the window off the screen while the app keeps running, until the app brings it forward again. */
+export function hide(): void {
+  adler.windowAction("hide");
+}
+
+/** Brings the window forward, also when it was hidden. */
+export function present(): void {
+  void command("adler.present");
+}
 
 export function quit(): void {
   adler.quit();

@@ -1,7 +1,7 @@
 //! Keeps what a window showed, for when the desktop brings it back after a restart.
 
 use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -9,6 +9,8 @@ use std::time::Duration;
 
 use serde_json::Value;
 use tokio::time::Instant;
+
+use crate::app::replace;
 
 const MOST_BYTES: usize = 256 * 1024;
 const SETTLE: Duration = Duration::from_millis(500);
@@ -111,7 +113,7 @@ impl Place {
         let claim = self.claim.lock().unwrap();
         let newest = self.newest.lock().unwrap().take();
         if let Some(value) = newest
-            && let Err(error) = claim.write(&value)
+            && let Err(error) = replace(&claim.path, &value)
         {
             eprintln!("adler: what the window shows can't be kept: {error}");
         }
@@ -197,19 +199,5 @@ impl Claim {
         for extension in ["json", "new", "lock"] {
             let _ = fs::remove_file(self.path.with_extension(extension));
         }
-    }
-
-    fn write(&self, value: &str) -> io::Result<()> {
-        let new = self.path.with_extension("new");
-        let mut file = OpenOptions::new()
-            .create(true)
-            .truncate(true)
-            .write(true)
-            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
-            .mode(0o600)
-            .open(&new)?;
-        file.write_all(value.as_bytes())?;
-        file.sync_all()?;
-        fs::rename(new, &self.path)
     }
 }

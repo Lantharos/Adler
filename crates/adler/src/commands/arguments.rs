@@ -20,6 +20,12 @@ impl Arguments {
         }
     }
 
+    /// Takes a value of Adler's own commands, which have no TypeScript written for them.
+    pub(crate) fn value<T: DeserializeOwned>(&mut self, name: &str) -> Result<T, String> {
+        let value = self.values.remove(name).unwrap_or_default();
+        T::deserialize(value).map_err(|error| format!("`{name}` isn't right: {error}"))
+    }
+
     pub fn take<T: Argument>(&mut self, app: &App, name: &'static str) -> Result<T, String> {
         T::take(self, app, name)
     }
@@ -42,8 +48,7 @@ impl<T: DeserializeOwned + Type> Argument for T {
     const DESCRIBE: Describe = Describe::json::<T>();
 
     fn take(arguments: &mut Arguments, _: &App, name: &'static str) -> Result<Self, String> {
-        let value = arguments.values.remove(name).unwrap_or_default();
-        T::deserialize(value).map_err(|error| format!("`{name}` isn't right: {error}"))
+        arguments.value(name)
     }
 }
 

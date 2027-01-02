@@ -56,6 +56,7 @@ impl<T: Type + ?Sized> Topic<T> {
             from_setup: self.from_setup,
             place: self.place,
             describe: Describe::json::<T>(),
+            load: None,
         }
     }
 }
@@ -67,6 +68,8 @@ pub struct TopicInfo {
     pub(crate) from_setup: bool,
     pub(crate) place: &'static Location<'static>,
     pub(crate) describe: Describe,
+    /// Sends what the app saved.
+    pub(crate) load: Option<fn(&App, &'static str)>,
 }
 
 /// Something that happens, such as a finished download. Every one arrives, in order, at whoever

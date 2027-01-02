@@ -92,6 +92,6 @@ impl Feed for Window {
     }
 
     fn portal_parent(&mut self, parent: &str) {
-        let _ = self.app.shared().portal_parent.set(parent.to_owned());
+        parent.clone_into(&mut self.app.shared().portal_parent.lock().unwrap());
     }
 }

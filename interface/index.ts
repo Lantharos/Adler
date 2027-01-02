@@ -12,9 +12,10 @@ export type { GraphView, GridView, InkPen, InkTool, Key, Screen } from "./core/n
 export { command, event, topic, topicFromSetup } from "./app/commands.ts";
 export { createResource, createTask, type Resource, type Task } from "./app/tasks.ts";
 export { keep, launch, restored, type Launch } from "./app/launch.ts";
+export { chooseFile, chooseFiles, chooseFolder, chooseSavePath, closeNotification, notification, print, type FileDialog, type Notification, type NotificationButton } from "./app/desktop.ts";
 export { messages, render, type AppMessages, type Messages, type MessageValue } from "./app/render.ts";
 export { motion } from "./app/look.ts";
-export { cursor, forgetImage, onCloseRequest, open, quit, refreshHover, requestClose, screen, windowAction, windowFocused, windowShown, type Cursor } from "./app/window.ts";
+export { cursor, forgetImage, hide, onCloseRequest, open, present, quit, refreshHover, requestClose, screen, windowAction, windowFocused, windowShown, type Cursor } from "./app/window.ts";
 
 export { For, type ForProps } from "./nodes/keyed.ts";
 export { fluidCloseMs, type PopupProps } from "./nodes/popup.ts";

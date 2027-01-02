@@ -16,6 +16,8 @@ pub struct Manifest {
     pub title: &'static str,
     pub size: WindowSize,
     pub single_instance: bool,
+    /// What starts the app at sign-in passes it these.
+    pub sign_in_arguments: &'static [&'static str],
     pub interface: Interface,
     /// The app's messages, the English ones first.
     pub languages: &'static [Language],

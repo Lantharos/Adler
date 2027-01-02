@@ -11,13 +11,16 @@ repository.workspace = true
 adler-macros.workspace = true
 adler-shell.workspace = true
 dirs = "7"
+image.workspace = true
+miniz_oxide = "0.9"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
-rustix = { workspace = true, features = ["rand"] }
+rustix = { workspace = true, features = ["fs", "rand"] }
 serde.workspace = true
 serde_json.workspace = true
 specta.workspace = true
 thermal-apps.workspace = true
 thermal-commands.workspace = true
+thermal-desktop.workspace = true
 tokio = { version = "1.55", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
 zbus = { workspace = true, features = ["service"] }
 

@@ -2,6 +2,7 @@ mod mailbox;
 mod state;
 mod threads;
 mod topics;
+mod writing;
 
 use std::borrow::Cow;
 use std::future::Future;
@@ -20,8 +21,10 @@ pub(crate) use state::{drop_all, find, give};
 pub use threads::{blocking, spawn};
 pub use topics::{Channel, Event, Topic};
 pub(crate) use topics::{EventInfo, TopicInfo};
+pub(crate) use writing::replace;
 
 use crate::Launch;
+use crate::desktop::Desktop;
 use crate::start::{Languages, MESSAGES, file_uri};
 
 /// The running app: a handle to keep wherever it is needed. It is cheap to clone, and works from
@@ -31,9 +34,15 @@ pub struct App(Arc<Shared>);
 
 pub(crate) struct Shared {
     pub(crate) id: String,
+    /// What people know the app as.
+    pub(crate) title: String,
+    /// What starts the app at sign-in passes it these.
+    pub(crate) sign_in_arguments: &'static [&'static str],
+    pub(crate) runtime: tokio::runtime::Handle,
+    pub(crate) desktop: Desktop,
     pub(crate) mailbox: Mailbox,
     pub(crate) bus: OnceLock<zbus::Connection>,
-    pub(crate) portal_parent: OnceLock<String>,
+    pub(crate) portal_parent: Mutex<String>,
     pub(crate) restored: Option<serde_json::Value>,
     pub(crate) launch: Mutex<Launch>,
     pub(crate) languages: Languages,
@@ -104,14 +113,22 @@ impl App {
         let _ = self.0.work.send(Box::pin(work));
     }
 
-    /// Brings the window forward.
+    /// Brings the window forward, also when it was hidden. What the person just clicked in the tray or
+    /// a notification lets it do so.
     pub fn present(&self) {
-        self.present_with(None);
+        self.present_with(self.0.desktop.take_token());
     }
 
     /// Brings the window forward with the activation token of what the person clicked.
     pub fn present_with(&self, token: Option<String>) {
         self.0.mailbox.ask(Ask::Present(token));
+    }
+
+    /// Takes the window off the screen while the app keeps running. Nothing is drawn meanwhile, and its
+    /// graphics memory is free for others. In setup it keeps the window from opening at all, until
+    /// [`present`](Self::present) or the person opening the app again brings it there.
+    pub fn hide(&self) {
+        self.0.mailbox.ask(Ask::Hide);
     }
 
     pub fn quit(&self) {
@@ -137,9 +154,9 @@ impl App {
         receive.await.ok().flatten()
     }
 
-    /// What portals call the window, so their dialogs open on top of it. Empty until it is open.
-    pub fn portal_parent(&self) -> &str {
-        self.0.portal_parent.get().map_or("", String::as_str)
+    /// What portals call the window, so their dialogs open on top of it. Empty while there is none.
+    pub fn portal_parent(&self) -> String {
+        self.0.portal_parent.lock().unwrap().clone()
     }
 
     /// The connection to the session bus, unless the session has none.
