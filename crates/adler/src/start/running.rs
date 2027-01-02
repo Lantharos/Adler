@@ -44,6 +44,8 @@ struct Opening {
 }
 
 pub(super) fn run(mut builder: Builder) -> Result<(), Error> {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    super::memory::give_back_large_buffers();
     let (title, app_id, size) = (
         builder.title.clone(),
         builder.app_id.clone(),

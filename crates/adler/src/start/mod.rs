@@ -5,6 +5,8 @@ mod instance;
 mod languages;
 mod launch;
 mod look;
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+mod memory;
 mod restoring;
 mod running;
 mod window;
