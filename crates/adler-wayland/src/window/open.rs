@@ -39,7 +39,8 @@ use wayland_protocols::wp::viewporter::client::wp_viewporter;
 
 impl Window {
     pub fn open(options: WindowOptions) -> Result<Self, Error> {
-        let connection = Connection::connect_to_env()?;
+        let connection = Connection::connect_to_env()
+            .map_err(|problem| format!("no Wayland desktop to open a window on: {problem}"))?;
         let (globals, mut queue) = registry_queue_init::<State>(&connection)?;
         let qh = queue.handle();
 
