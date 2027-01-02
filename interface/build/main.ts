@@ -31,7 +31,7 @@ async function build(): Promise<Built> {
 
 /** One line for each build: what went wrong, and what it was made from. */
 function report({ problems, inputs, messages }: Built): void {
-  console.log(JSON.stringify({ problems: problems.map(readable), inputs, messages }));
+  console.log(JSON.stringify({ problems: [...new Set(problems.map(readable))], inputs, messages }));
 }
 
 function readable({ message, file, line, column, text }: Problem): string {

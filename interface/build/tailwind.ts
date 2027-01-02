@@ -10,6 +10,8 @@ const ownFiles = dirname(import.meta.dirname) + sep;
 
 /** A mistake in someone's source, with the place it is at. */
 export class SourceError extends Error {
+  override readonly name = "SourceError";
+
   constructor(
     message: string,
     readonly file: string,

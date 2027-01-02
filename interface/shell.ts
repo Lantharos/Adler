@@ -1,5 +1,5 @@
 export { feed, post } from "./shell/feeds.ts";
-export { app, appRunning, apps, launch, run, setAppLanguage, spawn, symbol } from "./shell/apps.ts";
+export { app, appRunning, apps, launch, run, setAppLanguage, spawn } from "./shell/apps.ts";
 export { controlToplevel, launching, measureToplevels, toplevels } from "./shell/toplevels.ts";
 export { displaysOn, outputs } from "./shell/outputs.ts";
 export { activateWorkspace, onSwipe, onWorkspacePointed, settleWorkspaces, slideWorkspaces, stepWorkspace, workspaces } from "./shell/workspaces.ts";

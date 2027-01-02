@@ -1,8 +1,9 @@
+import type { PluginBuilder } from "bun";
 import { rename } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
-import type { AdlerConfig, AdlerPlugin } from "../config.ts";
-import { tailwind } from "./tailwind.ts";
+import type { AdlerConfig, AdlerPlugin, BundlerPlugin } from "../config.ts";
+import { SourceError, tailwind } from "./tailwind.ts";
 
 /** What to build, as `adler-build` and `adler dev` ask for it. */
 export interface Request {
@@ -66,7 +67,8 @@ export async function bundle({ root, outdir, entries, development }: Request, { 
   };
   const constants = Object.assign({}, ...plugins.map((plugin) => plugin.define), config.define) as Record<string, unknown>;
   const define = Object.fromEntries(Object.entries(constants).map(([name, value]) => [name, JSON.stringify(value)]));
-  const styles = tailwind(theme, ({ message, file, line, column, text }) => problems.push({ message, file, line, column, text }));
+  const report = (error: SourceError) => problems.push(error);
+  const extensions = [...plugins.flatMap((plugin) => plugin.bun ?? []).map((plugin) => reporting(plugin, report)), tailwind(theme, report)];
   const tsconfig = join(root, "tsconfig.json");
   const paths = (await Bun.file(tsconfig).exists()) ? tsconfig : undefined;
   const seen = new Set(inputs);
@@ -85,7 +87,7 @@ export async function bundle({ root, outdir, entries, development }: Request, { 
         tsconfig: paths,
         jsx: { runtime: "automatic", importSource: "@lantharos/adler", development: false },
         define,
-        plugins: [...plugins.flatMap((plugin) => plugin.bun ?? []), styles],
+        plugins: extensions,
       });
       for (const input in result.metafile?.inputs) seen.add(resolve(input));
       problems.push(...result.logs.filter((log) => log.level === "error").map(problemOf));
@@ -97,6 +99,25 @@ export async function bundle({ root, outdir, entries, development }: Request, { 
     }),
   );
   return { problems, inputs: [...seen], messages: plugins.flatMap((plugin) => plugin.messages ?? []) };
+}
+
+/** Takes the mistakes a plugin finds before Bun does, which loses their place. The next plugin still looks at the file. */
+function reporting(plugin: BundlerPlugin, report: (error: SourceError) => void): BundlerPlugin {
+  return {
+    name: plugin.name,
+    setup(build: PluginBuilder) {
+      const onLoad: PluginBuilder["onLoad"] = (constraints, load) =>
+        build.onLoad(constraints, async (file) => {
+          try {
+            return await load(file);
+          } catch (error) {
+            if ((error as Error).name !== SourceError.name) throw error;
+            report(error as SourceError);
+          }
+        });
+      return plugin.setup(new Proxy(build, { get: (target, key) => (key === "onLoad" ? onLoad : Reflect.get(target, key, target)) }));
+    },
+  };
 }
 
 function merged(scales: (Record<string, number> | undefined)[]): Record<string, number> | undefined {

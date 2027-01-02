@@ -24,11 +24,6 @@ export function setAppLanguage(tag: string): void {
   adler.appsChanged();
 }
 
-/** The file of a symbolic icon in the system's icon theme, or an empty string when it has none. */
-export function symbol(name: string): string {
-  return adler.symbol(name);
-}
-
 /** Starts another app, with files or links for it to open. */
 export function launch(appId: string, uris: string[] = [], action?: string): void {
   adler.launch(appId, uris, action);

@@ -39,6 +39,11 @@ export function tw(classes: string): Style {
   throw new Error(`tw("${classes}") runs only through Adler's Tailwind plugin`);
 }
 
+/** The file of a symbolic icon in the system's icon theme, or an empty string when it has none. */
+export function symbol(name: string): string {
+  return adler.symbol(name);
+}
+
 /** Makes every corner square. */
 export function setSquareCorners(square: boolean): void {
   host.square(square);
