@@ -1,34 +1,111 @@
-mod accessibility;
+//! Native apps with Rust behind an interface in TSX.
+//!
+//! ```ignore
+//! use adler::{App, State, Topic, command};
+//!
+//! /// Every note, newest first.
+//! static NOTES: Topic<[Note]> = Topic::new("notes");
+//!
+//! #[command]
+//! async fn add(app: App, notes: State<Notes>, text: String) -> adler::Result<Note> {
+//!     let note = notes.add(text).await?;
+//!     app.send(&NOTES, &notes.all());
+//!     Ok(note)
+//! }
+//!
+//! fn main() -> adler::Result {
+//!     adler::app!()
+//!         .commands(adler::commands![add])
+//!         .topics(adler::topics![NOTES])
+//!         .setup(|app| {
+//!             app.manage(Notes::open()?);
+//!             Ok(())
+//!         })
+//!         .run()
+//! }
+//! ```
+//!
+//! The Rust side of an app runs on one thread of its own, with Tokio entered. State needs no locks
+//! there, futures needn't be `Send`, and nothing it does holds up a frame.
+
 mod app;
-mod draw;
-mod feed;
-mod input;
-mod screens;
-mod script;
-mod scroll;
-mod submenu;
-mod surfaces;
-mod tandem;
+#[cfg(debug_assertions)]
+mod bindings;
+mod commands;
+mod start;
 
-pub use adler_scene::{
-    Accessibility, Align, Border, CellLook, Color, Decoration, Element, Fit, GridCell, GridCursor,
-    GridCursorShape, GridLayer, GridLine, GridPicture, GridRow, GridUpdate, Image, InkStyle,
-    Listen, Motion, Node, Picture, PointerEvent, PopupPlacement, Region, Sample, Scene,
-    ScreenBuffer, ScreenMemory, ScreenPicture, ScreenPlane, Side, Spring, Stroke, Transform,
-    Variants, Visual, taffy,
-};
-pub use adler_script::{
-    FoundApp, Frame, InstalledApp, Interface, data_folders, find_app, find_icon, installed_apps,
-    interface, report_script_errors, set_launch_environment,
-};
-pub use adler_text::{FontFamily, TextAlign, TextStyle};
-pub use adler_wayland::{
-    Edges, GlassRole, Key, KeyboardMode, Keysym, Layer, LayerOptions, Modifiers, Role, SurfaceId,
-    Wake, Window, syms,
-};
-pub use app::{App, AppOptions, Event};
-pub use feed::{Activation, Feed, Update};
-pub use screens::{ScreenChange, ScreenCursor, ScreenEvent, ScreenUpdate};
-pub use script::run_script;
+pub use adler_macros::{command, data};
+pub use adler_shell as shell;
+pub use adler_shell::{Error, Image};
+pub use app::{App, Channel, Event, State, Topic, blocking, spawn};
+pub use commands::Bytes;
+pub use specta::Type;
+pub use start::{AppFuture, Builder, Instance, Language, Launch, Manifest, WindowSize};
+pub use zbus;
 
-pub type Error = Box<dyn std::error::Error + Send + Sync>;
+pub type Result<T = (), E = Error> = std::result::Result<T, E>;
+
+/// Text in cells, such as a terminal's, for [`App::grid`].
+pub mod grid {
+    pub use adler_shell::{
+        CellLook, GridCell, GridCursor, GridCursorShape, GridLayer, GridLine, GridPicture, GridRow,
+        GridUpdate,
+    };
+}
+
+/// Screens of other systems, such as a virtual machine's, for [`App::screen`].
+pub mod screen {
+    pub use adler_shell::{
+        Region, ScreenBuffer, ScreenChange, ScreenCursor, ScreenEvent, ScreenMemory, ScreenPlane,
+        ScreenUpdate,
+    };
+}
+
+/// Starts building the app that `App.toml` describes and `adler_build::build` prepared. With a name,
+/// it is the one that `adler_build::Build` prepared under it.
+#[macro_export]
+macro_rules! app {
+    () => {
+        $crate::app!("app")
+    };
+    ($name:literal) => {
+        $crate::Builder::new(include!(concat!(env!("OUT_DIR"), "/", $name, ".rs")))
+    };
+}
+
+/// Lists functions marked with `#[command]` for [`Builder::commands`].
+#[macro_export]
+macro_rules! commands {
+    ($($command:path),* $(,)?) => {
+        [$(<$command as $crate::interop::Command>::INFO),*]
+    };
+}
+
+/// Lists topics for [`Builder::topics`].
+#[macro_export]
+macro_rules! topics {
+    ($($topic:path),* $(,)?) => {
+        [$($topic.info()),*]
+    };
+}
+
+/// Lists events for [`Builder::events`].
+#[macro_export]
+macro_rules! events {
+    ($($event:path),* $(,)?) => {
+        [$($event.info()),*]
+    };
+}
+
+/// What the macros and build scripts write code with.
+#[doc(hidden)]
+pub mod interop {
+    pub use adler_shell::Interface;
+    pub use serde;
+    pub use specta::datatype::DataType;
+    pub use specta::{self, Type, Types};
+
+    pub use crate::commands::{
+        Argument, Arguments, Command, CommandInfo, Describe, Plain, Reply, Returned, Working,
+    };
+}

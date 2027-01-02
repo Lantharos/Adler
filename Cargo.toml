@@ -11,12 +11,15 @@ repository = "https://github.com/Lantharos/Adler"
 
 [workspace.dependencies]
 adler = { path = "crates/adler" }
+adler-build = { path = "crates/adler-build" }
 adler-apps = { path = "crates/adler-apps" }
 adler-engine = { path = "crates/adler-engine" }
+adler-macros = { path = "crates/adler-macros" }
 adler-render = { path = "crates/adler-render" }
 adler-scene = { path = "crates/adler-scene" }
 adler-scopes = { path = "crates/adler-scopes" }
 adler-script = { path = "crates/adler-script" }
+adler-shell = { path = "crates/adler-shell" }
 adler-text = { path = "crates/adler-text" }
 adler-wayland = { path = "crates/adler-wayland" }
 ash = { git = "https://github.com/ash-rs/ash" }
@@ -36,13 +39,18 @@ resvg = { version = "0.51", default-features = false }
 v8 = "158.1"
 taffy = "0.17"
 wayland-client = "0.31"
-kestrel-protocols = { path = "../kestrel/crates/kestrel-protocols", features = ["client"] }
+kestrel-protocols = { git = "https://github.com/Lantharos/Kestrel", features = ["client"] }
+thermal-apps = { git = "https://github.com/Lantharos/Sabine" }
+thermal-commands = { git = "https://github.com/Lantharos/Sabine" }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
 kbvm = { version = "0.2", features = ["compose"] }
 libc = "0.2"
 rustix = { version = "1.1", features = ["event", "fs", "mm", "pipe"] }
-zbus = { version = "6.9", default-features = false, features = ["default-rt", "proxy"] }
+zbus = { version = "6.12", default-features = false, features = ["default-rt", "proxy"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+specta = { version = "=2.0.0-rc.29", features = ["derive", "serde_json1"] }
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
@@ -52,6 +60,13 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+[patch."https://github.com/Lantharos/Kestrel"]
+kestrel-protocols = { path = "../kestrel/crates/kestrel-protocols" }
+
+[patch."https://github.com/Lantharos/Sabine"]
+thermal-apps = { path = "../sabine/crates/thermal-apps" }
+thermal-commands = { path = "../sabine/crates/thermal-commands" }
 
 [patch.crates-io]
 blocking = { git = "https://github.com/smol-rs/blocking", rev = "3886a395058267a2eb444be9f6f63425516b9ced" }

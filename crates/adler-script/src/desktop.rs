@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use crate::deliveries::Call;
+
 pub struct Toplevel<'a> {
     pub id: u32,
     pub identifier: &'a str,
@@ -56,6 +58,8 @@ pub enum Request {
     MinimizeWindow,
     ToggleMaximizeWindow,
     Post(String, String),
+    Command(Call),
+    Keep(String),
     BindShortcut {
         id: u32,
         accelerator: String,

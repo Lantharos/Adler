@@ -5,7 +5,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-adler.workspace = true
+adler-shell.workspace = true
 
 [lints]
 workspace = true

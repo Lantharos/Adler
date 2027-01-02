@@ -1,6 +1,6 @@
 [package]
 name = "adler"
-description = "A framework for native desktop shells and apps"
+description = "Native desktop apps with Rust behind an interface in TSX"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,14 +8,18 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-adler-render.workspace = true
-adler-scene.workspace = true
-adler-script.workspace = true
-adler-text.workspace = true
-adler-wayland.workspace = true
-serde_json = "1"
-accesskit = "0.25.2"
-accesskit_unix = "0.24.2"
+adler-macros.workspace = true
+adler-shell.workspace = true
+dirs = "7"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+rustix = { workspace = true, features = ["rand"] }
+serde.workspace = true
+serde_json.workspace = true
+specta.workspace = true
+thermal-apps.workspace = true
+thermal-commands.workspace = true
+tokio = { version = "1.55", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+zbus = { workspace = true, features = ["service"] }
 
 [lints]
 workspace = true

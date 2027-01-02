@@ -1,9 +1,24 @@
 {
-  "name": "adler-workspace",
-  "private": true,
-  "workspaces": ["packages/*", "examples/*"],
+  "name": "@lantharos/adler",
+  "version": "0.1.0",
+  "description": "Native desktop apps in Rust and TSX",
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "repository": "github:Lantharos/Adler",
+  "workspaces": ["examples/*"],
+  "files": ["interface", "tsconfig.json"],
+  "exports": {
+    ".": "./interface/index.ts",
+    "./shell": "./interface/shell.ts",
+    "./config": "./interface/config.ts",
+    "./build": "./interface/build/main.ts",
+    "./tailwind": "./interface/build/tailwind.ts",
+    "./jsx-runtime": "./interface/nodes/jsx-runtime.ts",
+    "./jsx-dev-runtime": "./interface/nodes/jsx-runtime.ts",
+    "./tsconfig.json": "./tsconfig.json"
+  },
   "scripts": {
-    "check": "tsc --noEmit -p packages/adler && tsc --noEmit -p examples/counter"
+    "check": "tsc --noEmit -p interface && tsc --noEmit -p examples/counter && tsc --noEmit -p examples/notes"
   },
   "devDependencies": {
     "@types/bun": "latest",

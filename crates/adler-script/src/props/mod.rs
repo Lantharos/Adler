@@ -111,6 +111,12 @@ impl Props {
                         props.layout.flex_shrink = n;
                     }
                 }
+                "basis" => props.layout.flex_basis = as_dimension(scope, val),
+                "self" => {
+                    if val.is_string() {
+                        props.layout.align_self = align(&val.to_rust_string_lossy(scope)).into();
+                    }
+                }
                 "align" => {
                     if val.is_string() {
                         props.layout.align_items = align(&val.to_rust_string_lossy(scope));

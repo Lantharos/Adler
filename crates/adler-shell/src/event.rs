@@ -1,0 +1,47 @@
+use adler_scene::{Inked, Node, PointerEvent};
+use adler_wayland::{Composed, Key, LockKeys, Modifiers, Motion, Role, ShortcutEvent, SwipeEvent};
+
+pub enum Event {
+    Pointer(PointerEvent),
+    Inked(Node, Inked),
+    FileSelection(bool),
+    Pasted(u32, String, String),
+    Composed(Composed),
+    Files(Node, Vec<String>, [f32; 2], bool),
+    Dismissed(Node),
+    ParentPress(Node, Option<Node>),
+    SheetColor(Node, [u32; 3]),
+    Blur(Node),
+    Focus(Node),
+    Key(Key),
+    KeyReleased(Key),
+    Toplevels,
+    Screen,
+    Outputs,
+    Scroll([f32; 2]),
+    Ready(usize),
+    Due,
+    Shortcut(ShortcutEvent),
+    LockKeys(LockKeys),
+    Idle(u32, bool),
+    Overlap(u32, Vec<[i32; 4]>),
+    InputSources,
+    InputMode,
+    Displays(bool),
+    WindowFocus(bool),
+    WindowShown(bool),
+    Modifiers(Modifiers),
+    Workspaces(u32, u32),
+    BoardNote(u32, i32, i32),
+    WorkspacePointed(u32, u32),
+    Swipe(SwipeEvent),
+    Motion(Motion),
+}
+
+pub struct AppOptions {
+    pub role: Role,
+    pub width: u32,
+    pub height: u32,
+    pub list_toplevels: bool,
+    pub reopen_lost: bool,
+}

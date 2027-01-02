@@ -1,0 +1,9 @@
+[app]
+id = "com.lantharos.AdlerNotes"
+name = "Notes"
+
+[window]
+width = 480
+height = 620
+min_width = 320
+min_height = 240

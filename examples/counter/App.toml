@@ -1,0 +1,7 @@
+[app]
+id = "com.lantharos.AdlerCounter"
+name = "Counter"
+
+[window]
+width = 420
+height = 260

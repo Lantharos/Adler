@@ -70,6 +70,8 @@ pub enum Role {
         app_id: String,
         /// Stable window identifier for a desktop reopening this toplevel.
         tag: Option<String>,
+        /// How small the window can get, where 0 leaves it to the compositor.
+        min_size: (u32, u32),
     },
     /// A modal toplevel for the Wayland parent identifier supplied by the desktop portal.
     Dialog {
@@ -129,6 +131,9 @@ impl RoleObjects {
                 let toplevel = xdg_surface.get_toplevel(qh, ());
                 toplevel.set_title(title.clone());
                 toplevel.set_app_id(app_id.clone());
+                if let Role::Toplevel { min_size, .. } = role {
+                    toplevel.set_min_size(min_size.0 as i32, min_size.1 as i32);
+                }
                 if let Role::Toplevel { tag: Some(tag), .. } = &role
                     && let Ok(manager) =
                         globals.bind::<XdgToplevelTagManagerV1, _, _>(qh, 1..=1, ())

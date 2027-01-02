@@ -1,0 +1,13 @@
+export { feed, post } from "./shell/feeds.ts";
+export { app, appRunning, apps, launch, run, setAppLanguage, spawn, symbol } from "./shell/apps.ts";
+export { controlToplevel, launching, measureToplevels, toplevels } from "./shell/toplevels.ts";
+export { displaysOn, outputs } from "./shell/outputs.ts";
+export { activateWorkspace, onSwipe, onWorkspacePointed, settleWorkspaces, slideWorkspaces, stepWorkspace, workspaces } from "./shell/workspaces.ts";
+export { focusLayer, hideLayer, revealSession, showLayer, type Margin } from "./shell/layer.ts";
+export type { CoverProps, DecorationProps, LayerProps, PreviewProps, SheetProps } from "./shell/surfaces.ts";
+export { peek, windowsOver, type Area } from "./shell/overlap.ts";
+export { idle, type IdleHandlers } from "./shell/idle.ts";
+export { shortcut, type ShortcutHandlers, type ShortcutOptions } from "./shell/shortcuts.ts";
+export { activateInputProperty, activateInputSource, inputSources, type InputProperty, type InputSource, type InputSources } from "./shell/inputSources.ts";
+export type { AppAction, AppInfo, Direction, Edge, LayerPlace, Output, Place, Toplevel, ToplevelAction, Workspaces } from "./core/native.ts";
+import "./shell/surfaces.ts";

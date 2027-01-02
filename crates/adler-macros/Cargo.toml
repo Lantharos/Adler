@@ -1,0 +1,19 @@
+[package]
+name = "adler-macros"
+description = "The attributes of adler"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "3", features = ["full"] }
+
+[lints]
+workspace = true

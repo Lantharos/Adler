@@ -1,4 +1,4 @@
 {
-  "extends": "../../packages/adler/tsconfig.json",
-  "include": ["app", "build.ts"]
+  "extends": "@lantharos/adler/tsconfig.json",
+  "include": ["app", "adler.config.ts"]
 }

@@ -134,7 +134,9 @@ impl Window {
             state.launches = globals.bind(&qh, version..=version, ()).ok();
         }
         state.shortcuts = globals.bind(&qh, 3..=3, ()).ok().map(Shortcuts::new);
-        let _: Option<KestrelMotionV1> = globals.bind(&qh, 1..=1, ()).ok();
+        state.has_motion = globals
+            .bind::<KestrelMotionV1, _, _>(&qh, 1..=1, ())
+            .is_ok();
         state.inhibit = globals.bind(&qh, 1..=1, ()).ok().map(ShortcutInhibit::new);
         state.lock = globals
             .bind(&qh, 1..=1, ())

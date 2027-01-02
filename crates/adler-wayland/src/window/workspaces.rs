@@ -50,6 +50,11 @@ impl Window {
         self.state.motion
     }
 
+    /// Whether the compositor says how much things should move.
+    pub fn has_motion(&self) -> bool {
+        self.state.has_motion
+    }
+
     pub fn arrange_toplevel(&self, id: u32, mode: u32, area: [i32; 4]) {
         if let Some(toplevels) = &self.state.toplevels {
             toplevels.arrange(id, mode, area);

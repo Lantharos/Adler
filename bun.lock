@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "adler-workspace",
+      "name": "@lantharos/adler",
       "devDependencies": {
         "@types/bun": "latest",
         "typescript": "latest",
@@ -15,13 +15,15 @@
         "@lantharos/adler": "workspace:*",
       },
     },
-    "packages/adler": {
-      "name": "@lantharos/adler",
-      "version": "0.1.0",
+    "examples/notes": {
+      "name": "adler-notes",
+      "dependencies": {
+        "@lantharos/adler": "workspace:*",
+      },
     },
   },
   "packages": {
-    "@lantharos/adler": ["@lantharos/adler@workspace:packages/adler"],
+    "@lantharos/adler": ["@lantharos/adler@root:", {}],
 
     "@types/bun": ["@types/bun@1.5.0", "", { "dependencies": { "bun-types": "1.5.0" } }, "sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ=="],
 
@@ -70,6 +72,8 @@
     "@typescript/typescript-win32-x64": ["@typescript/typescript-win32-x64@7.1.2", "", { "os": "win32", "cpu": "x64" }, "sha512-SNVdGaIOq1Ju3DwgbFp6ZgO3mLjR2Glav8VZkTVcfl3yrVVnU5XXKHLHzSNuuQzh/eB72A/+ekqeJ3vr8ofvgQ=="],
 
     "adler-counter": ["adler-counter@workspace:examples/counter"],
+
+    "adler-notes": ["adler-notes@workspace:examples/notes"],
 
     "bun-types": ["bun-types@1.5.0", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w=="],
 

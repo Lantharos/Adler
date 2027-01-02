@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "lib": ["esnext"],
+    "types": [],
+    "jsx": "react-jsx",
+    "jsxImportSource": "@lantharos/adler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true
+  }
+}

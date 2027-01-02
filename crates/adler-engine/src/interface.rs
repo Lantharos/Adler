@@ -9,6 +9,8 @@ use v8::script_compiler::{self, CachedData, CompileOptions, NoCacheReason, Sourc
 pub struct Interface {
     pub source: &'static str,
     pub code: &'static [u8],
+    /// Where its source map is, in builds to work on the interface with.
+    pub map: Option<&'static str>,
 }
 
 /// Includes `<name>.js` and `<name>.code` from the folder a build script
@@ -19,6 +21,7 @@ macro_rules! interface {
         $crate::Interface {
             source: include_str!(concat!(env!("OUT_DIR"), "/", $name, ".js")),
             code: include_bytes!(concat!(env!("OUT_DIR"), "/", $name, ".code")),
+            map: None,
         }
     };
 }

@@ -8,7 +8,7 @@ publish = false
 adler.workspace = true
 
 [build-dependencies]
-adler-engine.workspace = true
+adler-build.workspace = true
 
 [lints]
 workspace = true

@@ -1,10 +1,10 @@
-use adler::taffy::prelude::*;
-use adler::{
+use adler_shell::taffy::prelude::*;
+use adler_shell::{
     App, AppOptions, Border, Color, Element, Event, PointerEvent, Role, Scene, TextStyle, Variants,
     Visual, syms,
 };
 
-fn main() -> Result<(), adler::Error> {
+fn main() -> Result<(), adler_shell::Error> {
     let surface = Color::hex(0x18181c);
     let raised = Color::hex(0x26262c);
     let raised_hover = Color::hex(0x2e2e35);
@@ -155,6 +155,7 @@ fn main() -> Result<(), adler::Error> {
                 tag: None,
                 title: "Adler".into(),
                 app_id: "com.lantharos.AdlerHello".into(),
+                min_size: (0, 0),
             },
             width: 560,
             height: 300,

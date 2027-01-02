@@ -1,0 +1,285 @@
+use std::os::fd::AsFd;
+use std::time::Instant;
+
+use adler_scene::taffy::prelude::*;
+use adler_scene::{Fonts, Scene, Visual};
+use adler_script::{AppChanges, Delivery, EditedText, Interface, Script};
+use adler_wayland::Wake;
+
+use crate::feed::{Ask, Feed, Update};
+use crate::{App, AppOptions, Error, Role};
+use placed::{place, place_text};
+
+mod events;
+mod listed;
+mod placed;
+mod requests;
+
+const LAYOUT_ROUNDS: usize = 3;
+
+/// Opens a window for an interface and runs it until it closes.
+pub fn run_script(
+    options: AppOptions,
+    interface: Interface,
+    feeds: Vec<Box<dyn Feed>>,
+) -> Result<(), Error> {
+    Running::start(options, interface, feeds)?.run()
+}
+
+/// Starts the engine interfaces run on, for programs that wait for something before they open one.
+pub fn warm_up() {
+    adler_script::start_engine();
+}
+
+/// An interface in its window, with the feeds behind it.
+struct Running {
+    app: App,
+    script: Script,
+    feeds: Vec<Box<dyn Feed>>,
+    /// Whether the script decides what happens when the window should close.
+    closes_itself: bool,
+    launching: Option<Vec<String>>,
+    /// Changes to the installed apps, which are looked at together at `refresh`.
+    changes: AppChanges,
+    refresh: Option<Instant>,
+    edited: Option<EditedText>,
+    /// The layer that gets the keyboard once it is on screen.
+    focusing: Option<u32>,
+    quitting: bool,
+}
+
+impl Running {
+    fn start(
+        options: AppOptions,
+        interface: Interface,
+        mut feeds: Vec<Box<dyn Feed>>,
+    ) -> Result<Self, Error> {
+        let fonts = Fonts::find();
+        let mut scene = Scene::new(
+            Style {
+                size: Size {
+                    width: percent(1.0),
+                    height: percent(1.0),
+                },
+                flex_direction: FlexDirection::Column,
+                ..Default::default()
+            },
+            Visual::default(),
+        );
+        let closes_itself = matches!(options.role, Role::Toplevel { .. } | Role::Dialog { .. });
+        let (app, script) = App::start(options, fonts.clone(), || {
+            let mut script = Script::new(fonts);
+            for feed in &mut feeds {
+                feed.prepare()?;
+            }
+            let mut first = Vec::new();
+            let mut later = Vec::new();
+            for feed in &mut feeds {
+                first.extend(feed.read());
+                for delivery in feed.deliveries() {
+                    match delivery {
+                        Delivery::Topic(topic, json) => first.push(Update { topic, json }),
+                        delivery => later.push(delivery),
+                    }
+                }
+            }
+            let topics: Vec<_> = first
+                .iter()
+                .map(|update| (update.topic, update.json.as_str()))
+                .collect();
+            script.start(interface, &topics)?;
+            script.deliver(later)?;
+            for feed in &mut feeds {
+                for frame in feed.frames() {
+                    script.frame(&mut scene, frame);
+                }
+                for update in feed.grids() {
+                    scene.update_grid(update);
+                }
+            }
+            script.apply(&mut scene);
+            Ok((scene, script))
+        })?;
+        let mut running = Self {
+            app,
+            script,
+            feeds,
+            closes_itself,
+            launching: None,
+            changes: AppChanges::default(),
+            refresh: None,
+            edited: None,
+            focusing: None,
+            quitting: false,
+        };
+        if let Some(parent) = running.app.window().portal_parent() {
+            for feed in &mut running.feeds {
+                feed.portal_parent(parent);
+            }
+        }
+        for index in 0..running.feeds.len() {
+            for update in running.feeds[index].screens() {
+                running.app.change_screen(update);
+            }
+            running.answer(index)?;
+        }
+        Ok(running)
+    }
+
+    fn run(mut self) -> Result<(), Error> {
+        let mut watched = Vec::with_capacity(self.feeds.len());
+        loop {
+            let mut wake = Wake {
+                deadline: self.script.next_deadline(),
+                fds: Default::default(),
+            };
+            watched.clear();
+            for (index, feed) in self.feeds.iter().enumerate() {
+                if let Some(fd) = feed.fd() {
+                    watched.push(index);
+                    wake.fds.push(fd);
+                }
+            }
+            if let Some(watch) = self.script.app_watch() {
+                wake.fds.push(watch.as_fd());
+                wake.deadline = wake.deadline.into_iter().chain(self.refresh).min();
+            }
+            wake.fds.push(self.script.tasks().as_fd());
+            let events = match self.app.wait(wake)? {
+                Some(events) => events,
+                None if self.closes_itself => {
+                    self.script.close_requested()?;
+                    Vec::new()
+                }
+                None => return Ok(()),
+            };
+            self.report_screens()?;
+            for event in events {
+                self.handle(event, &watched)?;
+            }
+            for request in self.script.take_requests() {
+                self.carry_out(request)?;
+            }
+            if self.quitting || self.script.quitting() {
+                return self.app.finish();
+            }
+            self.show()?;
+            self.script.run_tasks();
+        }
+    }
+
+    fn show(&mut self) -> Result<(), Error> {
+        self.script.apply(self.app.scene());
+        if let Some(text) = self.app.scene().take_selected() {
+            self.script.selected(&text)?;
+            self.script.apply(self.app.scene());
+        }
+        self.present()?;
+        self.report_screens()?;
+        if let Some(node) = self.focusing.take().and_then(|id| self.script.node(id)) {
+            self.app.focus_root(node);
+        }
+        place(&mut self.app, &self.script);
+        place_text(&mut self.app, &self.script, self.edited.as_ref());
+        Ok(())
+    }
+
+    fn present(&mut self) -> Result<(), Error> {
+        self.settle_layouts()?;
+        self.app.present()?;
+        for _ in 0..LAYOUT_ROUNDS {
+            if !self.report_layouts()? {
+                break;
+            }
+            self.settle_layouts()?;
+            self.app.present()?;
+        }
+        Ok(())
+    }
+
+    fn settle_layouts(&mut self) -> Result<(), Error> {
+        for _ in 0..LAYOUT_ROUNDS {
+            if !self.app.lay_out() || !self.report_layouts()? {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn report_layouts(&mut self) -> Result<bool, Error> {
+        let scene = self.app.scene();
+        let layouts = scene.take_layouts();
+        let visibility = scene.take_visibility();
+        let fits = scene.take_grid_fits();
+        if layouts.is_empty() && visibility.is_empty() && fits.is_empty() {
+            return Ok(false);
+        }
+        for (node, visible) in visibility {
+            self.script.visibility(node, visible)?;
+        }
+        for (node, size) in layouts {
+            self.script.layout(node, size)?;
+        }
+        for (node, fit) in fits {
+            self.script.grid_fit(node, fit)?;
+        }
+        self.script.apply(self.app.scene());
+        Ok(true)
+    }
+
+    fn report_screens(&mut self) -> Result<(), Error> {
+        for (screen, event) in self.app.take_screen_events() {
+            for feed in &mut self.feeds {
+                feed.on_screen(screen, event);
+            }
+        }
+        for (node, held) in self.app.take_handed() {
+            self.script
+                .dispatch(node, "hold", &[f32::from(u8::from(held))])?;
+        }
+        Ok(())
+    }
+
+    fn read_feed(&mut self, index: usize) -> Result<(), Error> {
+        let feed = &mut self.feeds[index];
+        let updates = feed.read();
+        let scene = self.app.scene();
+        for frame in feed.frames() {
+            self.script.frame(scene, frame);
+        }
+        for update in feed.grids() {
+            scene.update_grid(update);
+        }
+        for update in feed.screens() {
+            self.app.change_screen(update);
+        }
+        for update in updates {
+            self.script.emit(update.topic, &update.json)?;
+        }
+        self.script.deliver(feed.deliveries())?;
+        self.answer(index)
+    }
+
+    /// Does what a feed asks the window for.
+    fn answer(&mut self, index: usize) -> Result<(), Error> {
+        for ask in self.feeds[index].asks() {
+            let window = self.app.window_mut();
+            match ask {
+                Ask::Present(token) => window.activate(token),
+                Ask::Token(receive) => receive(window.activation_token(None)),
+                Ask::Open(uri) => {
+                    adler_script::open(&uri, window.activation_token(None).as_deref())
+                }
+                Ask::MoveLess(less) => {
+                    if window.has_motion() {
+                        continue;
+                    }
+                    self.app.scene().set_reduced(less);
+                    self.script.motion(if less { "reduced" } else { "full" })?;
+                }
+                Ask::Quit => self.quitting = true,
+            }
+        }
+        Ok(())
+    }
+}
