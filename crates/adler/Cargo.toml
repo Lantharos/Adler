@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+adler-edit.workspace = true
 adler-macros.workspace = true
 adler-shell.workspace = true
 dirs = "7"

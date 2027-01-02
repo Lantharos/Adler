@@ -1,0 +1,8 @@
+{
+  "name": "adler-editor",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@lantharos/adler": "workspace:*"
+  }
+}

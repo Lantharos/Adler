@@ -40,7 +40,7 @@ jobs:
             run: cargo test --locked --workspace --no-fail-fast
           - name: Examples
             run: |
-              cargo build --locked --release -p counter -p notes -p kettle -p hello
+              cargo build --locked --release -p counter -p notes -p kettle -p editor -p hello
               ADLER_BINDINGS=check cargo run --locked -p notes
               ADLER_BINDINGS=check cargo run --locked -p kettle
     steps:

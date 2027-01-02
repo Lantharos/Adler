@@ -198,6 +198,16 @@ impl Inner {
         self.touch();
     }
 
+    pub(crate) fn start_saving(&mut self) {
+        self.history.start_saving();
+        self.touch();
+    }
+
+    pub(crate) fn end_saving(&mut self, written: bool) {
+        self.history.end_saving(written);
+        self.touch();
+    }
+
     pub(crate) fn is_saved(&self) -> bool {
         self.history.is_saved()
     }

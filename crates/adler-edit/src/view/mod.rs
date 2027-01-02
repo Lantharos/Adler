@@ -175,6 +175,9 @@ impl View {
         self.placeholder = None;
         if !same_rows {
             self.room = None;
+            if self.look.wrap {
+                self.left = 0.0;
+            }
         }
     }
 

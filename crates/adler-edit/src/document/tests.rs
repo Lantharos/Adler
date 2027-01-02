@@ -39,8 +39,10 @@ fn edits_and_undoing_them_agree_with_a_plain_string() {
             places.sort();
             places.dedup();
             let edits: Vec<Edit> = places
-                .chunks_exact(2)
-                .map(|range| Edit::new(range[0]..range[1], PIECES[dice.roll(PIECES.len())]))
+                .as_chunks()
+                .0
+                .iter()
+                .map(|&[start, end]| Edit::new(start..end, PIECES[dice.roll(PIECES.len())]))
                 .collect();
             for edit in edits.iter().rev() {
                 text.replace_range(edit.range.clone(), &edit.text);
@@ -105,6 +107,24 @@ fn words_are_undone_one_at_a_time_at_every_caret() {
     document.redo();
     document.redo();
     assert_eq!(document.text(), "one t\none t");
+}
+
+#[test]
+fn what_is_typed_during_a_save_is_unsaved() {
+    let document = Document::new("");
+    typed(&document, "ab");
+    let saved: Result<(), ()> = document.save(|text| {
+        assert_eq!(text, "ab");
+        assert!(document.is_changed());
+        typed(&document, "c");
+        Ok(())
+    });
+    assert!(saved.is_ok() && document.is_changed());
+    document.undo();
+    assert_eq!(document.text(), "ab");
+    assert!(!document.is_changed());
+    assert!(document.save(|_| Err(())).is_err());
+    assert!(document.is_changed());
 }
 
 #[test]

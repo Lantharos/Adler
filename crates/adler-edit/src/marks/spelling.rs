@@ -1,12 +1,10 @@
 use std::collections::HashMap;
 use std::ops::Range;
-use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, LazyLock, Mutex};
-
-use spellbook::Dictionary;
 
 use super::Marks;
+use super::dictionary::dictionary;
 use crate::document::{Document, Moves, Text, WeakDocument};
 
 /// Words longer than this aren't words.
@@ -14,11 +12,18 @@ const LONGEST_WORD: usize = 64;
 const REMEMBERED_WORDS: usize = 20_000;
 const SUGGESTED: usize = 8;
 
+/// A part of the text to look through, and the revision it is from.
+struct Ask {
+    revision: u64,
+    text: Text,
+    range: Range<usize>,
+}
+
 /// What is spelled wrong around what is on screen, and who checks it.
 #[derive(Default)]
 pub(crate) struct Spelling {
     marks: Marks<()>,
-    checker: Option<(Arc<str>, Sender<(u64, Text, Range<usize>)>)>,
+    checker: Option<(Arc<str>, Sender<Ask>)>,
     /// Words the person taught it, which are right from then on.
     learned: Vec<String>,
 }
@@ -53,7 +58,11 @@ impl Spelling {
     pub(crate) fn follow(&mut self, revision: u64, text: &Text, moves: &Arc<Moves>) {
         if let Some((_, ask)) = &self.checker {
             self.marks.follow(revision, moves);
-            let _ = ask.send((revision, text.clone(), self.marks.wanted.clone()));
+            let _ = ask.send(Ask {
+                revision,
+                text: text.clone(),
+                range: self.marks.wanted.clone(),
+            });
         }
     }
 
@@ -61,7 +70,11 @@ impl Spelling {
         if let Some((_, ask)) = &self.checker
             && let Some(range) = self.marks.want(shown, text.len())
         {
-            let _ = ask.send((revision, text.clone(), range));
+            let _ = ask.send(Ask {
+                revision,
+                text: text.clone(),
+                range,
+            });
         }
     }
 
@@ -70,71 +83,17 @@ impl Spelling {
     }
 }
 
-/// The dictionary of a language, which every document shares.
-fn dictionary(language: &str) -> Option<Arc<Dictionary>> {
-    type Read = HashMap<String, Option<Arc<Dictionary>>>;
-    static READ: LazyLock<Mutex<Read>> = LazyLock::new(Mutex::default);
-    let mut read = READ.lock().unwrap();
-    if let Some(known) = read.get(language) {
-        return known.clone();
-    }
-    let found = find(language).and_then(|path| {
-        let aff = latin_or_utf8(std::fs::read(path.with_extension("aff")).ok()?);
-        let dic = latin_or_utf8(std::fs::read(&path).ok()?);
-        Dictionary::new(&aff, &dic).ok().map(Arc::new)
-    });
-    read.insert(language.to_owned(), found.clone());
-    found
-}
-
-/// Older dictionaries are in an encoding with one byte for a character.
-fn latin_or_utf8(bytes: Vec<u8>) -> String {
-    String::from_utf8(bytes)
-        .unwrap_or_else(|error| error.as_bytes().iter().copied().map(char::from).collect())
-}
-
-/// Looks for `de-AT`, then for any other kind of German.
-fn find(language: &str) -> Option<PathBuf> {
-    let name = language.replace('-', "_");
-    let short = name.split('_').next()?;
-    let shared = std::env::var("XDG_DATA_DIRS").unwrap_or_default();
-    let folders = shared
-        .split(':')
-        .filter(|folder| !folder.is_empty())
-        .chain(["/usr/share"])
-        .flat_map(|folder| ["hunspell", "myspell"].map(|kind| Path::new(folder).join(kind)));
-    let mut close = None;
-    for folder in folders {
-        let exact = folder.join(format!("{name}.dic"));
-        if exact.exists() {
-            return Some(exact);
-        }
-        let Ok(files) = std::fs::read_dir(folder) else {
-            continue;
-        };
-        let mut others: Vec<PathBuf> = files
-            .filter_map(|file| Some(file.ok()?.path()))
-            .filter(|path| {
-                path.extension().is_some_and(|kind| kind == "dic")
-                    && path
-                        .file_stem()
-                        .and_then(|stem| stem.to_str())
-                        .is_some_and(|stem| stem.split('_').next() == Some(short))
-            })
-            .collect();
-        others.sort();
-        close = close.or(others.into_iter().next());
-    }
-    close
-}
-
-fn check(document: WeakDocument, language: &str, asked: Receiver<(u64, Text, Range<usize>)>) {
+fn check(document: WeakDocument, language: &str, asked: Receiver<Ask>) {
     let Some(dictionary) = dictionary(language) else {
         return;
     };
     let mut known: HashMap<String, bool> = HashMap::new();
     while let Ok(first) = asked.recv() {
-        let (revision, text, range) = asked.try_iter().last().unwrap_or(first);
+        let Ask {
+            revision,
+            text,
+            range,
+        } = asked.try_iter().last().unwrap_or(first);
         let range = whole_words(&text, range);
         let shown = text.slice(range.clone());
         if known.len() > REMEMBERED_WORDS {
@@ -144,7 +103,7 @@ fn check(document: WeakDocument, language: &str, asked: Receiver<(u64, Text, Ran
             .filter(|word| {
                 let word = &shown[word.clone()];
                 let right = known.get(word).copied().unwrap_or_else(|| {
-                    let right = dictionary.check(word);
+                    let right = dictionary.allows(word);
                     known.insert(word.to_owned(), right);
                     right
                 });

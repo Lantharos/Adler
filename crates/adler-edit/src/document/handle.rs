@@ -4,7 +4,8 @@ use std::ops::Range;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, Weak};
 
-use serde::{Serialize, Serializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
+use specta::{Type, Types, datatype::DataType};
 use tokio::sync::watch;
 
 use super::carets::{Caret, Carets};
@@ -35,6 +36,8 @@ struct Shared {
     number: u32,
     inner: Mutex<Inner>,
     changed: watch::Sender<u64>,
+    /// Held while the text is being written somewhere.
+    saving: Mutex<()>,
     /// Wakes the windows that show it, for as long as there are those.
     bells: Mutex<Vec<Weak<dyn Fn() + Send + Sync>>>,
 }
@@ -59,6 +62,7 @@ impl Document {
             number,
             changed: watch::Sender::new(inner.touched),
             inner: Mutex::new(inner),
+            saving: Mutex::default(),
             bells: Mutex::default(),
         }));
         OPEN.lock().unwrap().insert(number, document.downgrade());
@@ -151,12 +155,7 @@ impl Document {
     /// The whole text, with its lines ending the way they did when it was opened.
     pub fn text(&self) -> String {
         let (text, returns) = self.act(|inner| (inner.text.clone(), inner.returns));
-        let text = text.to_string();
-        if returns {
-            text.replace('\n', "\r\n")
-        } else {
-            text
-        }
+        written_out(&text, returns)
     }
 
     /// Whether its lines end with a carriage return and a line feed, as on Windows.
@@ -289,6 +288,19 @@ impl Document {
         self.act(|inner| inner.run(command));
     }
 
+    /// Writes the whole text somewhere with this, and counts it as saved if that went well. What is
+    /// typed in the meantime isn't saved yet.
+    pub fn save<E>(&self, write: impl FnOnce(&str) -> Result<(), E>) -> Result<(), E> {
+        let _one_at_a_time = self.0.saving.lock().unwrap();
+        let (text, returns) = self.act(|inner| {
+            inner.start_saving();
+            (inner.text.clone(), inner.returns)
+        });
+        let result = write(&written_out(&text, returns));
+        self.act(|inner| inner.end_saving(result.is_ok()));
+        result
+    }
+
     /// Says that what is there now was saved.
     pub fn mark_saved(&self) {
         self.act(Inner::save);
@@ -350,8 +362,30 @@ impl fmt::Debug for Document {
     }
 }
 
+fn written_out(text: &Text, returns: bool) -> String {
+    let text = text.to_string();
+    if returns {
+        text.replace('\n', "\r\n")
+    } else {
+        text
+    }
+}
+
 impl Serialize for Document {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_u32(self.number())
+    }
+}
+
+impl<'de> Deserialize<'de> for Document {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let number = u32::deserialize(deserializer)?;
+        Self::numbered(number).ok_or_else(|| de::Error::custom("the document is closed"))
+    }
+}
+
+impl Type for Document {
+    fn definition(types: &mut Types) -> DataType {
+        u32::definition(types)
     }
 }

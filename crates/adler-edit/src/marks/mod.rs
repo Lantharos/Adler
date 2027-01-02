@@ -1,5 +1,6 @@
 //! What is found out about the text on other threads: its colours and its spelling.
 
+mod dictionary;
 mod runs;
 mod spelling;
 

@@ -26,6 +26,8 @@ pub(super) struct History {
     future: Vec<Step>,
     /// How many steps were behind the text when it was saved.
     saved: Option<usize>,
+    /// Whether that is still being written, so nothing is saved yet.
+    writing: bool,
     forgotten: usize,
     last: Option<Kind>,
 }
@@ -82,8 +84,20 @@ impl History {
         self.last = None;
     }
 
+    /// Like [`save`](Self::save), for a text that is only now being written.
+    pub(super) fn start_saving(&mut self) {
+        self.writing = !self.is_saved();
+        self.save();
+    }
+
+    /// Says how that went. Nobody knows what a failed one left behind, so nothing is saved then.
+    pub(super) fn end_saving(&mut self, written: bool) {
+        self.writing = false;
+        self.saved.take_if(|_| !written);
+    }
+
     pub(super) fn is_saved(&self) -> bool {
-        self.saved == Some(self.behind())
+        !self.writing && self.saved == Some(self.behind())
     }
 
     pub(super) fn can_undo(&self) -> bool {

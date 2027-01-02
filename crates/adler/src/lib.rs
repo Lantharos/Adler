@@ -50,6 +50,14 @@ pub use zbus;
 
 pub type Result<T = (), E = Error> = std::result::Result<T, E>;
 
+/// Texts that people edit, which the interface shows with `<textEditor>`.
+pub mod edit {
+    pub use adler_edit::{
+        Caret, Command, Document, DocumentState, Edit, Found, Highlighter, Indent, Manners, Query,
+        Selection, Text,
+    };
+}
+
 /// Text in cells, such as a terminal's, for [`App::grid`].
 pub mod grid {
     pub use adler_shell::{

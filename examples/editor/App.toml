@@ -1,0 +1,9 @@
+[app]
+id = "com.lantharos.AdlerEditor"
+name = "Editor"
+
+[window]
+width = 900
+height = 680
+min_width = 420
+min_height = 300

@@ -1,0 +1,14 @@
+[package]
+name = "editor"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+adler.workspace = true
+
+[build-dependencies]
+adler-build.workspace = true
+
+[lints]
+workspace = true
