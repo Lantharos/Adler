@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-/// What each message of a Fluent source takes, by its id.
+/// What each message of a Fluent source takes, by its id. An attribute is one of its own, such as `delete.tooltip`.
 fn read(source: &str) -> BTreeMap<String, Vec<String>> {
     let mut entries: BTreeMap<String, String> = BTreeMap::new();
     let mut current: Option<String> = None;
@@ -9,6 +9,15 @@ fn read(source: &str) -> BTreeMap<String, Vec<String>> {
             && let Some((id, text)) = line.split_once('=')
         {
             let id = id.trim().to_owned();
+            entries.insert(id.clone(), text.to_owned());
+            current = Some(id);
+        } else if let Some((attribute, text)) = line
+            .trim_start()
+            .strip_prefix('.')
+            .and_then(|line| line.split_once('='))
+            && let Some(id) = current.as_ref().and_then(|id| id.split('.').next())
+        {
+            let id = format!("{id}.{}", attribute.trim());
             entries.insert(id.clone(), text.to_owned());
             current = Some(id);
         } else if line.starts_with('#') {
@@ -44,7 +53,7 @@ fn collect<'a>(
         let name_of = |text: &'a str| {
             let end = text
                 .find(|letter: char| {
-                    !letter.is_ascii_alphanumeric() && !matches!(letter, '-' | '_')
+                    !letter.is_ascii_alphanumeric() && !matches!(letter, '-' | '_' | '.')
                 })
                 .unwrap_or(text.len());
             &text[..end]
@@ -88,11 +97,13 @@ mod tests {
     #[test]
     fn messages_say_what_they_take() {
         let messages = read(
-            "### Notes\n-brand = Notes\nempty = Nothing here\n# How many\ncount = { $count ->\n    [one] One note\n   *[other] { $count } notes\n}\nfull = { count } of { $most }, in { -brand }\n    .label = { $name }\n",
+            "### Notes\n-brand = Notes\nempty = Nothing here\n# How many\ncount = { $count ->\n    [one] One note\n   *[other] { $count } notes\n}\nfull = { count } of { $most }, in { -brand }\n    .label = { $name }\n    .hint =\n        Also { empty }\n",
         );
-        assert_eq!(messages.len(), 3);
+        assert_eq!(messages.len(), 5);
         assert_eq!(messages["empty"], [""; 0]);
         assert_eq!(messages["count"], ["count"]);
-        assert_eq!(messages["full"], ["count", "most", "name"]);
+        assert_eq!(messages["full"], ["count", "most"]);
+        assert_eq!(messages["full.label"], ["name"]);
+        assert_eq!(messages["full.hint"], [""; 0]);
     }
 }
