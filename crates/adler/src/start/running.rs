@@ -229,6 +229,8 @@ async fn life(
     });
     app.send_json("adler.launch", json(&launch));
     app.send_json(MESSAGES, json(&app.shared().languages.messages()));
+    #[cfg(debug_assertions)]
+    super::draft::follow(app.clone());
     if let Some(restored) = &app.shared().restored {
         app.send_json("adler.restored", restored.to_string());
     }

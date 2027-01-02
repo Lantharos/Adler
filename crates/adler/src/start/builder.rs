@@ -197,7 +197,12 @@ impl Builder {
 
     /// Opens the window and runs the app until it closes. Returns right away when the app already
     /// runs, which then got the launch.
-    pub fn run(self) -> Result<(), Error> {
+    #[cfg_attr(not(debug_assertions), expect(unused_mut))]
+    pub fn run(mut self) -> Result<(), Error> {
+        #[cfg(debug_assertions)]
+        if let Some(languages) = super::draft::languages() {
+            self.manifest.languages = languages;
+        }
         #[cfg(debug_assertions)]
         if let Some(wanted) = crate::bindings::wanted() {
             return crate::bindings::run(&self, wanted);

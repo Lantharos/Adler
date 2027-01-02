@@ -23,40 +23,43 @@ pub(crate) struct Messages {
 }
 
 pub(crate) struct Languages {
-    spoken: &'static [Language],
-    current: Mutex<String>,
+    spoken: Mutex<&'static [Language]>,
+    chosen: Mutex<Chosen>,
+}
+
+/// What the person wants to read.
+struct Chosen {
+    /// Languages, the most wanted one first.
+    languages: Vec<String>,
+    /// The language for dates and numbers, if it isn't the messages'.
+    formats: Option<String>,
 }
 
 impl Languages {
     /// Picks the language the person prefers among the ones the app speaks.
     pub(crate) fn new(spoken: &'static [Language], chosen: Option<String>) -> Self {
-        let wanted = chosen.map_or_else(requested, |tag| vec![tag]);
         Self {
-            spoken,
-            current: Mutex::new(negotiate(spoken, &wanted)),
+            spoken: Mutex::new(spoken),
+            chosen: Mutex::new(Chosen {
+                languages: chosen.map_or_else(requested, |tag| vec![tag]),
+                formats: environment(&["LC_ALL", "LC_TIME", "LANG"]),
+            }),
         }
     }
 
     pub(crate) fn current(&self) -> String {
-        self.current.lock().unwrap().clone()
+        negotiate(
+            &self.spoken.lock().unwrap(),
+            &self.chosen.lock().unwrap().languages,
+        )
     }
 
     pub(crate) fn messages(&self) -> Messages {
-        let language = self.current();
-        let formats =
-            environment(&["LC_ALL", "LC_TIME", "LANG"]).unwrap_or_else(|| language.clone());
-        self.messages_in(language, formats)
-    }
-
-    pub(crate) fn change(&self, tag: &str) -> Messages {
-        let language = negotiate(self.spoken, &[tag.to_owned()]);
-        self.current.lock().unwrap().clone_from(&language);
-        self.messages_in(language, tag.to_owned())
-    }
-
-    fn messages_in(&self, language: String, formats: String) -> Messages {
+        let spoken = self.spoken.lock().unwrap();
+        let chosen = self.chosen.lock().unwrap();
+        let language = negotiate(&spoken, &chosen.languages);
         let source_of = |tag: &str| {
-            self.spoken
+            spoken
                 .iter()
                 .find(|spoken| spoken.tag == tag)
                 .map_or("", |spoken| spoken.source)
@@ -67,10 +70,25 @@ impl Languages {
             source.push_str(source_of(&language));
         }
         Messages {
+            formats: chosen.formats.clone().unwrap_or_else(|| language.clone()),
             language,
-            formats,
             source,
         }
+    }
+
+    pub(crate) fn change(&self, tag: &str) -> Messages {
+        *self.chosen.lock().unwrap() = Chosen {
+            languages: vec![tag.to_owned()],
+            formats: Some(tag.to_owned()),
+        };
+        self.messages()
+    }
+
+    /// Takes newer messages than the ones the app was built with.
+    #[cfg(debug_assertions)]
+    pub(super) fn replace(&self, spoken: &'static [Language]) -> Messages {
+        *self.spoken.lock().unwrap() = spoken;
+        self.messages()
     }
 }
 

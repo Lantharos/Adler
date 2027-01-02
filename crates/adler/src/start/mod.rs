@@ -1,4 +1,6 @@
 mod builder;
+#[cfg(debug_assertions)]
+mod draft;
 mod instance;
 mod languages;
 mod launch;
