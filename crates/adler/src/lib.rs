@@ -48,8 +48,8 @@ pub type Result<T = (), E = Error> = std::result::Result<T, E>;
 /// Text in cells, such as a terminal's, for [`App::grid`].
 pub mod grid {
     pub use adler_shell::{
-        CellLook, GridCell, GridCursor, GridCursorShape, GridLayer, GridLine, GridPicture, GridRow,
-        GridUpdate,
+        CellLook, Decoration, GridCell, GridCursor, GridCursorShape, GridLayer, GridLine,
+        GridPicture, GridRow, GridUpdate,
     };
 }
 
